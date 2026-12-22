@@ -52,16 +52,16 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: /* glsl */ `
 {
   vec3 wp=vPositionW; vec3 gn=normalize(vNormalW); float dist=length(vEyePosition.xyz-wp);
-  float macro=tNoise(wp.xz*0.018)*0.6+tNoise(wp.xz*0.11)*0.4;
+  float px=max(length(dFdx(wp.xz)),length(dFdy(wp.xz))); float soft=smoothstep(0.03,0.45,px); float macro=tNoise(wp.xz*0.018)*0.6+tNoise(wp.xz*0.11)*0.4;
   // Two rotated scales break up visible tiling.
   vec2 uvA=wp.xz*0.31; vec2 uvB=vec2(wp.z*0.83+wp.x*0.55,wp.x*0.83-wp.z*0.55)*0.083;
   vec4 gA=texture2D(tGroundA,uvA), gB=texture2D(tGroundA,uvB); vec4 gN=texture2D(tGroundN,uvA), gNB=texture2D(tGroundN,uvB);
-  float farMix=clamp(0.22+0.3*macro+smoothstep(25.0,120.0,dist)*0.4,0.0,0.8);
+  float farMix=clamp(0.1+0.35*macro+soft*0.3,0.0,0.6);
   vec4 ground=mix(gA,gB,farMix); vec4 groundN=mix(gN,gNB,farMix);
   vec2 uvG=wp.xz*0.43; vec4 gravel=texture2D(tGravelA,uvG); vec4 gravelN=texture2D(tGravelN,uvG);
   float gw=smoothstep(0.35,0.65,vSplat.x+(gravel.a-ground.a)*0.45+(macro-0.5)*0.3);
   vec3 alb=mix(ground.rgb,gravel.rgb*1.06,gw); vec4 nr=mix(groundN,gravelN,gw);
-  vec3 flatN=unpackN(nr); vec3 nW=normalize(vec3(gn.x+flatN.x,gn.y*flatN.z+0.001,gn.z+flatN.y)); float rgh=nr.z;
+  vec3 flatN=mix(unpackN(nr),vec3(0.0,0.0,1.0),soft*0.75); vec3 nW=normalize(vec3(gn.x+flatN.x,gn.y*flatN.z+0.001,gn.z+flatN.y)); float rgh=nr.z;
   float slope=1.0-gn.y; float cw=smoothstep(0.16,0.34,slope+(macro-0.5)*0.2+(ground.a-0.5)*0.12);
   if(cw>0.003){
     float s=0.052; vec3 bw=pow(abs(gn),vec3(4.0)); bw/=bw.x+bw.y+bw.z;
@@ -72,21 +72,21 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
     cA=ax*bw.x+ay*bw.y+az*bw.z; cN=nx*bw.x+ny*bw.y+nz*bw.z;
     vec3 tx=unpackN(nx),ty=unpackN(ny),tz=unpackN(nz);
     cW=normalize(vec3(0.0,tx.y,tx.x)*bw.x+vec3(ty.x,0.0,ty.y)*bw.y+vec3(tz.x,tz.y,0.0)*bw.z+gn*0.8);
-    vec4 dA=texture2D(tCliffA,(bw.x>bw.z?wp.zy:wp.xy)*0.31+0.37); cA.rgb*=0.55+0.9*dA.g*1.6; cA.a=mix(cA.a,dA.a,0.4);
+    vec4 dA=texture2D(tCliffA,(bw.x>bw.z?wp.zy:wp.xy)*0.31+0.37); cA.rgb*=0.45+1.25*dA.g; cA.a=mix(cA.a,dA.a,0.4);
 #else
     vec2 u1=bw.x>bw.z?ux:uz; if(bw.y>0.6) u1=uy; cA=texture2D(tCliffA,u1); cN=texture2D(tCliffN,u1); vec3 t1=unpackN(cN); cW=normalize(gn+vec3(t1.x,t1.y,t1.x)*0.35);
 #endif
     // Bedding planes tinted from grey limestone to ochre, as in the Hajar range.
     float bed=wp.y*0.11+wp.x*0.016+tNoise(wp.xz*0.013)*3.5; float strata=tNoise(vec2(bed*1.7,3.0))*0.65+tNoise(vec2(bed*6.0,9.0))*0.35;
-    float grey=dot(cA.rgb,vec3(0.33)); vec3 lime=vec3(grey)*vec3(1.55,1.47,1.36); vec3 ochre=cA.rgb*vec3(1.32,1.2,1.08);
-    vec3 rock=mix(ochre,lime,smoothstep(0.3,0.7,strata))*mix(0.72,1.2,strata);
+    float grey=dot(cA.rgb,vec3(0.33)); vec3 lime=vec3(grey)*vec3(1.12,1.05,0.95); vec3 ochre=cA.rgb*vec3(1.06,0.95,0.84);
+    vec3 rock=mix(ochre,lime,smoothstep(0.3,0.7,strata))*mix(0.66,1.12,strata);
     float edge=smoothstep(0.0,1.0,clamp(cw*1.6-0.3+(cA.a-ground.a)*0.6,0.0,1.0));
     alb=mix(alb,rock,edge); nW=normalize(mix(nW,cW,edge)); rgh=mix(rgh,cN.z*0.9+0.1,edge);
   }
   // Sparse dry scrub seen as colour from far away.
-  float scrub=smoothstep(0.56,0.78,tNoise(wp.xz*0.24)*0.55+tNoise(wp.xz*0.06)*0.45)*smoothstep(60.0,170.0,dist)*(1.0-smoothstep(0.3,0.5,slope));
-  alb=mix(alb,vec3(0.2,0.215,0.12),scrub*0.45);
-  alb*=mix(0.8,1.14,macro);
+  float scrub=smoothstep(0.56,0.78,tNoise(wp.xz*0.24)*0.55+tNoise(wp.xz*0.06)*0.45)*smoothstep(50.0,140.0,dist)*(1.0-smoothstep(0.3,0.5,slope));
+  alb=mix(alb,vec3(0.2,0.215,0.12),scrub*0.7);
+  alb*=mix(0.66,1.06,macro); alb*=mix(vec3(1.0),vec3(0.93,0.95,0.86),smoothstep(0.35,0.7,tNoise(wp.xz*0.045+20.0)));
   surfaceAlbedo=pow(max(alb,vec3(0.0)),vec3(2.2));
   float wet=uTerrain.x*mix(1.0,0.55,cw); float puddle=wet*smoothstep(0.52,0.36,macro+ground.a*0.35)*(1.0-smoothstep(0.02,0.08,slope))*(1.0-gw*0.6);
   surfaceAlbedo*=mix(1.0,0.5,wet); rgh=mix(rgh,0.34,wet*0.75); rgh=mix(rgh,0.05,puddle); nW=normalize(mix(nW,vec3(0.0,1.0,0.0),puddle*0.94));

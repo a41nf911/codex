@@ -83,10 +83,10 @@ export class LightingManager {
     this.sunStrength = (useMoon ? 0.02 * this.night * smoothstep(0, 0.2, moon.elevation) : day) * (1 - veil);
     // Sunlight reddens as its path through the air gets longer.
     const air = 1 / (Math.max(l.y, 0) + 0.06), warm = useMoon ? 0 : 1;
-    const r = Math.exp(-0.018 * air * warm), g = Math.exp(-0.055 * air * warm), b = Math.exp(-0.125 * air * warm);
+    const r = Math.exp(-0.012 * air * warm), g = Math.exp(-0.05 * air * warm), b = Math.exp(-0.135 * air * warm);
     this.sun.diffuse.set(useMoon ? 0.62 : r, useMoon ? 0.76 : g, useMoon ? 1 : b);
     this.sun.specular.copyFrom(this.sun.diffuse);
-    this.sun.intensity = 5.2 * this.sunStrength * 1;
+    this.sun.intensity = 7.6 * this.sunStrength * 1;
 
     const p = this.params;
     p.sun = sun; p.moon = moon; p.turbidity = 2.6 + w.humidity * 0.02 + w.dust * 6; p.cloud = w.cloud; p.dust = w.dust; p.fog = w.fog; p.night = this.night;
@@ -105,7 +105,7 @@ export class LightingManager {
     this.scene.fogDensity = lerp(0.00036, 0.0125, Math.pow(clamp(w.fog, 0, 1), 1.6)) + w.dust * w.dust * 0.0052 + w.rain * 0.0016 + w.humidity * 0.0000012;
 
     const lum = this.sunStrength * 0.9 + clamp((s[0] + s[1] + s[2]) / 3, 0, 1) * 0.55 + 0.012;
-    const goal = clamp(0.95 / Math.pow(lum, 0.62), 0.72, 7.5);
+    const goal = clamp(1.36 / Math.pow(lum, 0.62), 0.95, 11);
     this.exposure = dt > 0 ? lerp(this.exposure, goal, 1 - Math.exp(-dt * 1.4)) : goal;
 
     const key = [up.toFixed(2), w.cloud.toFixed(1), w.fog.toFixed(1), w.dust.toFixed(1), this.night.toFixed(1)].join();
@@ -143,7 +143,7 @@ export class LightingManager {
       await this.filter.prefilter(probe.cubeTexture);
       probe.cubeTexture.sphericalPolynomial = poly;
       const old = this.current; this.current = probe;
-      this.scene.environmentTexture = probe.cubeTexture; old?.dispose();
+      this.scene.environmentTexture = probe.cubeTexture; this.scene.environmentIntensity = 1.3; old?.dispose();
     } catch (e) { log.warn('ambient light update skipped', e); probe.dispose(); }
     this.filtering = false;
   }

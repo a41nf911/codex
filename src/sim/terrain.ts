@@ -35,10 +35,10 @@ export function terrainHeight(x: number, z: number): number {
 
   if (dist > 0) {
     const m = smoothstep(0, 150, dist);
-    const ridge = n.ridged(x * 0.00185 + 4.2, z * 0.00185 - 1.3, 6);
+    const ridge = n.ridged(x * 0.00185 + 4.2, z * 0.00185 - 1.3, z > 900 ? 4 : 6);
     const broad = 0.5 + 0.5 * n.fbm(x * 0.0011 - 8, z * 0.0011 + 5, 2);
     const reach = 1 - Math.exp(-dist / 310);
-    const far = lerp(1, 1.75, smoothstep(700, 1900, z));
+    const far = lerp(1, 1.3, smoothstep(700, 1900, z));
     let hill = reach * (55 + 390 * ridge * (0.45 + 0.75 * broad)) * far;
     hill += smoothstep(0, 45, dist) * (4.5 * n.fbm(x * 0.03, z * 0.03, 4) + 2.2);
     // Bedded strata: soften the slope into ledges, tilted like folded limestone.
@@ -61,7 +61,7 @@ export function terrainNormal(x: number, z: number, e = 0.5): { x: number; y: nu
 /** 0..1: how much raked range gravel covers the floor here. */
 export function gravelMask(x: number, z: number): number {
   const wobble = 1.6 * n.at(x * 0.11, z * 0.09);
-  const pad = smoothstep(15, 10, Math.hypot(x * 0.72, z + 2) + wobble);
+  const pad = smoothstep(11, 7.5, Math.hypot(x * 0.8, z + 1.5) + wobble);
   const lane = smoothstep(4.2, 2.2, Math.abs(x + 15.5 + 2 * Math.sin(z * 0.018)) + wobble) * smoothstep(-6, 4, z) * smoothstep(318, 300, z);
   let bay = 0;
   for (const d of [25, 50, 75, 100, 150, 200, 300]) bay = Math.max(bay, smoothstep(3.6, 1.6, Math.abs(z - d) + wobble * 0.6) * smoothstep(21, 16, Math.abs(x)));

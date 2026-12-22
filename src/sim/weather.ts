@@ -46,7 +46,7 @@ export class WeatherSim {
   private t = 0;
   private nextSample = 0;
 
-  constructor(seed = 11, preset: WeatherPreset = 'clear', time: number = 16.2) {
+  constructor(seed = 11, preset: WeatherPreset = 'clear', time: number = 15.1) {
     this.noise = new Noise2(seed);
     this.target = { ...WEATHER_PRESETS[preset] };
     this.state = { ...this.target, windNow: this.target.wind, dirNow: this.target.windDir, windX: 0, windZ: 0, visibility: 30, wetness: this.target.rain, time };

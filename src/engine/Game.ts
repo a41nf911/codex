@@ -68,7 +68,9 @@ export class Game {
     game.set({ load: 1, screen: 'menu' }); this.audio.setMusic(true); log.info(`ready on ${this.handle.backend}, preset ${q.name}`);
     this.blocks.load().then(() => this.lighting.addCaster(...this.blocks.casters)).catch((e) => log.warn('physics blocks unavailable', e));
   }
-  private warm() { return new Promise<void>((ok) => { let n = 0; const o = this.scene.onAfterRenderObservable.add(() => { if (++n > 2 && (this.scene.isReady() || n > 240)) { this.scene.onAfterRenderObservable.remove(o); ok(); } else game.set({ load: Math.min(0.99, 0.82 + n * 0.004) }); }); }); }
+  /** True once every visible mesh has its shader and textures. */
+  settled() { return this.lighting.ambientReady && this.scene.meshes.every((m) => !m.isEnabled() || !m.isVisible || !m.subMeshes?.length || m.isReady(true)); }
+  private warm() { return new Promise<void>((ok) => { let n = 0; const o = this.scene.onAfterRenderObservable.add(() => { if (++n > 2 && (this.settled() || n > 240)) { this.scene.onAfterRenderObservable.remove(o); ok(); } else game.set({ load: Math.min(0.99, 0.82 + n * 0.004) }); }); }); }
 
   start() {
     this.lastNow = performance.now(); const e = this.handle.engine;

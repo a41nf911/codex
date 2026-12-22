@@ -1,4 +1,4 @@
-import { Color3, Constants, Effect, FreeCamera, Quaternion, RenderTargetTexture, Scene, ShaderMaterial, Texture, Vector2, Vector3, Vector4, type AbstractMesh } from '../engine/babylon';
+import { Color3, Constants, Effect, FreeCamera, Matrix, Quaternion, RenderTargetTexture, Scene, ShaderMaterial, Texture, Vector2, Vector3, Vector4, type AbstractMesh } from '../engine/babylon';
 import { SCOPE } from '../equipment/models';
 import { damp } from '../core/math';
 import type { QualitySettings } from '../graphics/quality';
@@ -6,10 +6,10 @@ import type { QualitySettings } from '../graphics/quality';
 /** Reticle marks are spaced in game units called ticks: 1 tick = 1 m at 1000 m of game distance. */
 export const TICK = 0.001;
 
-Effect.ShadersStore['scopeLensVertexShader'] = /* glsl */ `precision highp float; attribute vec3 position; attribute vec2 uv; uniform mat4 worldViewProjection; varying vec2 vP;
-void main(){ vP=uv*2.0-1.0; gl_Position=worldViewProjection*vec4(position,1.0); }`;
+Effect.ShadersStore['scopeLensVertexShader'] = /* glsl */ `precision highp float; attribute vec3 position; uniform mat4 worldViewProjection; varying vec2 vP;
+void main(){ vP=position.xy/${(SCOPE.ocularR + 0.0002).toFixed(5)}; gl_Position=worldViewProjection*vec4(position,1.0); }`;
 Effect.ShadersStore['scopeLensFragmentShader'] = /* glsl */ `precision highp float; varying vec2 vP;
-uniform sampler2D view; uniform vec4 uEye; // eye offset xy, relief error, power 0..1
+uniform sampler2D sceneTex; uniform vec4 uEye; // eye offset xy, relief error, power 0..1
 uniform vec4 uOpt; // half angle in ticks, pixels per tick, reticle style, illumination
 uniform vec4 uFx; // focus blur, mirage strength, time, tick span
 uniform vec3 uGlow; uniform vec3 uTint;
@@ -49,8 +49,8 @@ void main(){
   float k=0.035*r*r+0.03*r*r*r*r; vec2 uv=vP*(1.0-0.065+k); vec2 m=uv*uOpt.x;
   if(uFx.y>0.0){ float t=uFx.z; vec2 q=uv*vec2(9.0,15.0); vec2 sh=vec2(ns(q+vec2(t*1.3,-t*2.6))-0.5,ns(q*1.2+vec2(7.0+t*0.9,-t*3.1))-0.5); uv+=sh*uFx.y; }
   vec3 c; float ca=0.0035*r*r;
-  if(uFx.x>0.0006){ c=vec3(0.0); float n=0.0; for(int i=0;i<14;i++){ float a=float(i)*2.39996; float d=sqrt((float(i)+0.5)/14.0); c+=texture2D(view,(uv+vec2(cos(a),sin(a))*d*uFx.x)*0.5+0.5).rgb; n+=1.0; } c/=n; }
-  else c=vec3(texture2D(view,uv*(1.0+ca)*0.5+0.5).r,texture2D(view,uv*0.5+0.5).g,texture2D(view,uv*(1.0-ca)*0.5+0.5).b);
+  if(uFx.x>0.0006){ c=vec3(0.0); float n=0.0; for(int i=0;i<14;i++){ float a=float(i)*2.39996; float d=sqrt((float(i)+0.5)/14.0); c+=texture2D(sceneTex,(uv+vec2(cos(a),sin(a))*d*uFx.x)*0.5+0.5).rgb; n+=1.0; } c/=n; }
+  else c=vec3(texture2D(sceneTex,uv*(1.0+ca)*0.5+0.5).r,texture2D(sceneTex,uv*0.5+0.5).g,texture2D(sceneTex,uv*(1.0-ca)*0.5+0.5).b);
   // Sight picture: tube wall shadow follows the eye, exit pupil closes when relief is wrong.
   float wall=smoothstep(1.0,0.9,length(vP+eye*0.35)); float pupil=smoothstep(1.03-uEye.z*0.55,0.86-uEye.z*0.8,length(vP-eye));
   float vig=wall*pupil*mix(1.0,0.72,smoothstep(0.35,1.0,r));
@@ -75,7 +75,7 @@ export class ScopeRenderer {
   constructor(private scene: Scene, q: QualitySettings) {
     this.camera = new FreeCamera('scope', Vector3.Zero(), scene, false);
     this.camera.minZ = 0.9; this.camera.maxZ = 4200; this.camera.layerMask = 0x0fffffff; this.camera.rotationQuaternion = new Quaternion();
-    this.material = new ShaderMaterial('scopeLens', scene, { vertex: 'scopeLens', fragment: 'scopeLens' }, { attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'uEye', 'uOpt', 'uFx', 'uGlow', 'uTint'], samplers: ['view'] });
+    this.material = new ShaderMaterial('scopeLens', scene, { vertex: 'scopeLens', fragment: 'scopeLens' }, { attributes: ['position'], uniforms: ['worldViewProjection', 'uEye', 'uOpt', 'uFx', 'uGlow', 'uTint'], samplers: ['sceneTex'] });
     this.material.backFaceCulling = false;
     this.applyQuality(q);
   }
@@ -85,9 +85,9 @@ export class ScopeRenderer {
     const t = new RenderTargetTexture('scopeView', q.scopeSize, this.scene, { generateMipMaps: false, type: Constants.TEXTURETYPE_HALF_FLOAT, samplingMode: Texture.BILINEAR_SAMPLINGMODE });
     t.samples = Math.min(q.msaa, 4); t.activeCamera = this.camera; t.renderList = null; t.refreshRate = q.scopeEvery; t.ignoreCameraViewport = true;
     t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE;
-    this.target = t; this.material.setTexture('view', t); this.active = false; this.mirage = q.mirage;
+    this.target = t; this.material.setTexture('sceneTex', t); this.active = false; this.mirage = q.mirage;
   }
-  private mirage = true;
+  private mirage = true; private projection = new Matrix();
   private active = false;
   attach(lens: AbstractMesh) { lens.material = this.material; }
   get magnification() { return this.zoomNow; }
@@ -104,6 +104,8 @@ export class ScopeRenderer {
     this.relief = damp(this.relief, (1 - power) * 0.9 + kick * 0.25, 12, dt);
     this.focusNow = damp(this.focusNow, this.focus, 6, dt);
     this.camera.position.copyFrom(pos); this.camera.rotationQuaternion!.copyFrom(rot); this.camera.fov = 2 * Math.atan(this.halfTan);
+    // The target is square; without this the camera would take the screen's aspect ratio.
+    Matrix.PerspectiveFovLHToRef(this.camera.fov, 1, this.camera.minZ, this.camera.maxZ, this.projection, true, this.scene.getEngine().isNDCHalfZRange, 0, this.scene.getEngine().useReverseDepthBuffer); this.camera.freezeProjectionMatrix(this.projection);
     const half = this.halfTan / TICK, m = this.material;
     const blur = Math.min(0.03, Math.abs(1 / Math.max(this.focusNow, 5) - 1 / Math.max(subject, 5)) * this.zoomNow * 0.05);
     m.setVector4('uEye', new Vector4(this.eye.x, this.eye.y, this.relief, power)); m.setVector4('uOpt', new Vector4(half, lensPixels / 2 / half, this.style, this.light));

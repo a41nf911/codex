@@ -28,7 +28,7 @@ export class InstrumentManager {
   }
   private unit(name: string, w: number, h: number, modes: number, draw: Unit['draw']): Unit {
     const root = new TransformNode(name, this.scene), spin = new TransformNode(`${name}:spin`, this.scene); spin.parent = root;
-    const lcd = new DynamicTexture(`${name}:lcd`, { width: w, height: h }, this.scene, true); lcd.anisotropicFilteringLevel = 8;
+    const lcd = new DynamicTexture(`${name}:lcd`, { width: w, height: h }, this.scene, true); lcd.anisotropicFilteringLevel = 8; lcd.update();
     const m = new PBRMaterial(`${name}:screen`, this.scene); m.albedoTexture = lcd; m.metallic = 0; m.roughness = 0.5; m.emissiveTexture = lcd; m.emissiveColor = new Color3(0.55, 0.95, 0.8); m.emissiveIntensity = 0; m.clearCoat.isEnabled = true; m.clearCoat.roughness = 0.05; m.clearCoat.intensity = 0.7;
     return { root, spin, lcd, lcdMat: m, mode: 0, modes, light: false, on: true, boot: 0, yaw: 0, pitch: 0, rotor: null, w, h, draw, meshes: [], press: new Map(), keys: new Map() };
   }
@@ -124,7 +124,7 @@ export class InstrumentManager {
   /** hide: true while the rangefinder is held to the eye. */
   update(dt: number, hide: boolean, bob: { x: number; y: number }) {
     this.t += dt; const u = this.units[this.current]; this.charge = Math.max(0.35, this.charge - dt * 0.00004); this.shown = damp(this.shown, this.open && !hide ? 1 : 0, this.open ? 7 : 11, dt); u.root.setEnabled(this.shown > 0.01); if (!u.root.isEnabled()) return;
-    const portrait = this.scene.getEngine().getAspectRatio(this.camera) < 1, d = u === this.units.meter ? 0.24 : 0.235; u.root.position.set(bob.x * 0.4, -0.012 - (1 - this.shown) * 0.24 + bob.y * 0.4 + 0.0012 * Math.sin(this.t * 1.3), portrait ? d * 1.35 : d); u.root.rotation.x = (1 - this.shown) * 0.9;
+    const portrait = this.scene.getEngine().getAspectRatio(this.camera) < 1, d = u === this.units.meter ? 0.185 : 0.18; u.root.position.set(bob.x * 0.4, -0.004 - (1 - this.shown) * 0.24 + bob.y * 0.4 + 0.0012 * Math.sin(this.t * 1.3), portrait ? d * 1.3 : d); u.root.rotation.x = (1 - this.shown) * 0.9;
     u.spin.rotationQuaternion = Quaternion.RotationYawPitchRoll(u.yaw + 0.012 * Math.sin(this.t * 0.9), u.pitch + 0.01 * Math.sin(this.t * 1.2), 0);
     if (u.rotor) { const w = this.weather.state; u.rotor.rotation.z += (w.windNow * 5.5 + 0.2) * dt; }
     if (u.boot > 0) { u.boot -= dt; if (u.boot <= 0) this.redraw = 0; }

@@ -37,6 +37,7 @@ export { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTa
 export { HDRFiltering } from '@babylonjs/core/Materials/Textures/Filtering/hdrFiltering';
 export { ReflectionProbe } from '@babylonjs/core/Probes/reflectionProbe';
 export { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
+export { ColorCurves } from '@babylonjs/core/Materials/colorCurves';
 export { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 export { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline';
 export { PostProcess } from '@babylonjs/core/PostProcesses/postProcess';

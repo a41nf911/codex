@@ -1,4 +1,4 @@
-import { DefaultRenderingPipeline, Effect, FreeCamera, ImageProcessingConfiguration, PostProcess, Scene, SSAO2RenderingPipeline, Texture, Vector4 } from '../engine/babylon';
+import { ColorCurves, DefaultRenderingPipeline, Effect, FreeCamera, ImageProcessingConfiguration, PostProcess, Scene, SSAO2RenderingPipeline, Texture, Vector4 } from '../engine/babylon';
 import type { QualitySettings } from './quality';
 
 Effect.ShadersStore['aimBlurFragmentShader'] = /* glsl */ `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform vec4 uRing; // radius (of height), feather, strength, aspect
@@ -11,7 +11,7 @@ export class PostManager {
   private bias = 1; private q: QualitySettings;
   constructor(private scene: Scene, private camera: FreeCamera, q: QualitySettings) {
     this.q = q; const p = (this.pipeline = new DefaultRenderingPipeline('main', true, scene, [camera])); const ip = p.imageProcessing;
-    ip.toneMappingEnabled = true; ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; ip.contrast = 1.12; ip.vignetteEnabled = true; ip.vignetteWeight = 1.3; ip.vignetteStretch = 0.3; ip.vignetteBlendMode = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY; ip.vignetteColor.set(0, 0, 0, 0);
+    ip.toneMappingEnabled = true; ip.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES; ip.contrast = 1.14; const cc = new ColorCurves(); cc.globalSaturation = 10; cc.shadowsHue = 28; cc.shadowsDensity = 14; cc.highlightsHue = 34; cc.highlightsDensity = 16; ip.colorCurves = cc; ip.colorCurvesEnabled = true; ip.vignetteEnabled = true; ip.vignetteWeight = 1.3; ip.vignetteStretch = 0.3; ip.vignetteBlendMode = ImageProcessingConfiguration.VIGNETTEMODE_MULTIPLY; ip.vignetteColor.set(0, 0, 0, 0);
     this.aim = new PostProcess('aimBlur', 'aimBlur', ['uRing'], null, 1, null, Texture.BILINEAR_SAMPLINGMODE, scene.getEngine()); this.aim.onApply = (e) => { this.ring.w = this.aim.width / Math.max(1, this.aim.height); e.setVector4('uRing', this.ring); };
     this.applyQuality(q);
   }

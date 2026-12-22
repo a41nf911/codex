@@ -21,7 +21,7 @@ export class FacilityManager {
 
   constructor(private scene: Scene, private mats: MaterialLibrary) {
     const planks = mats.scanned('planks', 0.5), steel = mats.metal('frame', '#3a3d40', 0.45, 0.9), concrete = mats.scanned('concrete', 0.33);
-    const plaster = mats.scanned('plaster', 0.3, '#d9b48c'), fabric = mats.scanned('fabric', 1.2, '#5a5648');
+    const plaster = mats.scanned('plaster', 0.3, '#c9c8c6'), fabric = mats.scanned('fabric', 1.2, '#5a5648');
     const add = (g: Geo, name: string, m: PBRMaterial, cast = true) => { const x = g.mesh(name, scene, m); x.receiveShadows = true; x.freezeWorldMatrix(); if (cast) this.casters.push(x); return x; };
 
     add(new Geo().at(0, SLAB_TOP - 0.15, -0.9).box(10.4, 0.3, 5.6, 0.02).pop(), 'slab', concrete, false);

@@ -45,7 +45,7 @@ export class EquipmentManager {
 
     this.aim = damp(this.aim, pose === 'aim' && this.reloading <= 0 ? 1 : 0, pose === 'aim' ? 9 : 12, dt); this.back = damp(this.back, 0, 13, dt); this.rise = damp(this.rise, 0, 7, dt); this.kick = damp(this.kick, 0, 8, dt);
     const L = reduced ? 0 : 1; this.lag.x = damp(this.lag.x, clamp(look.x * 1.1, -0.09, 0.09) * L, 9, dt); this.lag.y = damp(this.lag.y, clamp(look.y * 1.1, -0.07, 0.07) * L, 9, dt); this.bob += speed * dt * 4; const bw = Math.min(1, speed) * L;
-    let p: [number, number, number] = [0.125, -0.165, 0.33], r: [number, number, number] = [0.02, -0.035, 0.02];
+    let p: [number, number, number] = [0.105, -0.13, 0.23], r: [number, number, number] = [0.02, -0.035, 0.02];
     if (pose === 'lowered') { p = [0.17, -0.34, 0.28]; r = [0.55, -0.5, 0.1]; }
     if (pose === 'hidden') { p = [0.1, -0.9, 0.1]; r = [0.9, 0, 0]; }
     if (pose === 'inspect') { p = [0.02, -0.03, 0.56]; r = [0.16 + 0.05 * Math.sin(this.t * 0.8), -1.05 + 0.3 * Math.sin(this.t * 0.55), 0.22 * Math.sin(this.t * 0.45)]; }

@@ -17,7 +17,7 @@ export const EQUIPMENT: EquipmentSpec[] = [
     id: 'jabal', shot: { speed: 430, slowdown: 0.22, pull: 6.2, drift: 0.34 }, homeDistance: 100, spread: 0.00012, capacity: 10, cycle: 1.05, reload: 2.3,
     zoom: [4, 24], kick: 1, sway: 0.85, sound: 'crack', stats: { reach: 95, steadiness: 84, handling: 58, quietness: 30 },
     finishes: [
-      { id: 'sandstone', stock: 'polymer', stockColor: '#8d7a5f', metal: '#26282a', accent: '#17181a' },
+      { id: 'sandstone', stock: 'polymer', stockColor: '#75695a', metal: '#26282a', accent: '#17181a' },
       { id: 'slate', stock: 'polymer', stockColor: '#3d4347', metal: '#1d1f21', accent: '#101112' },
       { id: 'heritage', stock: 'walnut', stockColor: '#ffffff', metal: '#2b2d30', accent: '#141516' },
     ],
@@ -36,7 +36,7 @@ export const EQUIPMENT: EquipmentSpec[] = [
     zoom: [2, 10], kick: 0.18, sway: 1.15, sound: 'gas', stats: { reach: 40, steadiness: 62, handling: 92, quietness: 74 },
     finishes: [
       { id: 'slate', stock: 'polymer', stockColor: '#33383c', metal: '#1f2123', accent: '#c4502c' },
-      { id: 'sandstone', stock: 'polymer', stockColor: '#98866a', metal: '#2a2c2e', accent: '#161718' },
+      { id: 'sandstone', stock: 'polymer', stockColor: '#7e7264', metal: '#2a2c2e', accent: '#161718' },
       { id: 'heritage', stock: 'walnut', stockColor: '#ffffff', metal: '#2a2c2e', accent: '#9a7b4a' },
     ],
   },

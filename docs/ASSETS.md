@@ -9,13 +9,13 @@ Everything not listed here is made by code in this repository: terrain shape, sk
 | `models/boulder_a.glb` | Hillside boulder | [namaqualand_boulder_03](https://polyhaven.com/a/namaqualand_boulder_03) | [CC0 1.0](https://polyhaven.com/license) | 543 KB |
 | `models/boulder_b.glb` | Hillside boulder | [namaqualand_boulder_05](https://polyhaven.com/a/namaqualand_boulder_05) | [CC0 1.0](https://polyhaven.com/license) | 676 KB |
 | `models/boulder_c.glb` | Hillside boulder | [namaqualand_boulder_06](https://polyhaven.com/a/namaqualand_boulder_06) | [CC0 1.0](https://polyhaven.com/license) | 705 KB |
-| `models/bush_low.glb` | Low bush | [wild_rooibos_bush](https://polyhaven.com/a/wild_rooibos_bush) | [CC0 1.0](https://polyhaven.com/license) | 700 KB |
+| `models/bush_low.glb` | Low bush | [wild_rooibos_bush](https://polyhaven.com/a/wild_rooibos_bush) | [CC0 1.0](https://polyhaven.com/license) | 629 KB |
 | `models/cliff_a.glb` | Rock outcrop | [namaqualand_cliff_02](https://polyhaven.com/a/namaqualand_cliff_02) | [CC0 1.0](https://polyhaven.com/license) | 862 KB |
 | `models/cliff_b.glb` | Rock outcrop | [namaqualand_cliff_01](https://polyhaven.com/a/namaqualand_cliff_01) | [CC0 1.0](https://polyhaven.com/license) | 661 KB |
 | `models/grass_dry.glb` | Dry grass | [grass_medium_02](https://polyhaven.com/a/grass_medium_02) | [CC0 1.0](https://polyhaven.com/license) | 175 KB |
-| `models/shrub_green.glb` | Evergreen shrub | [searsia_lucida](https://polyhaven.com/a/searsia_lucida) | [CC0 1.0](https://polyhaven.com/license) | 1388 KB |
+| `models/shrub_green.glb` | Evergreen shrub | [searsia_lucida](https://polyhaven.com/a/searsia_lucida) | [CC0 1.0](https://polyhaven.com/license) | 1255 KB |
 | `models/stones.glb` | Loose stones | [namaqualand_stones_01](https://polyhaven.com/a/namaqualand_stones_01) | [CC0 1.0](https://polyhaven.com/license) | 222 KB |
-| `models/tree.glb` | Wild olive tree | [island_tree_02](https://polyhaven.com/a/island_tree_02) | [CC0 1.0](https://polyhaven.com/license) | 1599 KB |
+| `models/tree.glb` | Wild olive tree | [island_tree_02](https://polyhaven.com/a/island_tree_02) | [CC0 1.0](https://polyhaven.com/license) | 1843 KB |
 | `textures/cliff_ah.webp` | Mountain rock, colour and height | [rock_face_03](https://polyhaven.com/a/rock_face_03) | [CC0 1.0](https://polyhaven.com/license) | 210 KB |
 | `textures/cliff_nr.jpg` | Mountain rock, normal and roughness | [rock_face_03](https://polyhaven.com/a/rock_face_03) | [CC0 1.0](https://polyhaven.com/license) | 473 KB |
 | `textures/concrete_c.webp` | Firing line slab (diff) | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | [CC0 1.0](https://polyhaven.com/license) | 43 KB |

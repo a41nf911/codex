@@ -115,7 +115,7 @@ export class TargetManager {
     const rack = TARGETS.filter((t) => t.kind === 'plate'), rx = rack[2]!.x, rz = rack[2]!.z, ry = terrainHeight(rx, rz);
     g.at(rx, ry + 1.14, rz + 0.03).rbox(2.2, 0.06, 0.08, 0.008, 0.005).pop(); for (const k of [-1, 1]) { g.at(rx + k, ry + 0.56, rz + 0.03).box(0.06, 1.14, 0.06, 0.005).pop(); g.at(rx + k, ry + 0.03, rz + 0.1).box(0.09, 0.04, 0.75, 0.005).pop(); }
     this.emit(g, 'rails', steel);
-    const ty = terrainHeight(TRAP.x, TRAP.z), t = new Geo(1); t.at(TRAP.x, ty + 0.4, TRAP.z).rbox(1.5, 0.95, 1.2, 0.05, 0.03).pop(); this.emit(t, 'trapHouse', this.lib.scanned('plaster', 0.3, '#d9b48c'));
+    const ty = terrainHeight(TRAP.x, TRAP.z), t = new Geo(1); t.at(TRAP.x, ty + 0.4, TRAP.z).rbox(1.5, 0.95, 1.2, 0.05, 0.03).pop(); this.emit(t, 'trapHouse', this.lib.scanned('plaster', 0.3, '#c9c8c6'));
     const l = new Geo(); l.at(TRAP.x + 0.35, ty + 1.0, TRAP.z, 0, 0, 0.5).box(0.7, 0.03, 0.22, 0.004).pop(); l.at(TRAP.x, ty + 0.94, TRAP.z).cyl(0.09, 0.2, 16).pop(); this.emit(l, 'trapArm', steel);
   }
 

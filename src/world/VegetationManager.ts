@@ -80,26 +80,26 @@ export class VegetationManager {
 
     // Stratified outcrops that frame the valley.
     for (const [x, z, s, f, t] of [[-41, 62, 1.15, 'cliff_a', 1.35], [45, 118, 1.4, 'cliff_a', -1.75], [-50, 182, 1.7, 'cliff_a', 1.2], [52, 226, 1.6, 'cliff_b', -1.2], [-37, 24, 1.3, 'cliff_b', 1.7], [40, 47, 1.5, 'cliff_b', -1.5], [-28, 342, 2.2, 'cliff_a', 0.2], [31, 348, 2.4, 'cliff_a', -0.2], [6, 357, 2.1, 'cliff_b', 0.1]] as const)
-      put(f, x, z, s, { sink: 0.9, align: 0.25, turn: t });
-    for (let i = 0; i < 520 * q.vegetation; i++) {
+      put(f, x, z, s, { sink: 1.6, align: 0.7, turn: t });
+    for (let i = 0; i < 1500 * q.vegetation; i++) {
       const x = rng.range(-135, 135), z = rng.range(-60, 420), big = rng.next(); if (lane(x, z)) continue;
       if (Math.hypot(x, z) < 11) continue; if (rng.next() > 0.25 + slope(x, z) * 2.4) continue;
       put(['boulder_a', 'boulder_b', 'boulder_c'][rng.int(3)]!, x, z, big > 0.93 ? rng.range(1.6, 3) : rng.range(0.35, 1.25), { sink: 0.22, align: 0.6 });
     }
-    for (let i = 0; i < 2600 * q.vegetation; i++) {
+    for (let i = 0; i < 5200 * q.vegetation; i++) {
       const x = rng.gauss() * 26, z = rng.range(-20, 320); if (Math.abs(x) < 6 && z > -5 && z < 8) continue;
       if (patch.at(x * 0.09, z * 0.09) < -0.05) continue;
-      put('stones', x, z, rng.range(0.7, 2.6) * (rng.next() > 0.95 ? 2 : 1), { sink: 0.012, align: 0.9 });
+      put('stones', x, z, rng.range(0.8, 3) * (rng.next() > 0.94 ? 2.2 : 1), { sink: 0.012, align: 0.9 });
     }
-    for (let i = 0; i < 9000 * q.grass; i++) {
+    for (let i = 0; i < 15000 * q.grass; i++) {
       const x = rng.gauss() * 34, z = rng.range(-28, 330), near = lane(x, z);
-      if (patch.fbm(x * 0.055, z * 0.055, 2) < (near ? 0.1 : -0.08) || slope(x, z) > 0.3) continue;
+      if (patch.fbm(x * 0.055, z * 0.055, 2) < (near ? -0.06 : -0.16) || slope(x, z) > 0.3) continue;
       if (Math.abs(x) < 6 && z > -5 && z < 7) continue;
-      put('grass_dry', x, z, near ? rng.range(0.55, 1.0) : rng.range(1.0, 2.1), { align: 0.4 });
+      put('grass_dry', x, z, near ? rng.range(0.9, 1.5) : rng.range(1.6, 3.2), { align: 0.4 });
     }
-    for (let i = 0; i < 900 * q.vegetation; i++) {
+    for (let i = 0; i < 2600 * q.vegetation; i++) {
       const x = rng.range(-120, 120), z = rng.range(-45, 400); if (lane(x, z) || slope(x, z) > 0.42 || patch.at(x * 0.03 + 9, z * 0.03) < -0.1) continue;
-      if (rng.next() < 0.68) put('bush_low', x, z, rng.range(1.0, 2.6)); else put('shrub_green', x, z, rng.range(0.7, 1.35));
+      if (rng.next() < 0.68) put('bush_low', x, z, rng.range(1.6, 3.4)); else put('shrub_green', x, z, rng.range(0.7, 1.5));
     }
     for (const [x, z, s] of [[-11.5, 9, 1.5], [14.5, 17, 1.7], [-24, 47, 1.75], [25, 78, 1.6], [-26, 104, 1.9], [24.5, 140, 1.8], [-25, 168, 1.6], [27, 205, 2.0], [-27, 262, 1.9], [26, 286, 1.7], [17, -13, 1.8], [-19, -10, 1.6], [31, 30, 1.5]] as const)
       put('tree', x, z, s, { sink: 0.05 });
