@@ -2,7 +2,7 @@ import {
   Constants, MaterialPluginBase, Mesh, PBRMaterial, RawTexture, Scene, ShaderLanguage, Texture, VertexData, Color3, Vector4,
   type MaterialDefines, type UniformBuffer, type BaseTexture,
 } from '../engine/babylon';
-import { gravelMask, terrainHeight } from '../sim/terrain';
+import { currentLand, gravelMask, terrainHeight } from '../sim/terrain';
 import { clamp, smoothstep } from '../core/math';
 import type { QualitySettings } from '../graphics/quality';
 
@@ -31,7 +31,7 @@ class TerrainPlugin extends MaterialPluginBase {
     return { ubo: [{ name: 'uTerrain', size: 4, type: 'vec4' }], fragment: '#ifdef RANGE_TERRAIN\nuniform vec4 uTerrain;\n#endif' };
   }
   override bindForSubMesh(u: UniformBuffer) {
-    u.updateFloat4('uTerrain', this.wetness, 0, 0, 0);
+    u.updateFloat4('uTerrain', this.wetness, currentLand(), 0, 0);
     const t = this.tex;
     u.setTexture('tGroundA', t.groundA); u.setTexture('tGroundN', t.groundN); u.setTexture('tGravelA', t.gravelA); u.setTexture('tGravelN', t.gravelN);
     u.setTexture('tCliffA', t.cliffA); u.setTexture('tCliffN', t.cliffN); u.setTexture('tShade', t.shade);
@@ -69,6 +69,9 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
   vec3 alb=mix(ground.rgb,gravel.rgb*1.06,gw); vec4 nr=mix(groundN,gravelN,gw);
   vec3 flatN=mix(unpackN(nr),vec3(0.0,0.0,1.0),soft*0.75); vec3 nW=normalize(vec3(gn.x+flatN.x,gn.y*flatN.z+0.001,gn.z+flatN.y)); float rgh=nr.z;
   float slope=1.0-gn.y; float cw=smoothstep(0.16,0.34,slope+(patchy-0.5)*0.2+(ground.a-0.5)*0.12);
+  // The land: dunes stay sand on every slope, green hills show rock only where steep.
+  float isSand=step(0.5,uTerrain.y)*step(uTerrain.y,1.5); float isGreen=step(1.5,uTerrain.y);
+  cw*=1.0-isSand; cw=mix(cw,smoothstep(0.34,0.5,slope+(patchy-0.5)*0.16),isGreen);
   // Explicit gradients keep the sampling valid inside the branch on WebGPU.
   vec3 gx=dFdx(wp),gy=dFdy(wp);
   if(cw>0.003){
@@ -93,8 +96,22 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
   }
   // Sparse dry scrub seen as colour from far away.
   float scrub=smoothstep(0.56,0.78,tNoise(wp.xz*0.24)*0.55+tNoise(wp.xz*0.06)*0.45)*smoothstep(50.0,140.0,dist)*(1.0-smoothstep(0.3,0.5,slope));
-  alb=mix(alb,vec3(0.2,0.215,0.12),scrub*0.7);
+  alb=mix(alb,vec3(0.2,0.215,0.12),scrub*0.7*(1.0-isSand)*(1.0-isGreen));
   alb*=mix(0.66,1.06,patchy); alb*=mix(vec3(1.0),vec3(0.93,0.95,0.86),smoothstep(0.35,0.7,tNoise(wp.xz*0.045+20.0)));
+  if(isSand>0.5){
+    float tone=tNoise(wp.xz*0.013+7.0); float grain=dot(ground.rgb,vec3(0.33));
+    vec3 sand=mix(vec3(0.83,0.60,0.40),vec3(0.90,0.70,0.50),tone)*(0.82+0.32*grain)*mix(0.93,1.04,patchy);
+    float floorW=(1.0-gw*0.55)*mix(0.72,1.0,smoothstep(0.02,0.12,slope)); alb=mix(alb,sand,floorW);
+    // Wind ripples: a slope change close by, fading before it can shimmer.
+    float wob=tNoise(wp.xz*0.35)*2.2+tNoise(wp.xz*0.07)*7.0; float ph=dot(wp.xz,vec2(3.1,9.4))+wob*2.0; float rip=(1.0-smoothstep(0.02,0.09,px))*(1.0-gw)*0.17;
+    nW=normalize(nW*vec3(0.6,1.0,0.6)+vec3(0.31,0.0,0.94)*cos(ph)*rip); alb*=1.0+0.10*sin(ph)*rip*5.0; rgh=mix(rgh,0.88,floorW);
+  }
+  if(isGreen>0.5){
+    float g1=tNoise(wp.xz*0.05+3.0)*0.5+tNoise(wp.xz*0.4)*0.3+tNoise(wp.xz*1.9)*0.2; float grain=0.72+0.7*dot(ground.rgb,vec3(0.33));
+    vec3 grass=mix(vec3(0.23,0.29,0.11),vec3(0.44,0.49,0.23),g1)*grain; float cover=(1.0-gw*0.9)*(1.0-0.85*smoothstep(0.2,0.8,cw))*mix(0.72,1.0,smoothstep(0.35,0.6,patchy+0.12));
+    float woods=smoothstep(0.52,0.66,tNoise(wp.xz*0.021+40.0)*0.6+tNoise(wp.xz*0.13)*0.4)*smoothstep(60.0,170.0,dist)*smoothstep(0.0,30.0,abs(wp.x)-26.0+max(0.0,wp.z-335.0));
+    alb=mix(alb,grass,cover); alb=mix(alb,vec3(0.13,0.21,0.08)*(0.7+0.6*tNoise(wp.xz*0.5)),woods*0.8);
+  }
   surfaceAlbedo=pow(max(alb,vec3(0.0)),vec3(2.2));
   float wet=uTerrain.x*mix(1.0,0.55,cw); float puddle=wet*(1.0-smoothstep(0.36,0.52,patchy+ground.a*0.35))*(1.0-smoothstep(0.02,0.08,slope))*(1.0-gw*0.6);
   surfaceAlbedo*=mix(1.0,0.5,wet); rgh=mix(rgh,0.34,wet*0.75); rgh=mix(rgh,0.05,puddle); nW=normalize(mix(nW,vec3(0.0,1.0,0.0),puddle*0.94));
@@ -192,5 +209,7 @@ export class TerrainManager {
     if (l.x * sun.x + l.y * sun.y + l.z * sun.z < 0.9996 || l.x === 9 || moonlit !== this.moonlit) { this.lastSun = { x: sun.x, y: sun.y, z: sun.z }; this.moonlit = moonlit; this.bakeShade(sun, moonlit); }
     this.plugin.wetness = wetness;
   }
+  /** Rebuilds the ground after the land has changed. */
+  reshape(q: QualitySettings) { this.build(q); this.lastSun = { x: 9, y: 9, z: 9 }; }
   applyQuality(q: QualitySettings) { this.build(q); this.plugin.setTriplanar(q.triplanar); }
 }

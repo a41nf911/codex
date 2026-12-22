@@ -2,6 +2,8 @@
 
 A first-person recreational target range set in an Omani mountain valley, for desktop and mobile browsers. English and Arabic. All targets are paper, steel, clay or wood, and all equipment, projectile movement and readings are fictional game values that must not be used as guidance for real equipment.
 
+Eleven invented pieces of equipment (precision, heavy, automatic, scatter, sidearm and launchers), nine modes, and four places: mountain valley, desert dunes, Dhofar in Khareef and a night range. Hold fire for automatic equipment. Jars, bottles and drums break, precise hits send targets flying, rocks ricochet, and the best long shots are followed by a slow camera (this can be turned off in Settings).
+
 ## Run it
 
 ```sh
@@ -23,6 +25,7 @@ Add `?gl` to the address to force WebGL 2. `?test` stops the automatic loop and 
 | Aim, fire | Right button, left button | LT, RT / L2, R2 | Eye, target button |
 | Zoom | Q, E or wheel | RB / R1 in, D-pad down out | Pinch or plus |
 | Hold breath | Shift | LB / L1 | Breath button while aiming |
+| Change equipment | G | R3 or menu | Name at the top |
 | Reload, stance | R, C | X, B / □, ○ | Buttons |
 | Weather meter, rangefinder, chronograph | 1, 2, 3 | D-pad left, up, right | Device button |
 | Pause, photo, hide display | Esc, P, H | Menu | Pause button |

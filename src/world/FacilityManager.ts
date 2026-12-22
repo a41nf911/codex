@@ -67,6 +67,9 @@ export class FacilityManager {
     this.flood.diffuse = new Color3(1, 0.87, 0.7); this.flood.specular = this.flood.diffuse; this.flood.intensity = 0; this.flood.range = 420; this.flood.falloffType = 3; this.flood.setEnabled(false);
   }
 
+  private onHill: { m: Mesh; x: number; z: number; base: number }[] = [];
+  /** Moves the watchtower to the height of the present ground. */
+  settle() { for (const o of this.onHill) { o.m.unfreezeWorldMatrix(); o.m.position.y = terrainHeight(o.x, o.z) - o.base; o.m.freezeWorldMatrix(); } }
   private tower(plaster: PBRMaterial, planks: PBRMaterial, x: number, z: number) {
     const y = terrainHeight(x, z) - 1.6, g = new Geo(1, 30), d = new Geo();
     g.at(x, y, z, -Math.PI / 2).lathe([[0, 3.9], [3.2, 3.55], [7.4, 3.2], [7.5, 3.42], [7.85, 3.42], [7.9, 3.2], [9.0, 3.12], [9.0, 2.78], [8.0, 2.78], [8.0, 0]], 40).pop();
@@ -76,7 +79,7 @@ export class FacilityManager {
     const a = 2.5; d.at(x + Math.sin(a) * 3.62, y + 3.1, z + Math.cos(a) * 3.62, 0, a).box(1.05, 1.9, 0.22, 0.02).pop();
     // A ruined enclosure wall falls away down the slope.
     for (let i = 0; i < 9; i++) { const wx = x + 3.6 + i * 1.15, wz = z - 2 - i * 0.55; g.at(wx, terrainHeight(wx, wz) + 0.55 - i * 0.05, wz, 0, 0.44).rbox(1.25, 2.0 - i * 0.14, 0.5, 0.1, 0.06).pop(); }
-    for (const [m, n, mat] of [[g, 'tower', plaster], [d, 'towerWood', planks]] as const) { const o = m.mesh(n, this.scene, mat); o.receiveShadows = true; o.freezeWorldMatrix(); this.casters.push(o); }
+    for (const [m, n, mat] of [[g, 'tower', plaster], [d, 'towerWood', planks]] as const) { const o = m.mesh(n, this.scene, mat); o.receiveShadows = true; o.freezeWorldMatrix(); this.casters.push(o); if (n.startsWith('tower')) this.onHill.push({ m: o, x, z, base: terrainHeight(x, z) }); }
   }
 
   private boards(planks: PBRMaterial, steel: PBRMaterial) {

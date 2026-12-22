@@ -17,6 +17,28 @@ export const RANGE = {
 
 const n = new Noise2(7411);
 
+export const PLACES = ['mountain', 'desert', 'dhofar', 'night'] as const;
+export type PlaceId = (typeof PLACES)[number];
+/** Shape of the land around the lane: 0 folded limestone, 1 dunes, 2 green rolling hills. The lane itself never changes. */
+export type Land = 0 | 1 | 2;
+export const LAND: Record<PlaceId, Land> = { mountain: 0, desert: 1, dhofar: 2, night: 0 };
+let land: Land = 0;
+export function setLand(l: Land) { land = l; }
+export function currentLand() { return land; }
+
+/** Wind-built dunes: long gentle windward faces and short steep lee faces, with smaller dunes riding on them. */
+function dunes(x: number, z: number, dist: number): number {
+  const wave = (u: number, lee: number) => { const t = u - Math.floor(u); return t < 1 - lee ? smoothstep(-0.12, 1, t / (1 - lee)) : 1 - smoothstep(0, 1.02, (t - 1 + lee) / lee); };
+  const bend = 1.5 * n.at(x * 0.0021 + 3, z * 0.0021), big = wave((z * 0.72 - x * 0.35) / 255 + bend, 0.36), mid = wave((z * 0.5 + x * 0.62) / 96 + 1.3 * n.at(x * 0.006, z * 0.006 + 9), 0.38);
+  const tall = 0.55 + 0.45 * n.fbm(x * 0.0017 + 11, z * 0.0017 - 4, 2);
+  return (1 - Math.exp(-dist / 95)) * (13 + 74 * big * tall + 9 * mid * tall + 26 * (1 - Math.exp(-dist / 700))) + 0.5 * n.at(x * 0.03, z * 0.03) * smoothstep(0, 40, dist);
+}
+/** Soft green hills that rise to a plateau edge. */
+function downs(x: number, z: number, dist: number): number {
+  const roll = 0.5 + 0.5 * n.fbm(x * 0.0042 + 2, z * 0.0042 - 6, 4), big = 0.5 + 0.5 * n.fbm(x * 0.0013 - 3, z * 0.0013 + 8, 3);
+  return (1 - Math.exp(-dist / 210)) * (34 + 120 * roll * (0.4 + big) + 150 * smoothstep(300, 1400, dist) * big) + smoothstep(0, 40, dist) * (2.6 * n.fbm(x * 0.028, z * 0.028, 3) + 1);
+}
+
 export function terrainHeight(x: number, z: number): number {
   const bend = 14 * Math.sin(z * 0.006) * smoothstep(380, 760, z);
   const half = RANGE.halfWidth + 0.03 * Math.max(z, 0) + 5 * n.at(z * 0.021, 3.7) * smoothstep(20, 70, z);
@@ -33,6 +55,7 @@ export function terrainHeight(x: number, z: number): number {
   const berm = Math.exp(-(((z - 326) / 7) ** 2)) * smoothstep(40, 28, Math.abs(x));
   h += berm * (5.2 + 0.7 * n.at(x * 0.12, 9));
 
+  if (dist > 0 && land) return h + Math.max(land === 1 ? dunes(x, z, dist) : downs(x, z, dist), 0);
   if (dist > 0) {
     const m = smoothstep(0, 150, dist);
     const ridge = n.ridged(x * 0.00185 + 4.2, z * 0.00185 - 1.3, z > 900 ? 4 : 6);

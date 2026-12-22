@@ -6,9 +6,9 @@
 |---|---|
 | `sim` | Pure rules with no rendering: projectile, target shapes, weather, terrain height. Unit tested. |
 | `world` | Terrain, plants and rocks (instanced), shelter and flags, sky and light, rain and dust. `ShadePlugin` gives every prop the same baked mountain shade as the ground. |
-| `equipment`, `optics` | Three procedural rifles, poses and mechanics. `ScopeRenderer` draws the scene again from a second camera into a texture shown on the eyepiece. |
+| `equipment`, `optics` | Eleven procedural pieces of equipment, poses, heat and mechanics. `ScopeRenderer` draws the scene again from a second camera into a texture shown on the eyepiece. |
 | `instruments` | Weather meter, rangefinder and chronograph: 3D bodies, drawn LCDs, pressable keys. |
-| `targets`, `modes` | Targets, clay thrower, Havok wooden blocks, challenge rules, replay from stored flight paths. |
+| `targets`, `modes` | Targets that react and fly off, breakable props, clay thrower, Havok wooden blocks, challenge rules, replay from stored flight paths. |
 | `graphics` | Quality presets, post-processing, automatic resolution and preset reduction. |
 | `audio` | All sound is synthesised with Web Audio: effect, environment, interface and music buses with a limiter. |
 | `data` | Session history in IndexedDB, statistics, CSV. |

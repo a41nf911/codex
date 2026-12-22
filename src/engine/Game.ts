@@ -10,7 +10,7 @@ import { settings } from '../core/settings';
 import { game, type Device, type Screen } from '../core/state';
 import { TIME_PRESETS, WeatherSim, type WeatherPreset, type WeatherTargets } from '../sim/weather';
 import { MAX_AGE, STEP, stepProjectile, type ProjectileState } from '../sim/projectile';
-import { gravelMask, terrainHeight, terrainNormal } from '../sim/terrain';
+import { currentLand, gravelMask, LAND, setLand, terrainHeight, terrainNormal, type PlaceId } from '../sim/terrain';
 import { guessPreset, PRESETS, type PresetName, type QualitySettings } from '../graphics/quality';
 import { PostManager } from '../graphics/PostManager';
 import { PerformanceManager } from '../graphics/PerformanceManager';
@@ -69,7 +69,7 @@ export class Game {
 
   private async build() {
     const s = this.scene, q = this.quality, step = (n: number, k: string) => { game.set({ load: n, loadStep: k }); return new Promise((r) => setTimeout(r, 0)); };
-    await step(0.06, 'terrain'); installRidgeShade(); if (this.handle.backend === 'WebGPU') PBRBaseMaterial.ForceGLSL = true; this.lib = new MaterialLibrary(s); this.lighting = new LightingManager(s, q); this.terrain = new TerrainManager(s, q);
+    await step(0.06, 'terrain'); setLand(LAND[settings.get().place] ?? 0); installRidgeShade(); if (this.handle.backend === 'WebGPU') PBRBaseMaterial.ForceGLSL = true; this.lib = new MaterialLibrary(s); this.lighting = new LightingManager(s, q); this.terrain = new TerrainManager(s, q);
     await step(0.2, 'plants'); this.plants = new VegetationManager(s); let done = 0; const files = VegetationManager.FILES; await Promise.all(files.map(async (f) => { try { await this.plants.load(f); } catch (e) { log.error(`model ${f} skipped`, e); } done++; game.set({ load: 0.2 + 0.35 * (done / files.length) }); }));
     this.plants.scatter(q); await step(0.6, 'range'); this.facility = new FacilityManager(s, this.lib); this.debris = new Debris(s, this.lib); this.debris.onDrop = (p) => this.audio.tink(p, onSlab(p.x, p.z)); this.targets = new TargetManager(s, this.lib, this.debris); this.targets.onFling = (at, k) => { if (k !== 'paper') this.audio.fling(at); }; this.props = new PropField(s, this.lib, this.debris);
     this.props.onBreak = (b) => { if (b.kind === 'pot' || b.kind === 'bottle') this.audio.smash(b.kind, b.at); else this.burst(b.at, b.size * (1.2 + Vector3.Distance(b.at, this.camera.position) / 260), b.kind === 'barrel' ? 4.6 : 0, 1.5, b.tint); }; this.blocks = new BlockStack(s, this.lib);
@@ -77,7 +77,7 @@ export class Game {
     this.tools = new InstrumentManager(s, this.lib, this.camera, this.weather); this.tools.onPress = () => { this.audio.mechanism('button'); this.input.haptic(8); }; this.fx = new EffectsManager(s, q); this.replay = new ReplayManager(s); this.replay.onImpact = (t) => { if (t.surface) { this.fx.impact(t.surface, t.end, { x: 0, z: 0 }, 0); this.audio.impact(t.surface, t.end, this.camera.position, 0.25); } }; this.replay.onLaunch = (t) => this.audio.shot(t.sound);
     const cast = () => this.lighting.addCaster(...this.plants.casters, ...this.facility.casters, ...this.targets.casters, ...this.props.casters, ...this.tools.casters); this.lighting.applyQuality(q); cast(); this.post = new PostManager(s, this.camera, q);
     this.targets.onClayLost = () => this.run.miss(); this.applySettings(); settings.subscribe(() => this.applySettings());
-    await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.terrain.update(this.lighting.sunDir, 0, false); this.placeCamera(0);
+    this.climate(null); await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.terrain.update(this.lighting.sunDir, 0, false); this.placeCamera(0);
     this.start(); if (this.autoLoop) await this.warm();
     game.set({ load: 1, screen: 'menu' }); this.audio.setMusic(true); log.info(`ready on ${this.handle.backend}, preset ${q.name}`);
     this.blocks.load().then(() => this.lighting.addCaster(...this.blocks.casters)).catch((e) => log.warn('physics blocks unavailable', e));
@@ -122,9 +122,20 @@ export class Game {
     if (s !== 'play') this.input.release(); if (s === 'photo') this.photo.fov = this.camera.fov / deg; if (s === 'showroom') { this.gear.yaw = 0.95; this.gear.pitch = -0.12; this.gear.setStudio(0.9); } if (s === 'replay') { this.replay.start(); game.set({ replayIndex: this.replay.index, replayCount: this.replay.tapes.length }); }
     this.paused = s === 'pause' || s === 'results' || s === 'photo' || s === 'replay'; game.set({ screen: s, panel: null }); this.audio.setMusic(s === 'menu' || s === 'showroom'); if (s === 'menu') { this.tools.close(); game.set({ device: null }); }
   }
+  /** Weather and hour that belong to the chosen place. Challenges keep their own wind, so scores stay comparable. */
+  private climate(id: ModeId | null) {
+    const p = settings.get().place, w = this.weather, own = id === 'environment'; if (p === 'night') { w.state.time = 21.4; if (!own) w.setTargets({ fog: 0, cloud: 0.12, dust: 0 }, true); }
+    else if (p === 'dhofar' && !own) { if (!id || MODES[id].time !== null) w.state.time = 10.6; w.setTargets({ fog: 0.2, cloud: 0.72, rain: 0.1, humidity: 92, temp: 22, dust: 0 }, true); }
+    else if (p === 'desert' && !own) { w.state.time = id && MODES[id].time !== null ? MODES[id].time! : 16.7; w.setTargets({ fog: 0, cloud: 0.06, temp: 36, humidity: 16, dust: 0.1, rain: 0 }, true); }
+    else if (!id) { w.state.time = 15.1; w.setPreset('clear', true); }
+  }
+  /** Moves the range to another place. The lane and targets are the same everywhere; the land, plants, light and air change. */
+  setPlace(p: PlaceId) {
+    if (settings.get().place === p) return; settings.set({ place: p }); if (LAND[p] !== currentLand()) { setLand(LAND[p]); this.terrain.reshape(this.quality); this.plants.scatter(this.quality); this.facility.settle(); this.props.place(); this.lighting.addCaster(...this.plants.casters); } this.climate(null); this.lighting.update(this.weather.state, 0); log.info(`place ${p}`);
+  }
   play(id: ModeId) {
     this.audio.unlock(); this.finishRecord(false); const d = MODES[id], held = this.gear.spec; if (d.gear && !(id === 'storm' && held.auto) && !(id === 'siege' && held.launcher)) this.equip(EQUIPMENT.findIndex((e) => e.id === d.gear), 0); this.run = new ModeRun(d); this.rng = new Rng(d.seed || 1 + Math.floor(Math.random() * 1e6)); this.endCine(); this.fuses = []; this.shake = 0; this.debris.clear(); this.props.reset(); this.targets.reset(); this.targets.seed(d.seed || this.rng.int(1e6)); this.blocks.reset(); this.targets.clayRate = d.clayRate; this.targets.speed = d.moverSpeed || 1; this.targets.moverOn = d.moverSpeed > 0; this.replay.clear(); this.clearFlying(); this.tools.close(); this.tools.resetSession();
-    if (d.weather) { this.weather.reseed(d.seed); this.weather.setPreset(d.weather, true); } if (d.time !== null) this.weather.state.time = d.time; if (d.weather || d.time !== null) this.weather.timeRate = 0; this.weather.resetStats();
+    if (d.weather) { this.weather.reseed(d.seed); this.weather.setPreset(d.weather, true); } if (d.time !== null) this.weather.state.time = d.time; if (d.weather || d.time !== null) this.weather.timeRate = 0; this.climate(id); this.weather.resetStats();
     this.pos.set(0, 0, -0.15); this.yaw = 0; this.pitch = 0.01; this.vel = { x: 0, z: 0 }; this.stance = 0; this.breath = 1; this.gear.ammo = this.gear.spec.capacity; this.gear.reloading = 0; this.gear.heat = 0; this.gear.hot = false; this.newRecord(id);
     game.set({ mode: id, score: 0, shots: 0, hits: 0, streak: 0, result: null, lastHit: null, stance: 0, device: null, timeLeft: d.seconds, shotsLeft: d.shots }); this.setScreen('play');
   }
