@@ -1,0 +1,52 @@
+import { useEffect, useState } from 'react';
+import { useStore } from '../core/store';
+import { game } from '../core/state';
+import { settings } from '../core/settings';
+import { clock, hourText, num, type Key } from '../i18n/strings';
+import { Button, Icon, useGame, useT } from './kit';
+import { TouchControls } from './TouchControls';
+
+const keyName = (c: string) => c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('ControlLeft', 'Ctrl').replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('ArrowLeft', '←').replace('ArrowRight', '→');
+
+function Hints() {
+  const t = useT(), i = useStore(game, (g) => g.input), pad = useStore(game, (g) => g.pad), aiming = useStore(game, (g) => g.aiming), device = useStore(game, (g) => g.device), k = useStore(settings, (s) => s.keys); if (i === 'touch') return null; const ps = pad === 'ps';
+  const rows: [string, Key][] = i === 'gamepad'
+    ? device ? [[ps ? '✕' : 'A', 'dev_mode'], [ps ? 'L2' : 'LT', 'look_through'], [ps ? 'R2' : 'RT', 'measure']] : [[ps ? 'R2' : 'RT', 'fire'], [ps ? 'L2' : 'LT', 'aim'], ...(aiming ? [[ps ? 'L1' : 'LB', 'breath'], [ps ? 'R1' : 'RB', 'zoom']] as [string, Key][] : [[ps ? '□' : 'X', 'reload'], [ps ? '○' : 'B', 'stance'], ['✛', 'devices']] as [string, Key][])]
+    : device ? [['F', 'dev_mode'], [keyName(k[device === 'chrono' ? 'chrono' : device]), 'close'], ...(device === 'range' ? [['RMB', 'look_through'], ['LMB', 'measure']] as [string, Key][] : [])] : aiming ? [['LMB', 'fire'], [keyName(k.breath), 'breath'], [`${keyName(k.zoomOut)} ${keyName(k.zoomIn)}`, 'zoom']] : [[`${keyName(k.forward)}${keyName(k.left)}${keyName(k.back)}${keyName(k.right)}`, 'move'], ['RMB', 'aim'], [keyName(k.reload), 'reload'], [keyName(k.stance), 'stance'], [`${keyName(k.meter)} ${keyName(k.range)} ${keyName(k.chrono)}`, 'devices'], ['Esc', 'pause']];
+  return <ul className="hints">{rows.map(([a, b]) => <li key={b}><kbd dir="ltr">{a}</kbd>{t(b)}</li>)}</ul>;
+}
+function Last() {
+  const t = useT(), l = useStore(game, (g) => g.lastHit), [show, set] = useState(false);
+  useEffect(() => { if (!l) return; set(true); const h = setTimeout(() => set(false), 1500); return () => clearTimeout(h); }, [l]);
+  if (!l || !show) return null; if (l.text === 'range') return <div className="last" key={l.id}><b dir="ltr">{num(l.value, 1)} {t('units_m')}</b></div>;
+  return <div className={`last ${l.text}`} key={l.id} role="status"><b dir="ltr">{l.text === 'miss' ? '' : l.value}</b><span>{t(`hit_${l.text}` as Key)}</span></div>;
+}
+function DeviceBar() {
+  const g = useGame(), t = useT(), d = useStore(game, (x) => x.device), [up, setUp] = useState(false); useEffect(() => { setUp(false); g?.input.setTouchAim(false); }, [d, g]); if (!d) return null;
+  return <div className="devbar">{up ? <><Button kind="primary" onClick={() => g?.act('fire')}>{t('measure')}</Button><Button onClick={() => g?.act('zoomIn')} label={t('k_zoomIn')}><Icon n="plus" /></Button><Button onClick={() => g?.act('zoomOut')} label={t('k_zoomOut')}><Icon n="minus" /></Button><Button onClick={() => { setUp(false); g?.input.setTouchAim(false); }}>{t('lower')}</Button></> : <><Button onClick={() => g?.tools.press('mode')}>{t('dev_mode')}</Button><Button onClick={() => g?.tools.press('reset')}>{t('dev_reset')}</Button><Button onClick={() => g?.tools.press('light')}>{t('dev_light')}</Button>{d === 'range' && <Button kind="primary" onClick={() => { setUp(true); g?.input.setTouchAim(true); }}>{t('look_through')}</Button>}<Button onClick={() => g?.openDevice(d)}>{t('close')}</Button></>}</div>;
+}
+/** View through the rangefinder: round field, marks and the last reading. */
+function RangeView() {
+  const g = useGame(), [v, set] = useState({ a: 0, p: 6 }), l = useStore(game, (x) => x.lastHit); useEffect(() => { const h = setInterval(() => g && set({ a: g.rangeView, p: g.rangePower }), 60); return () => clearInterval(h); }, [g]);
+  if (v.a < 0.45) return null; return <div className="rangeview" style={{ opacity: Math.min(1, (v.a - 0.45) * 3) }}><svg viewBox="-100 -100 200 200" aria-hidden><g fill="none" stroke="#ff6a4d" strokeWidth=".7"><path d="M-9-5v-4h4M9-5v-4h-4M-9 5v4h4M9 5v4h-4" /><circle r="1" /></g></svg><b dir="ltr">{l?.text === 'range' ? num(l.value, 1) : '---.-'} m</b><i dir="ltr">{v.p}×</i></div>;
+}
+export function Hud() {
+  const t = useT(), s = useStore(settings, (x) => x), h = useStore(game, (x) => x); const touch = h.input === 'touch'; const [note, setNote] = useState(false); useEffect(() => { if (!h.notice) return; setNote(true); const x = setTimeout(() => { setNote(false); game.set({ notice: '' }); }, 3500); return () => clearTimeout(x); }, [h.notice]);
+  return <div className="hud">
+    <RangeView />
+    {touch && <TouchControls />}
+    {s.hud && <>
+      <div className="hud-tl"><strong className="score" dir="ltr">{num(h.score)}</strong><span>{t(`m_${h.mode}` as Key)}</span><dl><dt>{t('hits')}</dt><dd dir="ltr">{h.hits}/{h.shots}</dd>{h.shotsLeft > 0 && <><dt>{t('left')}</dt><dd>{h.shotsLeft}</dd></>}{h.streak > 2 && <><dt>{t('streak')}</dt><dd>{h.streak}</dd></>}</dl></div>
+      {h.timeLeft > 0 && <div className={`timer${h.timeLeft < 10 ? ' low' : ''}`} dir="ltr">{clock(Math.ceil(h.timeLeft))}{h.shots === 0 && <small dir="auto">{t('clock_wait')}</small>}</div>}
+      {s.envHud && !h.device && <div className="hud-tr" dir="ltr"><span className="windrose" style={{ transform: `rotate(${h.windDir}rad)` }}><Icon n="arrow" /></span><b>{num(h.wind, 1)}</b><small>{t('units_ms')}</small><span className="sub">{h.temp}° · {hourText(h.time)}</span></div>}
+      <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr">{h.reloading ? <span dir="auto">{t('reloading')}</span> : <><b>{h.ammo}</b><span className="pips" aria-hidden>{Array.from({ length: h.ammo }, (_, i) => <i key={i} />)}</span></>}</div>
+      {h.aiming && <div className="aimbar" dir="ltr"><span>{num(h.zoom, 1)}×</span><i style={{ '--v': h.breath } as React.CSSProperties} /></div>}
+      {!h.device && !h.aiming && <div className="dot" aria-hidden />}
+      <Last />{s.hints && <Hints />}
+    </>}
+    {note && h.notice.startsWith('weather:') && <div className="notice" role="status">{t('notice_weather')}: {t(`w_${h.notice.slice(8)}` as Key)}</div>}
+    <DeviceBar />
+  </div>;
+}
+
+export const challengeIds = ['precision', 'moving', 'environment', 'timed'] as const;
