@@ -2,7 +2,7 @@
 
 A first-person recreational target range set in an Omani mountain valley, for desktop and mobile browsers. English and Arabic. All targets are paper, steel, clay or wood, and all equipment, projectile movement and readings are fictional game values that must not be used as guidance for real equipment.
 
-Eleven invented pieces of equipment (precision, heavy, automatic, scatter, sidearm and launchers), nine modes, and four places: mountain valley, desert dunes, Dhofar in Khareef and a night range. Hold fire for automatic equipment. Jars, bottles and drums break, precise hits send targets flying, rocks ricochet, and the best long shots are followed by a slow camera (this can be turned off in Settings).
+Eleven invented pieces of equipment (precision, heavy, automatic, scatter, sidearm and launchers), nine modes, and seven places: mountain valley, desert dunes, Dhofar in Khareef, Jabal Akhdar, a night range, an indoor hall and an arena. Hold fire for automatic equipment. Jars, bottles and drums break, precise hits send targets flying, rocks ricochet, and the best long shots are followed by a slow camera (this can be turned off in Settings).
 
 ## Run it
 

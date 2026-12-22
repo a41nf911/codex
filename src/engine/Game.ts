@@ -10,7 +10,7 @@ import { settings } from '../core/settings';
 import { game, type Device, type Screen } from '../core/state';
 import { TIME_PRESETS, WeatherSim, type WeatherPreset, type WeatherTargets } from '../sim/weather';
 import { MAX_AGE, STEP, stepProjectile, type ProjectileState } from '../sim/projectile';
-import { currentLand, gravelMask, LAND, setLand, terrainHeight, terrainNormal, type PlaceId } from '../sim/terrain';
+import { currentLand, gravelMask, LAND, setLand, solidHeight, terrainHeight, terrainNormal, type PlaceId } from '../sim/terrain';
 import { guessPreset, PRESETS, type PresetName, type QualitySettings } from '../graphics/quality';
 import { PostManager } from '../graphics/PostManager';
 import { PerformanceManager } from '../graphics/PerformanceManager';
@@ -24,6 +24,7 @@ import { EquipmentManager, type Pose } from '../equipment/EquipmentManager';
 import { SCOPE, VIEW_LAYER } from '../equipment/models';
 import { ScopeRenderer } from '../optics/ScopeRenderer';
 import { TargetManager, type TargetHit } from '../targets/TargetManager';
+import { VenueManager } from '../world/VenueManager';
 import { PropField } from '../targets/PropField';
 import { Debris } from '../world/Debris';
 import { EQUIPMENT, type EquipmentSpec } from '../equipment/catalog';
@@ -50,7 +51,7 @@ export class Game {
   readonly scene: Scene; readonly camera: FreeCamera; readonly weather = new WeatherSim(); readonly audio = new AudioManager(); readonly input: InputManager;
   quality!: QualitySettings; private autoPreset: PresetName;
   lighting!: LightingManager; terrain!: TerrainManager; plants!: VegetationManager; facility!: FacilityManager; fx!: EffectsManager; post!: PostManager; perf: PerformanceManager;
-  gear!: EquipmentManager; scope!: ScopeRenderer; targets!: TargetManager; blocks!: BlockStack; tools!: InstrumentManager; replay!: ReplayManager; lib!: MaterialLibrary; props!: PropField; debris!: Debris;
+  gear!: EquipmentManager; scope!: ScopeRenderer; targets!: TargetManager; blocks!: BlockStack; tools!: InstrumentManager; replay!: ReplayManager; venue!: VenueManager; lib!: MaterialLibrary; props!: PropField; debris!: Debris;
   private run = new ModeRun(MODES.free); private flying: Flying[] = []; private traces: Mesh[] = []; private rng = new Rng(1); private swayNoise = new Noise2(77);
   pos = new Vector3(0, 0, -0.15); yaw = 0; pitch = 0.01; private eye = STANCES[0] as number; private stance = 0; private speed = 0; private vel = { x: 0, z: 0 };
   private breath = 1; private hold = 0; private t = 0; private hudT = 0; private zoomLevel = 0.45; private rangeZoom = 6; private rangeUp = 0; private hitId = 0; private record: SessionRecord | null = null; private missPending = 0;
@@ -71,13 +72,13 @@ export class Game {
     const s = this.scene, q = this.quality, step = (n: number, k: string) => { game.set({ load: n, loadStep: k }); return new Promise((r) => setTimeout(r, 0)); };
     await step(0.06, 'terrain'); setLand(LAND[settings.get().place] ?? 0); installRidgeShade(); if (this.handle.backend === 'WebGPU') PBRBaseMaterial.ForceGLSL = true; this.lib = new MaterialLibrary(s); this.lighting = new LightingManager(s, q); this.terrain = new TerrainManager(s, q);
     await step(0.2, 'plants'); this.plants = new VegetationManager(s); let done = 0; const files = VegetationManager.FILES; await Promise.all(files.map(async (f) => { try { await this.plants.load(f); } catch (e) { log.error(`model ${f} skipped`, e); } done++; game.set({ load: 0.2 + 0.35 * (done / files.length) }); }));
-    this.plants.scatter(q); await step(0.6, 'range'); this.facility = new FacilityManager(s, this.lib); this.debris = new Debris(s, this.lib); this.debris.onDrop = (p) => this.audio.tink(p, onSlab(p.x, p.z)); this.targets = new TargetManager(s, this.lib, this.debris); this.targets.onFling = (at, k) => { if (k !== 'paper') this.audio.fling(at); }; this.props = new PropField(s, this.lib, this.debris);
+    this.plants.scatter(q); await step(0.6, 'range'); this.facility = new FacilityManager(s, this.lib); this.venue = new VenueManager(s, this.lib); this.facility.settle(currentLand() < 4); this.venue.show(currentLand()); this.debris = new Debris(s, this.lib); this.debris.onDrop = (p) => this.audio.tink(p, onSlab(p.x, p.z)); this.targets = new TargetManager(s, this.lib, this.debris); this.targets.onFling = (at, k) => { if (k !== 'paper') this.audio.fling(at); }; this.props = new PropField(s, this.lib, this.debris);
     this.props.onBreak = (b) => { if (b.kind === 'pot' || b.kind === 'bottle') this.audio.smash(b.kind, b.at); else this.burst(b.at, b.size * (1.2 + Vector3.Distance(b.at, this.camera.position) / 260), b.kind === 'barrel' ? 4.6 : 0, 1.5, b.tint); }; this.blocks = new BlockStack(s, this.lib);
     await step(0.7, 'equipment'); this.gear = new EquipmentManager(s, this.lib, this.camera, this.audio); this.scope = new ScopeRenderer(s, q); this.gear.onLens = (m) => { this.scope.attach(m.lens); this.scope.zoom = lerp(this.gear.spec.zoom[0], this.gear.spec.zoom[1], this.zoomLevel); }; this.gear.select(0, 0);
     this.tools = new InstrumentManager(s, this.lib, this.camera, this.weather); this.tools.onPress = () => { this.audio.mechanism('button'); this.input.haptic(8); }; this.fx = new EffectsManager(s, q); this.replay = new ReplayManager(s); this.replay.onImpact = (t) => { if (t.surface) { this.fx.impact(t.surface, t.end, { x: 0, z: 0 }, 0); this.audio.impact(t.surface, t.end, this.camera.position, 0.25); } }; this.replay.onLaunch = (t) => this.audio.shot(t.sound);
     const cast = () => this.lighting.addCaster(...this.plants.casters, ...this.facility.casters, ...this.targets.casters, ...this.props.casters, ...this.tools.casters); this.lighting.applyQuality(q); cast(); this.post = new PostManager(s, this.camera, q);
     this.targets.onClayLost = () => this.run.miss(); this.applySettings(); settings.subscribe(() => this.applySettings());
-    this.climate(null); await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.terrain.update(this.lighting.sunDir, 0, false); this.placeCamera(0);
+    this.audio.setHall(currentLand() === 4); this.climate(null); await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.terrain.update(this.lighting.sunDir, 0, false); this.placeCamera(0);
     this.start(); if (this.autoLoop) await this.warm();
     game.set({ load: 1, screen: 'menu' }); this.audio.setMusic(true); log.info(`ready on ${this.handle.backend}, preset ${q.name}`);
     this.blocks.load().then(() => this.lighting.addCaster(...this.blocks.casters)).catch((e) => log.warn('physics blocks unavailable', e));
@@ -127,11 +128,14 @@ export class Game {
     const p = settings.get().place, w = this.weather, own = id === 'environment'; if (p === 'night') { w.state.time = 21.4; if (!own) w.setTargets({ fog: 0, cloud: 0.12, dust: 0 }, true); }
     else if (p === 'dhofar' && !own) { if (!id || MODES[id].time !== null) w.state.time = 10.6; w.setTargets({ fog: 0.2, cloud: 0.72, rain: 0.1, humidity: 92, temp: 22, dust: 0 }, true); }
     else if (p === 'desert' && !own) { w.state.time = id && MODES[id].time !== null ? MODES[id].time! : 16.7; w.setTargets({ fog: 0, cloud: 0.06, temp: 36, humidity: 16, dust: 0.1, rain: 0 }, true); }
+    else if (p === 'akhdar' && !own) { if (!id || MODES[id].time !== null) w.state.time = 8.1; w.setTargets({ fog: 0.04, cloud: 0.35, temp: 17, humidity: 48, dust: 0, rain: 0 }, true); }
+    else if (p === 'indoor') { w.state.time = 12.2; w.setPreset('clear', true); w.setTargets({ wind: 0, gust: 0, temp: 23, humidity: 45, dust: 0 }, true); }
+    else if (p === 'arena' && !own) { w.state.time = 16.1; w.setTargets({ fog: 0, cloud: 0.3, dust: 0, rain: 0, temp: 25 }, true); }
     else if (!id) { w.state.time = 15.1; w.setPreset('clear', true); }
   }
   /** Moves the range to another place. The lane and targets are the same everywhere; the land, plants, light and air change. */
   setPlace(p: PlaceId) {
-    if (settings.get().place === p) return; settings.set({ place: p }); if (LAND[p] !== currentLand()) { setLand(LAND[p]); this.terrain.reshape(this.quality); this.plants.scatter(this.quality); this.facility.settle(); this.props.place(); this.lighting.addCaster(...this.plants.casters); } this.climate(null); this.lighting.update(this.weather.state, 0); log.info(`place ${p}`);
+    if (settings.get().place === p) return; settings.set({ place: p }); if (LAND[p] !== currentLand()) { setLand(LAND[p]); this.terrain.reshape(this.quality); this.plants.scatter(this.quality); this.facility.settle(currentLand() < 4); this.venue.show(currentLand()); this.audio.setHall(currentLand() === 4); this.props.place(); this.lighting.addCaster(...this.plants.casters); } this.weather.setPreset('clear', true); this.climate(null); this.lighting.update(this.weather.state, 0); log.info(`place ${p}`);
   }
   play(id: ModeId) {
     this.audio.unlock(); this.finishRecord(false); const d = MODES[id], held = this.gear.spec; if (d.gear && !(id === 'storm' && held.auto) && !(id === 'siege' && held.launcher)) this.equip(EQUIPMENT.findIndex((e) => e.id === d.gear), 0); this.run = new ModeRun(d); this.rng = new Rng(d.seed || 1 + Math.floor(Math.random() * 1e6)); this.endCine(); this.fuses = []; this.shake = 0; this.debris.clear(); this.props.reset(); this.targets.reset(); this.targets.seed(d.seed || this.rng.int(1e6)); this.blocks.reset(); this.targets.clayRate = d.clayRate; this.targets.speed = d.moverSpeed || 1; this.targets.moverOn = d.moverSpeed > 0; this.replay.clear(); this.clearFlying(); this.tools.close(); this.tools.resetSession();
@@ -207,7 +211,7 @@ export class Game {
     for (const f of this.flying) {
       const sp = f.spec, life = f.ghost ? 0.9 : sp.launcher ? LIFE : MAX_AGE; let left = Math.min(dt, 0.1), over = false; const a = new Vector3(), b = new Vector3();
       while (left > 0 && !over) {
-        left -= STEP; a.set(f.pos.x, f.pos.y, f.pos.z); stepProjectile(f, sp.shot, this.weather.windAt(f.pos.z)); b.set(f.pos.x, f.pos.y, f.pos.z); f.ticks++; if (f.ticks % 4 === 0 && !f.ghost) f.path.push(b.x, b.y, b.z); const g = terrainHeight(b.x, b.z);
+        left -= STEP; a.set(f.pos.x, f.pos.y, f.pos.z); stepProjectile(f, sp.shot, this.weather.windAt(f.pos.z)); b.set(f.pos.x, f.pos.y, f.pos.z); f.ticks++; if (f.ticks % 4 === 0 && !f.ghost) f.path.push(b.x, b.y, b.z); const g = solidHeight(b.x, b.z);
         if (f.ghost) { if (b.y < g || f.age > life) over = true; continue; }
         const hit = this.meet(a, b, sp.push, false), rock = this.plants.rocks.test(a, b);
         if (rock && (!hit || rock.t < hit.t)) { this.land(f, null, rock.at, 'rock'); this.glance(f, rock.at, rock.normal, born); over = true; }
@@ -268,7 +272,7 @@ export class Game {
   /** Looks ahead along the same rules the shot will follow. An outstanding hit far away earns the slow camera. */
   private follow(f: Flying) {
     const q: ProjectileState = { pos: { ...f.pos }, vel: { ...f.vel }, age: 0 }, a = new Vector3(), b = new Vector3(), life = f.spec.launcher ? LIFE : MAX_AGE; let hit: TargetHit | null = null;
-    while (q.age < life) { a.set(q.pos.x, q.pos.y, q.pos.z); stepProjectile(q, f.spec.shot, this.weather.windAt(q.pos.z)); b.set(q.pos.x, q.pos.y, q.pos.z); hit = this.meet(a, b, 0, true); if (hit || (f.spec.launcher && this.props.fuse(b)) || b.y < terrainHeight(b.x, b.z) || this.plants.rocks.test(a, b)) break; }
+    while (q.age < life) { a.set(q.pos.x, q.pos.y, q.pos.z); stepProjectile(q, f.spec.shot, this.weather.windAt(q.pos.z)); b.set(q.pos.x, q.pos.y, q.pos.z); hit = this.meet(a, b, 0, true); if (hit || (f.spec.launcher && this.props.fuse(b)) || b.y < solidHeight(b.x, b.z) || this.plants.rocks.test(a, b)) break; }
     const near = f.spec.launcher ? this.props.near(b, f.spec.launcher.radius).some((p) => p.home.z > 90) : false; if (!near && !(hit && hit.dist >= 95 && (hit.kind === 'far' || hit.kind === 'barrel' || this.targets.precise(hit)))) return;
     this.nextCine = this.t + 14; if (!f.slug) f.slug = this.slug(0.42); const size = hit?.kind === 'far' || b.z > 380 ? 5 + b.z / 90 : f.spec.launcher ? 2.6 : 1; this.cine = { f, pace: clamp(q.age / (f.spec.launcher ? 2.6 : 1.9), 0.06, 2.4), phase: 'fly', t: 0, end: b.clone(), dir: f.dir.clone(), size, look: b.clone() }; game.set({ cine: true });
   }
@@ -303,6 +307,8 @@ export class Game {
       if (this.gear.spec.auto && this.input.fire && !g.device && this.gear.cycle <= 0 && this.gear.reloading <= 0) this.shoot();
       if (this.gear.ammo <= 0 && this.gear.cycle <= 0 && this.gear.reloading <= 0 && !this.run.done && (!this.run.def.shots || this.run.shotsLeft > 0)) this.act('reload');
     } else { this.speed = damp(this.speed, 0, 8, dt); this.rangeUp = damp(this.rangeUp, 0, 9, dt); }
+    // The hall is closed: weather changes stay outside.
+    if (currentLand() === 4) Object.assign(this.weather.target, { wind: 0, gust: 0, rain: 0, fog: 0, dust: 0 });
     this.weather.update(simDt); const w = this.weather.state; windUniform.x = w.windX; windUniform.z = w.windZ; windUniform.time += dt;
     if (live) { this.run.tick(simDt); this.targets.update(simDt, this.weather.windAt(60)); this.blocks.update(simDt); this.props.update(simDt); this.flight(simDt); this.inspecting = Math.max(0, this.inspecting - dt); if (this.record) this.record.seconds += simDt; } else if (g.screen === 'menu') this.targets.update(dt, this.weather.windAt(60));
 
@@ -310,7 +316,7 @@ export class Game {
     let pose: Pose = 'hip'; if (g.screen === 'showroom') pose = 'showroom'; else if (g.screen === 'photo' || g.screen === 'replay') pose = 'hidden'; else if (g.screen === 'menu') pose = 'hidden'; else if (g.device) pose = 'lowered'; else if (live && this.input.aim) pose = 'aim'; else if (this.inspecting > 0) pose = 'inspect'; else if (g.screen === 'pause' && this.gear.aim > 0.5) pose = 'aim';
     this.gear.update(this.cine ? 0 : dt, pose, swing, this.speed, s.reducedMotion); const seen = !this.cine && !(pose === 'hidden' && this.gear.rig.position.y < -0.7); if (this.gear.model.root.isEnabled() !== seen) this.gear.model.root.setEnabled(seen); if (this.cine) this.gear.model.stand?.setEnabled(false);
     if (g.screen === 'menu') this.menuCamera(dt); else if (g.screen === 'photo') this.photoCamera(dt, look); else if (g.screen === 'replay') this.replay.update(dt, this.camera); else if (g.screen === 'showroom') { this.camera.position.set(-1.7, 1.5, -1.7); Quaternion.RotationYawPitchRollToRef(0.5, 0.04, 0, this.camera.rotationQuaternion!); this.camera.fov = 0.72; } else if (this.cine && live) this.cineCamera(dt); else this.placeCamera(dt);
-    this.camera.computeWorldMatrix(); this.lighting.update(w, this.paused && g.screen !== 'photo' ? 0.016 : dt); this.terrain.update(this.lighting.sunDir, w.wetness, this.lighting.moonlit); this.lighting.localShade = this.terrain.shadeAt(this.camera.position.x, this.camera.position.z + 12); this.facility.update(dt, this.weather, this.lighting.night); this.targets.setNight(this.lighting.night); this.lib.setWetness(w.wetness * 0.6); this.fx.update(this.paused && g.screen !== 'replay' ? 0 : dt, this.camera, w, this.lighting.sunStrength + 0.3 * (1 - this.lighting.night), underRoof(this.camera.position.x, this.camera.position.z));
+    this.camera.computeWorldMatrix(); this.lighting.update(w, this.paused && g.screen !== 'photo' ? 0.016 : dt); this.terrain.update(this.lighting.sunDir, w.wetness, this.lighting.moonlit); this.lighting.localShade = this.terrain.shadeAt(this.camera.position.x, this.camera.position.z + 12); this.facility.update(dt, this.weather, this.lighting.night); this.venue.update(currentLand(), this.lighting.night); this.targets.setNight(this.lighting.night); this.lib.setWetness(w.wetness * 0.6); this.fx.update(this.paused && g.screen !== 'replay' ? 0 : dt, this.camera, w, this.lighting.sunStrength + 0.3 * (1 - this.lighting.night), underRoof(this.camera.position.x, this.camera.position.z));
     const aim = this.cine ? 0 : this.gear.aim, lensH = (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * this.handle.engine.getRenderHeight(), heat = clamp((w.temp - 18) / 16, 0, 1) * this.lighting.sunStrength * (1 - w.rain); const subj = aim > 0.3 ? this.subject() : 100;
     this.scope.focus = this.autoFocus ? subj : this.focusSet; this.scope.update(dt, smoothstep(0.55, 0.98, aim), this.camera.position, this.camera.rotationQuaternion!, new Vector2(swing.x / Math.max(dt, 0.004), swing.y / Math.max(dt, 0.004)), this.gear.kick * this.gear.spec.kick, heat, subj, lensH, s.reducedMotion);
     this.tools.update(dt, this.rangeUp > 0.35, { x: Math.cos(this.stride * 0.5) * 0.004 * this.speed, y: Math.sin(this.stride) * 0.004 * this.speed }); this.post.update(this.lighting.exposure, smoothstep(0.4, 1, aim) * (live || g.screen === 'pause' ? 1 : 0), 0.5 * (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * 1.12, this.lighting.night);

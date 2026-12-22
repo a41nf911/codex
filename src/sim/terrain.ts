@@ -17,11 +17,15 @@ export const RANGE = {
 
 const n = new Noise2(7411);
 
-export const PLACES = ['mountain', 'desert', 'dhofar', 'night'] as const;
+export const PLACES = ['mountain', 'desert', 'dhofar', 'akhdar', 'night', 'indoor', 'arena'] as const;
 export type PlaceId = (typeof PLACES)[number];
-/** Shape of the land around the lane: 0 folded limestone, 1 dunes, 2 green rolling hills. The lane itself never changes. */
-export type Land = 0 | 1 | 2;
-export const LAND: Record<PlaceId, Land> = { mountain: 0, desert: 1, dhofar: 2, night: 0 };
+/** Shape of the land around the lane: 0 folded limestone, 1 dunes, 2 green rolling hills, 3 terraced highland, 4 indoor hall, 5 arena. The lane itself never changes. */
+export type Land = 0 | 1 | 2 | 3 | 4 | 5;
+export const LAND: Record<PlaceId, Land> = { mountain: 0, desert: 1, dhofar: 2, akhdar: 3, night: 0, indoor: 4, arena: 5 };
+/** Inside faces of the indoor hall. */
+export const HALL = { half: 30, front: -17, back: 346 } as const;
+/** Seating either side of the arena lane. */
+export const STAND = { x: 31.5, front: -9, back: 175, rows: 14 } as const;
 let land: Land = 0;
 export function setLand(l: Land) { land = l; }
 export function currentLand() { return land; }
@@ -55,7 +59,12 @@ export function terrainHeight(x: number, z: number): number {
   const berm = Math.exp(-(((z - 326) / 7) ** 2)) * smoothstep(40, 28, Math.abs(x));
   h += berm * (5.2 + 0.7 * n.at(x * 0.12, 9));
 
-  if (dist > 0 && land) return h + Math.max(land === 1 ? dunes(x, z, dist) : downs(x, z, dist), 0);
+  if (land === 4) return Math.abs(x) > HALL.half + 5 || z > HALL.back + 10 || z < HALL.front - 10 ? h + 12 : h;
+  if (land === 5) {
+    const out = Math.abs(x) - STAND.x; if (out > 0 && out < STAND.rows * 1.4 && z > STAND.front && z < STAND.back) return h + out * 0.5;
+    return h + 0.75 * downs(x, z, Math.max(0, dist - 60)) * smoothstep(0, 160, dist - 60);
+  }
+  if (dist > 0 && land && land < 3) return h + Math.max(land === 1 ? dunes(x, z, dist) : downs(x, z, dist), 0);
   if (dist > 0) {
     const m = smoothstep(0, 150, dist);
     const ridge = n.ridged(x * 0.00185 + 4.2, z * 0.00185 - 1.3, z > 900 ? 4 : 6);
@@ -69,10 +78,18 @@ export function terrainHeight(x: number, z: number): number {
     const f = tilt / step, k = Math.floor(f), t = f - k;
     const ledge = (k + smoothstep(0.42, 0.9, t)) * step - (tilt - hill);
     hill = lerp(hill, ledge, 0.5 * m * clamp(0.35 + n.at(x * 0.006, z * 0.006), 0, 1));
-    h += Math.max(hill, 0.2 * dist * (1 - m));
+    if (land === 3) {
+      // Farmed terraces near the village, limestone above them.
+      const slope = 0.42 * dist * (0.75 + 0.5 * broad) + 7 * n.fbm(x * 0.012, z * 0.012, 3) * smoothstep(0, 40, dist), rise = 3.4, u = slope / rise, q = Math.floor(u), tread = (q + smoothstep(0.8, 1, u - q)) * rise;
+      hill = lerp(Math.max(0, tread), hill * 0.8 + 20, smoothstep(105, 290, dist + 45 * n.at(x * 0.009, z * 0.009)));
+    }
+    h += Math.max(hill, land === 3 ? 0 : 0.2 * dist * (1 - m));
   }
   return h;
 }
+
+/** What a projectile meets: the ground, or the walls of the indoor hall, whose drawn ground stops short of them. */
+export function solidHeight(x: number, z: number): number { return land === 4 && (Math.abs(x) > HALL.half || z > HALL.back || z < HALL.front) ? 15 : terrainHeight(x, z); }
 
 export function terrainNormal(x: number, z: number, e = 0.5): { x: number; y: number; z: number } {
   const dx = (terrainHeight(x + e, z) - terrainHeight(x - e, z)) / (2 * e);

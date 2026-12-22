@@ -69,7 +69,7 @@ export class FacilityManager {
 
   private onHill: { m: Mesh; x: number; z: number; base: number }[] = [];
   /** Moves the watchtower to the height of the present ground. */
-  settle() { for (const o of this.onHill) { o.m.unfreezeWorldMatrix(); o.m.position.y = terrainHeight(o.x, o.z) - o.base; o.m.freezeWorldMatrix(); } }
+  settle(tower: boolean) { for (const o of this.onHill) { o.m.setEnabled(tower); o.m.unfreezeWorldMatrix(); o.m.position.y = terrainHeight(o.x, o.z) - o.base; o.m.freezeWorldMatrix(); } }
   private tower(plaster: PBRMaterial, planks: PBRMaterial, x: number, z: number) {
     const y = terrainHeight(x, z) - 1.6, g = new Geo(1, 30), d = new Geo();
     g.at(x, y, z, -Math.PI / 2).lathe([[0, 3.9], [3.2, 3.55], [7.4, 3.2], [7.5, 3.42], [7.85, 3.42], [7.9, 3.2], [9.0, 3.12], [9.0, 2.78], [8.0, 2.78], [8.0, 0]], 40).pop();

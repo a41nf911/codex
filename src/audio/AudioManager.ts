@@ -25,7 +25,7 @@ export class AudioManager {
     this.master = c.createGain(); this.master.connect(this.comfort).connect(limiter).connect(c.destination);
     const g = () => { const n = c.createGain(); n.connect(this.master); return n; }; this.bus = { equipment: g(), environment: g(), ui: g(), music: g() };
     this.white = this.noise(2, 0); this.pink = this.noise(6, 0.985);
-    this.valley = c.createConvolver(); this.valley.buffer = this.impulse(); this.send = c.createGain(); this.send.gain.value = 1; this.send.connect(this.valley).connect(this.bus.equipment);
+    this.valley = c.createConvolver(); this.valley.buffer = this.inHall ? this.hallImpulse() : this.impulse(); this.send = c.createGain(); this.send.gain.value = 1; this.send.connect(this.valley).connect(this.bus.equipment);
     const loop = (b: AudioBuffer, type: BiquadFilterType, f: number, q: number) => { const n = c.createBufferSource(); n.buffer = b; n.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const v = c.createGain(); v.gain.value = 0; n.connect(fl).connect(v).connect(this.bus.environment); n.start(0, Math.random() * 1.5); return { g: v, f: fl }; };
     const a = loop(this.pink, 'lowpass', 340, 0.4), b = loop(this.white, 'bandpass', 900, 1.6); this.wind = { g: a.g, f: a.f, g2: b.g, f2: b.f };
     this.rain = loop(this.white, 'highpass', 2600, 0.2).g; this.night = loop(this.white, 'bandpass', 4700, 26).g;
@@ -33,6 +33,14 @@ export class AudioManager {
   }
   private noise(sec: number, smooth: number) { const c = this.ctx!, b = c.createBuffer(1, c.sampleRate * sec, c.sampleRate), d = b.getChannelData(0); let v = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; v = smooth * v + (1 - smooth) * w; d[i] = smooth ? v * 7 : w; } const n = Math.floor(c.sampleRate * 0.05); for (let i = 0; i < n; i++) { const t = i / n; d[i] = d[i]! * t + d[d.length - n + i]! * (1 - t); } return b; }
   /** Valley response: sparse slaps from the slopes, then a long dark tail. */
+  private inHall = false;
+  /** Indoors the echo is short and dense. */
+  setHall(v: boolean) { if (v === this.inHall) return; this.inHall = v; if (this.ctx) this.valley.buffer = v ? this.hallImpulse() : this.impulse(); }
+  private hallImpulse() {
+    const c = this.ctx!, sr = c.sampleRate, len = Math.floor(sr * 2.4), b = c.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { const t = i / sr; lp += (Math.random() * 2 - 1 - lp) * (0.55 * Math.exp(-t * 1.6) + 0.06); d[i] = lp * 0.3 * Math.exp(-t * 2.9) * Math.min(1, t * 60); } }
+    return b;
+  }
   private impulse() {
     const c = this.ctx!, sr = c.sampleRate, len = Math.floor(sr * 4.2), b = c.createBuffer(2, len, sr);
     const slaps = [[0.19, 0.5], [0.27, 0.34], [0.46, 0.42], [0.71, 0.26], [1.02, 0.24], [1.55, 0.16], [2.2, 0.09]] as const;

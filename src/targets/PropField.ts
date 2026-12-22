@@ -1,7 +1,7 @@
 import { Mesh, Scene, Vector3, type AbstractMesh } from '../engine/babylon';
 import { Geo } from '../engine/geo';
 import type { MaterialLibrary } from '../engine/materials';
-import { terrainHeight, terrainNormal } from '../sim/terrain';
+import { currentLand, terrainHeight, terrainNormal } from '../sim/terrain';
 import type { Debris } from '../world/Debris';
 import type { TargetHit } from './TargetManager';
 
@@ -12,6 +12,8 @@ export interface PropBreak { kind: PropKind; at: Vector3; size: number; tint: [n
 /** Finds shelves on the far slopes that can be seen from the firing line. Each entry is a bearing in degrees, the nearest distance and a size. */
 const WANT: [number, number, number][] = [[-10, 430, 3.4], [10, 440, 3.4], [-3, 520, 3.8], [4, 560, 4], [15, 640, 4.6], [-9, 680, 4.8], [-18, 760, 5.6], [-12, 880, 6.8], [-15, 1080, 8.5]];
 export function farPlaces(): { x: number; z: number; s: number }[] {
+  // Indoors the farthest drums stand on top of the backstop.
+  if (currentLand() === 4) return WANT.map((_, i) => ({ x: (i - 4) * 5.4, z: 321, s: 1.5 }));
   const eye = terrainHeight(0, 0) + 1.6, out: { x: number; z: number; s: number }[] = [];
   for (const [deg, from, s] of WANT) {
     let done = false; for (let k = 0; k < 7 && !done; k++) { const a = ((deg + [0, 1.5, -1.5, 3, -3, 4.5, -4.5][k]!) * Math.PI) / 180; for (let d = from; d < from * 1.32 && !done; d += 14) { const x = Math.sin(a) * d, z = Math.cos(a) * d, y = terrainHeight(x, z) + s * 0.35; if (terrainNormal(x, z, 2).y < 0.76) continue; let clear = true; for (let q = 24; q < d - 12; q += 7) { const f = q / d; if (terrainHeight(x * f, z * f) + 0.6 > eye + (y - eye) * f) { clear = false; break; } } if (clear) { out.push({ x, z, s }); done = true; } } }
@@ -40,7 +42,7 @@ export class PropField {
     WANT.forEach(([, , s], i) => this.add('far', `far${i}`, drum(i + 1), new Vector3(0, 0, 400), 0.31 * s, 0.9 * s, 0, s)); this.place();
   }
   /** Puts the far drums back on visible ground after the landscape has changed. */
-  place() { const l = farPlaces(); this.props.filter((p) => p.kind === 'far').forEach((p, i) => { const f = l[i]!; p.home.set(f.x, terrainHeight(f.x, f.z) - 0.04 * f.s, f.z); p.mesh.position.copyFrom(p.home); p.points = Math.round(Math.hypot(f.x, f.z) / 12); p.r = 0.31 * f.s; p.h = 0.9 * f.s; }); }
+  place() { const l = farPlaces(); this.props.filter((p) => p.kind === 'far').forEach((p, i) => { const f = l[i]!; p.home.set(f.x, terrainHeight(f.x, f.z) - 0.04 * f.s, f.z); p.mesh.position.copyFrom(p.home); p.mesh.scaling.setAll(f.s); p.points = Math.round(Math.hypot(f.x, f.z) / 12); p.r = 0.31 * f.s; p.h = 0.9 * f.s; }); }
   private source(n: string, g: Geo, m: Parameters<Geo['mesh']>[2]) { const x = g.mesh(n, this.scene, m); x.isVisible = false; x.isPickable = false; return x; }
   private solid(g: Geo, m: Parameters<Geo['mesh']>[2]) { const x = g.mesh('propStand', this.scene, m); x.receiveShadows = true; x.freezeWorldMatrix(); this.casters.push(x); }
   private drum(n: string, uv: number) {

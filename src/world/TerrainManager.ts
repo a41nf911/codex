@@ -70,8 +70,8 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
   vec3 flatN=mix(unpackN(nr),vec3(0.0,0.0,1.0),soft*0.75); vec3 nW=normalize(vec3(gn.x+flatN.x,gn.y*flatN.z+0.001,gn.z+flatN.y)); float rgh=nr.z;
   float slope=1.0-gn.y; float cw=smoothstep(0.16,0.34,slope+(patchy-0.5)*0.2+(ground.a-0.5)*0.12);
   // The land: dunes stay sand on every slope, green hills show rock only where steep.
-  float isSand=step(0.5,uTerrain.y)*step(uTerrain.y,1.5); float isGreen=step(1.5,uTerrain.y);
-  cw*=1.0-isSand; cw=mix(cw,smoothstep(0.34,0.5,slope+(patchy-0.5)*0.16),isGreen);
+  float isSand=step(0.5,uTerrain.y)*step(uTerrain.y,1.5); float isGreen=step(1.5,uTerrain.y)*(1.0-step(3.5,uTerrain.y)*step(uTerrain.y,4.5)); float isTerrace=step(2.5,uTerrain.y)*step(uTerrain.y,3.5); float isHall=step(3.5,uTerrain.y)*step(uTerrain.y,4.5); float isLawn=step(4.5,uTerrain.y);
+  cw*=1.0-isSand; cw=mix(cw,smoothstep(0.34,0.5,slope+(patchy-0.5)*0.16),isGreen*(1.0-isTerrace)); cw*=1.0-isHall;
   // Explicit gradients keep the sampling valid inside the branch on WebGPU.
   vec3 gx=dFdx(wp),gy=dFdy(wp);
   if(cw>0.003){
@@ -96,7 +96,7 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
   }
   // Sparse dry scrub seen as colour from far away.
   float scrub=smoothstep(0.56,0.78,tNoise(wp.xz*0.24)*0.55+tNoise(wp.xz*0.06)*0.45)*smoothstep(50.0,140.0,dist)*(1.0-smoothstep(0.3,0.5,slope));
-  alb=mix(alb,vec3(0.2,0.215,0.12),scrub*0.7*(1.0-isSand)*(1.0-isGreen));
+  alb=mix(alb,vec3(0.2,0.215,0.12),scrub*0.7*(1.0-isSand)*(1.0-isGreen)*(1.0-isHall));
   alb*=mix(0.66,1.06,patchy); alb*=mix(vec3(1.0),vec3(0.93,0.95,0.86),smoothstep(0.35,0.7,tNoise(wp.xz*0.045+20.0)));
   if(isSand>0.5){
     float tone=tNoise(wp.xz*0.013+7.0); float grain=dot(ground.rgb,vec3(0.33));
@@ -110,7 +110,21 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
     float g1=tNoise(wp.xz*0.05+3.0)*0.5+tNoise(wp.xz*0.4)*0.3+tNoise(wp.xz*1.9)*0.2; float grain=0.72+0.7*dot(ground.rgb,vec3(0.33));
     vec3 grass=mix(vec3(0.23,0.29,0.11),vec3(0.44,0.49,0.23),g1)*grain; float cover=(1.0-gw*0.9)*(1.0-0.85*smoothstep(0.2,0.8,cw))*mix(0.72,1.0,smoothstep(0.35,0.6,patchy+0.12));
     float woods=smoothstep(0.52,0.66,tNoise(wp.xz*0.021+40.0)*0.6+tNoise(wp.xz*0.13)*0.4)*smoothstep(60.0,170.0,dist)*smoothstep(0.0,30.0,abs(wp.x)-26.0+max(0.0,wp.z-335.0));
+    float farm=smoothstep(0.30,0.52,tNoise(wp.xz*0.03+11.0)*0.6+tNoise(wp.xz*0.17)*0.4); float high=smoothstep(90.0,190.0,wp.y); cover*=mix(1.0,farm*(1.0-high*0.85),isTerrace); woods*=1.0-isTerrace; grass=mix(grass,vec3(0.40,0.42,0.22)*grain,isTerrace*0.35);
+    float mow=smoothstep(-0.25,0.25,sin(wp.z*0.63))*step(abs(wp.x),31.0); grass*=mix(1.0,mix(0.84,1.14,mow),isLawn*(1.0-smoothstep(0.4,2.0,px))); woods*=1.0-isLawn*step(length(wp.xz-vec2(0.0,160.0)),260.0);
     alb=mix(alb,grass,cover); alb=mix(alb,vec3(0.13,0.21,0.08)*(0.7+0.6*tNoise(wp.xz*0.5)),woods*0.8);
+  }
+  if(isTerrace>0.5){
+    // Dry stone walls hold up each field, seen as pale steps along the contour.
+    float lev=(wp.y-0.016*max(0.0,wp.z-16.0))/3.4+0.10*tNoise(wp.xz*0.3); float u=fract(lev); float fields=smoothstep(0.35,0.6,lev)*(1.0-smoothstep(70.0,115.0,wp.y))*(1.0-smoothstep(0.35,0.6,px/3.4))*(1.0-smoothstep(0.45,0.6,cw*slope*2.0));
+    float rampW=max(0.10,px*0.35); float stone=smoothstep(0.74,0.74+rampW,u)*(1.0-smoothstep(0.97,1.0,u))*fields; float joint=0.62+0.75*dot(gravel.rgb,vec3(0.33))+0.25*tNoise(vec2(wp.x+wp.z,wp.y*3.0)*2.4);
+    alb=mix(alb,vec3(0.56,0.52,0.45)*joint,stone); alb*=1.0-0.35*smoothstep(0.0,0.10,u)*(1.0-smoothstep(0.10,0.24,u))*fields*step(0.05,slope); nW=normalize(mix(nW,vec3(0.0,1.0,0.0),fields*(1.0-stone)*0.55));
+  }
+  if(isHall>0.5){
+    // Sealed floor with lane lines; the backstop stays sand.
+    float bank=smoothstep(0.05,0.14,slope); float grain=0.75+0.75*dot(gravel.rgb,vec3(0.33)); vec3 floorC=mix(vec3(0.45,0.37,0.29),vec3(0.52,0.44,0.35),tNoise(wp.xz*0.4))*mix(1.0,grain,0.35);
+    float lane=1.0-smoothstep(0.05,0.05+px,abs(abs(wp.x)-10.0)); float rung=1.0-smoothstep(0.05,0.05+px,abs(fract(wp.z/25.0+0.5)-0.5)*25.0); floorC=mix(floorC,vec3(0.86,0.66,0.22),max(lane,rung*step(abs(wp.x),10.0))*0.8*step(4.0,wp.z)*step(wp.z,305.0));
+    alb=mix(floorC,vec3(0.72,0.58,0.42)*grain,bank); nW=normalize(mix(vec3(0.0,1.0,0.0)+nW*0.12,nW,bank)); rgh=mix(0.5,0.95,bank);
   }
   surfaceAlbedo=pow(max(alb,vec3(0.0)),vec3(2.2));
   float wet=uTerrain.x*mix(1.0,0.55,cw); float puddle=wet*(1.0-smoothstep(0.36,0.52,patchy+ground.a*0.35))*(1.0-smoothstep(0.02,0.08,slope))*(1.0-gw*0.6);
@@ -180,6 +194,8 @@ export class TerrainManager {
 
   /** Marches each cell toward the sun to find where the ridges throw shade. */
   private bakeShade(s: { x: number; y: number; z: number }, open: boolean) {
+    // Under the hall roof only a little daylight arrives, through the roof lights.
+    if (currentLand() === 4) { this.shade.update(this.shadeData.fill(0)); return; }
     // Moonlight is soft and the range lamps share this map, so nights are left unshaded.
     if (open) { this.shade.update(this.shadeData.fill(255)); return; }
     const n = SHADE.n, cx = SHADE.w / n, cz = SHADE.d / n, h = this.heights, flat = Math.hypot(s.x, s.z) || 1e-3;

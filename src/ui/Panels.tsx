@@ -26,10 +26,10 @@ function Challenges({ onClose }: P) {
   const t = useT(), g = useGame(); return <Sheet title={t('challenges')} onClose={onClose}><ul className="cards">{challengeIds.map((id) => { const best = g?.bestScores[id] ?? 0, stars = MODES[id].stars!.filter((s) => best >= s).length; return <li key={id}><button type="button" onClick={() => g?.play(id)}><b>{t(`m_${id}`)}</b><Stars n={stars} /><p>{t(`d_${id}`)}</p><small>{t('best')} <span dir="ltr">{num(best)}</span> · <span dir="ltr">{MODES[id].stars!.join(' / ')}</span></small></button></li>; })}</ul></Sheet>;
 }
 function Environment({ onClose }: P) {
-  const t = useT(), g = useGame(), now = useStore(settings, (s) => s.place), [busy, setBusy] = useState<PlaceId | null>(null); const rest: Key[] = ['e_akhdar', 'e_indoor', 'e_arena'];
+  const t = useT(), g = useGame(), now = useStore(settings, (s) => s.place), [busy, setBusy] = useState<PlaceId | null>(null);
   // One painted frame first, so the choice is seen before the land is rebuilt.
   const go = (p: PlaceId) => { if (busy) return; setBusy(p); setTimeout(() => { g?.setPlace(p); setBusy(null); onClose(); }, 60); };
-  return <Sheet title={t('environment')} onClose={onClose}><ul className="cards">{PLACES.map((p) => <li key={p}><button type="button" aria-pressed={p === now} onClick={() => go(p)}><b>{t(p === 'mountain' ? 'place' : `e_${p}`)}</b><em>{busy === p ? t('env_load') : p === now ? t('env_now') : ''}</em><p>{t(p === 'mountain' ? 'e_mountain' : `e_${p}_d`)}</p></button></li>)}</ul><ul className="soon">{rest.map((k) => <li key={k}><span>{t(k)}</span><small>{t('env_soon')}</small></li>)}</ul></Sheet>;
+  return <Sheet title={t('environment')} onClose={onClose}><ul className="cards">{PLACES.map((p) => <li key={p}><button type="button" aria-pressed={p === now} onClick={() => go(p)}><b>{t(p === 'mountain' ? 'place' : `e_${p}`)}</b><em>{busy === p ? t('env_load') : p === now ? t('env_now') : ''}</em><p>{t(p === 'mountain' ? 'e_mountain' : `e_${p}_d`)}</p></button></li>)}</ul></Sheet>;
 }
 function Sandbox({ onClose }: P) {
   const t = useT(), g = useGame(), [, tick] = useState(0), [preset, setPreset] = useState<WeatherPreset | ''>(''); const inPlay = useStore(game, (s) => s.screen) !== 'menu', time = useStore(game, (s) => s.time); if (!g) return null; const w = g.weather, T = w.target, re = () => tick((n) => n + 1); const set = (v: Parameters<typeof g.setWeatherValue>[0]) => { g.setWeatherValue(v); setPreset(''); re(); };
