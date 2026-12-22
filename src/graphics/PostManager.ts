@@ -23,7 +23,9 @@ export class PostManager {
   /** Photo mode exposure adjustment in stops. */
   setBias(ev: number) { this.bias = Math.pow(2, ev); }
   setDepthOfField(on: boolean, distance: number, fStop: number) { const p = this.pipeline; p.depthOfFieldEnabled = on; if (on) { p.depthOfField.focusDistance = distance * 1000; p.depthOfField.fStop = fStop; p.depthOfField.focalLength = 85; p.depthOfField.lensSize = 50; } }
-  update(exposure: number, aim: number, radius: number) {
+  update(exposure: number, aim: number, radius: number, night: number) {
+    // Sharpening would ring dark halos around stars.
+    if (this.q.sharpen) this.pipeline.sharpen.edgeAmount = 0.16 * (1 - night);
     this.pipeline.imageProcessing.exposure = exposure * this.bias; const want = aim > 0.05 && this.q.name !== 'low';
     if (want !== this.aimOn) { this.aimOn = want; if (want) this.camera.attachPostProcess(this.aim); else this.camera.detachPostProcess(this.aim); } this.ring.x = radius; this.ring.z = aim;
   }

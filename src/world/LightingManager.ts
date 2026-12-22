@@ -21,6 +21,9 @@ export class LightingManager {
   /** Direct sun strength 0..1 after clouds; used by materials and optics. */
   sunStrength = 1;
   night = 0;
+  moonlit = false;
+  /** How much sun reaches the ground near the viewer, 0..1; the exposure adapts to it like an eye. */
+  localShade = 1;
   /** Scene exposure chosen for the current light level. */
   exposure = 1;
   readonly fog = new Color3();
@@ -74,13 +77,13 @@ export class LightingManager {
     this.night = 1 - smoothstep(-0.16, 0.02, up);
     const moon = sunDirection((w.time + 11.2) % 24);
     const day = smoothstep(-0.03, 0.16, up);
-    const useMoon = up < -0.05;
+    const useMoon = up < -0.05; this.moonlit = useMoon;
     const l = useMoon ? moon : sun;
     this.sunDir.set(l.x, Math.max(l.y, 0.045), l.z).normalize();
     this.sun.direction.copyFrom(this.sunDir).scaleInPlace(-1);
 
     const veil = Math.max(smoothstep(0.35, 0.95, w.cloud) * 0.93, w.fog * 0.95, w.dust * 0.75);
-    this.sunStrength = (useMoon ? 0.02 * this.night * smoothstep(0, 0.2, moon.elevation) : day) * (1 - veil);
+    this.sunStrength = (useMoon ? 0.045 * this.night * smoothstep(0, 0.2, moon.elevation) : day) * (1 - veil);
     // Sunlight reddens as its path through the air gets longer.
     const air = 1 / (Math.max(l.y, 0) + 0.06), warm = useMoon ? 0 : 1;
     const r = Math.exp(-0.012 * air * warm), g = Math.exp(-0.05 * air * warm), b = Math.exp(-0.135 * air * warm);
@@ -104,8 +107,8 @@ export class LightingManager {
     this.scene.fogColor.copyFrom(this.fog);
     this.scene.fogDensity = lerp(0.00036, 0.0125, Math.pow(clamp(w.fog, 0, 1), 1.6)) + w.dust * w.dust * 0.0052 + w.rain * 0.0016 + w.humidity * 0.0000012;
 
-    const lum = this.sunStrength * 0.9 + clamp((s[0] + s[1] + s[2]) / 3, 0, 1) * 0.55 + 0.012;
-    const goal = clamp(1.36 / Math.pow(lum, 0.62), 0.95, 11);
+    const lum = this.sunStrength * (useMoon ? 0.9 : 0.3 + 0.6 * this.localShade) + clamp((s[0] + s[1] + s[2]) / 3, 0, 1) * 0.55 + 0.006;
+    const goal = clamp(1.36 / Math.pow(lum, 0.62), 0.95, 13);
     this.exposure = dt > 0 ? lerp(this.exposure, goal, 1 - Math.exp(-dt * 1.4)) : goal;
 
     const key = [up.toFixed(2), w.cloud.toFixed(1), w.fog.toFixed(1), w.dust.toFixed(1), this.night.toFixed(1)].join();

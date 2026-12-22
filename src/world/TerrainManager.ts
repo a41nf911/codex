@@ -7,8 +7,7 @@ import { clamp, smoothstep } from '../core/math';
 import type { QualitySettings } from '../graphics/quality';
 
 const URL_ = (n: string) => `assets/textures/${n}`;
-/** Area covered by the baked ridge-shadow map: x0, z0, width, depth. */
-const SHADE = { x: -760, z: -420, w: 1520, d: 1700, n: 192 };
+import { ridgeShade, SHADE } from './ShadePlugin';
 
 interface TerrainTextures { groundA: Texture; groundN: Texture; gravelA: Texture; gravelN: Texture; cliffA: Texture; cliffN: Texture; shade: RawTexture }
 
@@ -113,7 +112,7 @@ export class TerrainManager {
   constructor(scene: Scene, q: QualitySettings) {
     const tex = (n: string) => { const t = new Texture(URL_(n), scene, false, false, Texture.TRILINEAR_SAMPLINGMODE); t.anisotropicFilteringLevel = q.name === 'low' ? 2 : 8; return t; };
     this.shade = RawTexture.CreateRTexture(this.shadeData.fill(255), SHADE.n, SHADE.n, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_UNSIGNED_BYTE);
-    this.shade.wrapU = this.shade.wrapV = Texture.CLAMP_ADDRESSMODE;
+    ridgeShade.map = this.shade; this.shade.wrapU = this.shade.wrapV = Texture.CLAMP_ADDRESSMODE;
     const mat = new PBRMaterial('terrain', scene);
     mat.metallic = 0; mat.roughness = 0.95; mat.albedoColor = Color3.White(); mat.specularIntensity = 0.6;
     this.plugin = new TerrainPlugin(mat, { groundA: tex('ground_ah.webp'), groundN: tex('ground_nr.jpg'), gravelA: tex('gravel_ah.webp'), gravelN: tex('gravel_nr.jpg'), cliffA: tex('cliff_ah.webp'), cliffN: tex('cliff_nr.jpg'), shade: this.shade }, q.triplanar);
@@ -154,7 +153,9 @@ export class TerrainManager {
   }
 
   /** Marches each cell toward the sun to find where the ridges throw shade. */
-  private bakeShade(s: { x: number; y: number; z: number }) {
+  private bakeShade(s: { x: number; y: number; z: number }, open: boolean) {
+    // Moonlight is soft and the range lamps share this map, so nights are left unshaded.
+    if (open) { this.shade.update(this.shadeData.fill(255)); return; }
     const n = SHADE.n, cx = SHADE.w / n, cz = SHADE.d / n, h = this.heights, flat = Math.hypot(s.x, s.z) || 1e-3;
     const ux = s.x / flat / cx, uz = s.z / flat / cz, tan = s.y / flat, soft = 0.035;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -171,14 +172,15 @@ export class TerrainManager {
     }
     this.shade.update(this.shadeData);
   }
+  private moonlit = false;
   /** Sun visibility on the ground at a point, 0..1. */
   shadeAt(x: number, z: number): number {
     const i = clamp(Math.floor(((x - SHADE.x) / SHADE.w) * SHADE.n), 0, SHADE.n - 1), j = clamp(Math.floor(((z - SHADE.z) / SHADE.d) * SHADE.n), 0, SHADE.n - 1);
     return this.shadeData[j * SHADE.n + i]! / 255;
   }
-  update(sun: { x: number; y: number; z: number }, wetness: number) {
+  update(sun: { x: number; y: number; z: number }, wetness: number, moonlit: boolean) {
     const l = this.lastSun;
-    if (l.x * sun.x + l.y * sun.y + l.z * sun.z < 0.9996 || l.x === 9) { this.lastSun = { x: sun.x, y: sun.y, z: sun.z }; this.bakeShade(sun); }
+    if (l.x * sun.x + l.y * sun.y + l.z * sun.z < 0.9996 || l.x === 9 || moonlit !== this.moonlit) { this.lastSun = { x: sun.x, y: sun.y, z: sun.z }; this.moonlit = moonlit; this.bakeShade(sun, moonlit); }
     this.plugin.wetness = wetness;
   }
   applyQuality(q: QualitySettings) { this.build(q); this.plugin.setTriplanar(q.triplanar); }

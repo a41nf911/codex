@@ -18,7 +18,7 @@ function Hints() {
 function Last() {
   const t = useT(), l = useStore(game, (g) => g.lastHit), [show, set] = useState(false);
   useEffect(() => { if (!l) return; set(true); const h = setTimeout(() => set(false), 1500); return () => clearTimeout(h); }, [l]);
-  if (!l || !show) return null; if (l.text === 'range') return <div className="last" key={l.id}><b dir="ltr">{num(l.value, 1)} {t('units_m')}</b></div>;
+  if (!l || !show || l.text === 'range') return null;
   return <div className={`last ${l.text}`} key={l.id} role="status"><b dir="ltr">{l.text === 'miss' ? '' : l.value}</b><span>{t(`hit_${l.text}` as Key)}</span></div>;
 }
 function DeviceBar() {

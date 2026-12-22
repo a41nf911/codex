@@ -1,7 +1,8 @@
-import { Color3, FreeCamera, Matrix, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, Vector2, Vector3, CreateScreenshotUsingRenderTargetAsync } from './babylon';
+import { Color3, FreeCamera, Matrix, Mesh, PBRBaseMaterial, MeshBuilder, Quaternion, Scene, StandardMaterial, Vector2, Vector3, CreateScreenshotUsingRenderTargetAsync } from './babylon';
 import type { EngineHandle } from './EngineManager';
 import { MaterialLibrary } from './materials';
 import { log } from '../core/log';
+import { installRidgeShade } from '../world/ShadePlugin';
 import { clamp, damp, deg, lerp, smoothstep } from '../core/math';
 import { Rng, Noise2 } from '../core/rng';
 import { settings } from '../core/settings';
@@ -56,14 +57,14 @@ export class Game {
 
   private async build() {
     const s = this.scene, q = this.quality, step = (n: number, k: string) => { game.set({ load: n, loadStep: k }); return new Promise((r) => setTimeout(r, 0)); };
-    await step(0.06, 'terrain'); this.lib = new MaterialLibrary(s); this.lighting = new LightingManager(s, q); this.terrain = new TerrainManager(s, q);
+    await step(0.06, 'terrain'); installRidgeShade(); if (this.handle.backend === 'WebGPU') PBRBaseMaterial.ForceGLSL = true; this.lib = new MaterialLibrary(s); this.lighting = new LightingManager(s, q); this.terrain = new TerrainManager(s, q);
     await step(0.2, 'plants'); this.plants = new VegetationManager(s); let done = 0; const files = VegetationManager.FILES; await Promise.all(files.map(async (f) => { try { await this.plants.load(f); } catch (e) { log.error(`model ${f} skipped`, e); } done++; game.set({ load: 0.2 + 0.35 * (done / files.length) }); }));
     this.plants.scatter(q); await step(0.6, 'range'); this.facility = new FacilityManager(s, this.lib); this.targets = new TargetManager(s, this.lib); this.blocks = new BlockStack(s, this.lib);
     await step(0.7, 'equipment'); this.gear = new EquipmentManager(s, this.lib, this.camera, this.audio); this.scope = new ScopeRenderer(s, q); this.gear.onLens = (m) => { this.scope.attach(m.lens); this.scope.zoom = lerp(this.gear.spec.zoom[0], this.gear.spec.zoom[1], this.zoomLevel); }; this.gear.select(0, 0);
     this.tools = new InstrumentManager(s, this.lib, this.camera, this.weather); this.tools.onPress = () => { this.audio.mechanism('button'); this.input.haptic(8); }; this.fx = new EffectsManager(s, q); this.replay = new ReplayManager(s); this.replay.onImpact = (t) => { if (t.surface) { this.fx.impact(t.surface, t.end, { x: 0, z: 0 }, 0); this.audio.impact(t.surface, t.end, this.camera.position, 0.25); } }; this.replay.onLaunch = () => this.audio.shot(this.gear.spec.sound);
     const cast = () => this.lighting.addCaster(...this.plants.casters, ...this.facility.casters, ...this.targets.casters, ...this.tools.casters); this.lighting.applyQuality(q); cast(); this.post = new PostManager(s, this.camera, q);
     this.targets.onClayLost = () => this.run.miss(); this.applySettings(); settings.subscribe(() => this.applySettings());
-    await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.terrain.update(this.lighting.sunDir, 0); this.placeCamera(0);
+    await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.terrain.update(this.lighting.sunDir, 0, false); this.placeCamera(0);
     this.start(); if (this.autoLoop) await this.warm();
     game.set({ load: 1, screen: 'menu' }); this.audio.setMusic(true); log.info(`ready on ${this.handle.backend}, preset ${q.name}`);
     this.blocks.load().then(() => this.lighting.addCaster(...this.blocks.casters)).catch((e) => log.warn('physics blocks unavailable', e));
@@ -195,10 +196,10 @@ export class Game {
     let pose: Pose = 'hip'; if (g.screen === 'showroom') pose = 'showroom'; else if (g.screen === 'photo' || g.screen === 'replay') pose = 'hidden'; else if (g.screen === 'menu') pose = 'hidden'; else if (g.device) pose = 'lowered'; else if (live && this.input.aim) pose = 'aim'; else if (this.inspecting > 0) pose = 'inspect'; else if (g.screen === 'pause' && this.gear.aim > 0.5) pose = 'aim';
     this.gear.update(dt, pose, swing, this.speed, s.reducedMotion); if (this.gear.model.root.isEnabled() !== !(pose === 'hidden' && this.gear.rig.position.y < -0.7)) this.gear.model.root.setEnabled(!(pose === 'hidden' && this.gear.rig.position.y < -0.7));
     if (g.screen === 'menu') this.menuCamera(dt); else if (g.screen === 'photo') this.photoCamera(dt, look); else if (g.screen === 'replay') this.replay.update(dt, this.camera); else if (g.screen === 'showroom') { this.camera.position.set(-1.7, 1.5, -1.7); Quaternion.RotationYawPitchRollToRef(0.5, 0.04, 0, this.camera.rotationQuaternion!); this.camera.fov = 0.72; } else this.placeCamera(dt);
-    this.camera.computeWorldMatrix(); this.lighting.update(w, this.paused && g.screen !== 'photo' ? 0.016 : dt); this.terrain.update(this.lighting.sunDir, w.wetness); this.facility.update(dt, this.weather, this.lighting.night); this.targets.setNight(this.lighting.night); this.lib.setWetness(w.wetness * 0.6); this.fx.update(this.camera, w, this.lighting.sunStrength + 0.3 * (1 - this.lighting.night), underRoof(this.camera.position.x, this.camera.position.z));
+    this.camera.computeWorldMatrix(); this.lighting.update(w, this.paused && g.screen !== 'photo' ? 0.016 : dt); this.terrain.update(this.lighting.sunDir, w.wetness, this.lighting.moonlit); this.lighting.localShade = this.terrain.shadeAt(this.camera.position.x, this.camera.position.z + 12); this.facility.update(dt, this.weather, this.lighting.night); this.targets.setNight(this.lighting.night); this.lib.setWetness(w.wetness * 0.6); this.fx.update(this.paused && g.screen !== 'replay' ? 0 : dt, this.camera, w, this.lighting.sunStrength + 0.3 * (1 - this.lighting.night), underRoof(this.camera.position.x, this.camera.position.z));
     const aim = this.gear.aim, lensH = (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * this.handle.engine.getRenderHeight(), heat = clamp((w.temp - 18) / 16, 0, 1) * this.lighting.sunStrength * (1 - w.rain); const subj = aim > 0.3 ? this.subject() : 100;
     this.scope.focus = this.autoFocus ? subj : this.focusSet; this.scope.update(dt, smoothstep(0.55, 0.98, aim), this.camera.position, this.camera.rotationQuaternion!, new Vector2(swing.x / Math.max(dt, 0.004), swing.y / Math.max(dt, 0.004)), this.gear.kick * this.gear.spec.kick, heat, subj, lensH, s.reducedMotion);
-    this.tools.update(dt, this.rangeUp > 0.35, { x: Math.cos(this.stride * 0.5) * 0.004 * this.speed, y: Math.sin(this.stride) * 0.004 * this.speed }); this.post.update(this.lighting.exposure, smoothstep(0.4, 1, aim) * (live || g.screen === 'pause' ? 1 : 0), 0.5 * (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * 1.12);
+    this.tools.update(dt, this.rangeUp > 0.35, { x: Math.cos(this.stride * 0.5) * 0.004 * this.speed, y: Math.sin(this.stride) * 0.004 * this.speed }); this.post.update(this.lighting.exposure, smoothstep(0.4, 1, aim) * (live || g.screen === 'pause' ? 1 : 0), 0.5 * (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * 1.12, this.lighting.night);
     const cp = this.camera.position; this.audio.listener(cp, this.camera.getDirection(Vector3.Forward())); this.audio.update(dt, w, this.lighting.night, live ? this.speed * 2.1 : 0, onSlab(this.pos.x, this.pos.z) ? 'concrete' : gravelMask(this.pos.x, this.pos.z) > 0.4 ? 'gravel' : 'rock', underRoof(cp.x, cp.z) ? 1 : 0, true);
     if (live && this.run.done && !this.flying.length) this.end();
     this.hudT -= dt; if (this.hudT <= 0) { this.hudT = 0.1; this.hud(); }

@@ -63,8 +63,8 @@ export class FacilityManager {
       const x = s * w, y = terrainHeight(x, z); body.at(x, y + 1.6, z).box(0.07, 3.2, 0.07, 0.006).pop(); body.at(x - s * 0.08, y + 3.2, z + 0.12, -0.5, -s * 0.5).box(0.44, 0.3, 0.1, 0.015).pop(); lens.at(x - s * 0.1, y + 3.18, z + 0.17, -0.5, -s * 0.5).box(0.38, 0.24, 0.02, 0.004).pop();
     }
     add(body, 'lampBody', steel); add(lens, 'lampLens', this.lamp, false);
-    this.flood = new SpotLight('flood', new Vector3(0, 9, -6), new Vector3(0, -0.085, 1), 1.0, 3, scene);
-    this.flood.diffuse = new Color3(1, 0.87, 0.7); this.flood.specular = this.flood.diffuse; this.flood.intensity = 0; this.flood.range = 420; this.flood.falloffType = 2; this.flood.setEnabled(false);
+    this.flood = new SpotLight('flood', new Vector3(0, 9, -6), new Vector3(0, -0.085, 1), 2.6, 9, scene);
+    this.flood.diffuse = new Color3(1, 0.87, 0.7); this.flood.specular = this.flood.diffuse; this.flood.intensity = 0; this.flood.range = 420; this.flood.falloffType = 3; this.flood.setEnabled(false);
   }
 
   private tower(plaster: PBRMaterial, planks: PBRMaterial, x: number, z: number) {
@@ -123,7 +123,7 @@ export class FacilityManager {
       f.mesh.updateVerticesData(VertexBuffer.PositionKind, f.pos); f.mesh.rotation.y = yaw;
       const n = new Float32Array(f.pos.length); computeNormals(f.pos, f.mesh.getIndices()! as number[], n); f.mesh.updateVerticesData(VertexBuffer.NormalKind, n);
     }
-    const on = night > 0.25; this.lamp.emissiveIntensity = on ? 5 * night : 0; this.flood.setEnabled(on); this.flood.intensity = 26 * night;
+    const on = night > 0.25; this.lamp.emissiveIntensity = on ? 0.6 * night : 0; this.flood.setEnabled(on); this.flood.intensity = 1.3 * night;
   }
 }
 

@@ -22,19 +22,22 @@ export function skyRadiance(d: Vec3, p: SkyParams, out: [number, number, number]
   const c = 0.2 * p.turbidity * 1e-17, low = Math.pow(clamp(1 - p.sun.y, 0, 1), 5);
   const overcast = smoothstep(0.35, 1, p.cloud);
   const day = clamp(sunE / 700, 0, 1);
+  // Low sun warms a band along the horizon, strongest toward the sun.
+  const w = Math.exp(-(((p.sun.y - 0.03) / 0.15) ** 2)) * Math.exp(-y * 4.5) * (0.3 + 0.7 * Math.pow(cosT * 0.5 + 0.5, 3)), dusk = [0.62 * w, 0.27 * w, 0.1 * w];
   for (let i = 0; i < 3; i++) {
     const br = BR[i]! * 1.6, bm = 0.434 * c * MIE[i]! * 0.005;
     const fex = Math.exp(-(br * sr + bm * sm)), ratio = (br * pr + bm * pm) / (br + bm);
     let l = Math.pow(sunE * ratio * (1 - fex), 1.5);
     l *= 1 + (Math.sqrt(sunE * ratio * fex) - 1) * low;
-    let v = Math.pow(Math.max(0, (l + 0.1 * fex) * 0.04), 1 / 2.1) * 0.62;
-    v += [0.0035, 0.0055, 0.011][i]! * p.night * (1 - 0.5 * y);
+    let v = Math.pow(Math.max(0, (l + 0.1 * fex * day) * 0.04), 1 / 2.1) * 0.62;
+    v = v * (1 - 0.5 * dusk[2]!) + dusk[i]!;
+    v += [0.0055, 0.009, 0.018][i]! * p.night * (1 - 0.5 * y);
     const grey = [0.62, 0.66, 0.71][i]! * (0.03 * p.night * 0.2 + day * (0.5 + 0.45 * y));
     v += (grey - v) * overcast * 0.85;
-    const haze = [0.78, 0.6, 0.41][i]! * day;
-    v += (haze - v) * p.dust * Math.exp(-y * 2.2) * 0.8;
+    const haze = [0.56, 0.4, 0.235][i]! * day;
+    v += (haze - v) * p.dust * Math.exp(-y * 1.7) * 0.9;
     const mist = [0.7, 0.74, 0.78][i]! * (day + 0.01 * p.night);
-    v += (mist - v) * clamp(p.fog * Math.exp(-y * 1.6), 0, 1);
+    v += (mist - v) * clamp(p.fog * Math.exp(-y * 0.8), 0, 1);
     out[i] = v;
   }
 }
@@ -59,26 +62,27 @@ vec3 skyBase(vec3 d){
   vec3 fex=exp(-(br*8400.0*inv+bm*1250.0*inv)); vec3 ratio=(br*pr+bm*pm)/(br+bm);
   vec3 l=pow(sunE*ratio*(1.0-fex),vec3(1.5));
   l*=mix(vec3(1.0),sqrt(sunE*ratio*fex),pow(clamp(1.0-uSun.y,0.0,1.0),5.0));
-  vec3 v=pow(max(vec3(0.0),(l+0.1*fex)*0.04),vec3(1.0/2.1))*0.62;
   float day=clamp(sunE/700.0,0.0,1.0);
-  v+=vec3(0.0035,0.0055,0.011)*uNight.x*(1.0-0.5*y);
+  vec3 v=pow(max(vec3(0.0),(l+0.1*fex*day)*0.04),vec3(1.0/2.1))*0.62;
+  float w=exp(-(uSun.y-0.03)*(uSun.y-0.03)/0.0225)*exp(-y*4.5)*(0.3+0.7*pow(cosT*0.5+0.5,3.0)); v=v*(1.0-0.05*w)+vec3(0.62,0.27,0.1)*w;
+  v+=vec3(0.0055,0.009,0.018)*uNight.x*(1.0-0.5*y);
   float over=smoothstep(0.35,1.0,uSky.y);
   v=mix(v,vec3(0.62,0.66,0.71)*(0.006*uNight.x+day*(0.5+0.45*y)),over*0.85);
   return v;
 }
 vec3 veil(vec3 v,float y){
   float sunE=1000.0*max(0.0,1.0-exp(-((1.6110731557-acos(clamp(uSun.y,-1.0,1.0)))/1.5))); float day=clamp(sunE/700.0,0.0,1.0);
-  v=mix(v,vec3(0.78,0.6,0.41)*day,uSky.z*exp(-y*2.2)*0.8);
-  return mix(v,vec3(0.7,0.74,0.78)*(day+0.01*uNight.x),clamp(uSky.w*exp(-y*1.6),0.0,1.0));
+  v=mix(v,vec3(0.56,0.4,0.235)*day,uSky.z*exp(-y*1.7)*0.9);
+  return mix(v,vec3(0.7,0.74,0.78)*(day+0.01*uNight.x),clamp(uSky.w*exp(-y*0.8),0.0,1.0));
 }
 vec3 fullSky(vec3 d){
   float y=max(d.y,0.0); vec3 c=skyBase(d); float cosT=dot(d,uSun);
   float disc=smoothstep(0.99994,0.99998,cosT); float glow=pow(max(cosT,0.0),900.0)*0.6+pow(max(cosT,0.0),90.0)*0.05;
   vec3 sunLight=uSunColor*(disc*22.0+glow*2.0);
   if(uNight.x>0.02){
-    vec2 q=d.xz/(1.0+d.y)*190.0; vec2 id=floor(q); float s=h21(id); vec2 o=vec2(h21(id+7.1),h21(id+3.7))*0.7+0.15;
-    float star=smoothstep(0.16,0.0,length(fract(q)-o))*step(0.93,s)*(0.35+2.2*pow(h21(id+1.3),6.0));
-    float band=smoothstep(0.45,0.0,abs(dot(d,normalize(vec3(0.6,0.35,-0.7)))))*fbm(d.xz*5.0+3.0);
+    vec2 q=d.xz/(1.0+d.y)*105.0; vec2 id=floor(q); float s=h21(id); vec2 o=vec2(h21(id+7.1),h21(id+3.7))*0.7+0.15;
+    float star=(1.0-smoothstep(0.0,0.17,length(fract(q)-o)))*step(0.9,s)*(0.12+1.1*pow(h21(id+1.3),6.0));
+    float band=(1.0-smoothstep(0.0,0.45,abs(dot(d,normalize(vec3(0.6,0.35,-0.7))))))*fbm(d.xz*5.0+3.0);
     c+=(vec3(0.75,0.85,1.0)*star*0.55+vec3(0.012,0.012,0.017)*band)*uNight.x*smoothstep(0.0,0.25,d.y)*(1.0-uSky.y);
     float md=dot(d,uMoon); float mdisc=smoothstep(0.99988,0.99991,md);
     c+=(vec3(0.95,0.93,0.86)*mdisc*(0.75+0.35*vnoise(d.xy*420.0))*1.4+vec3(0.2,0.24,0.32)*pow(max(md,0.0),420.0)*0.22)*uNight.x;

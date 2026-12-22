@@ -16,7 +16,7 @@ export class ReplayManager {
   }
   add(t: ShotTape) { this.tapes.push(t); if (this.tapes.length > 60) this.tapes.shift(); }
   clear() { this.tapes = []; }
-  start(i = this.tapes.length - 1) { this.index = clamp(i, 0, Math.max(0, this.tapes.length - 1)); this.t = this.slow ? -0.12 : -0.6; this.struck = this.launched = false; }
+  start(i = this.tapes.length - 1) { this.index = clamp(i, 0, Math.max(0, this.tapes.length - 1)); this.t = this.slow ? -0.06 : -0.4; this.struck = this.launched = false; }
   stop() { this.pellet.setEnabled(false); }
   sample(s: ShotTape, t: number, out: Vector3): Vector3 { const n = s.path.length / 3 - 1, f = clamp(t / s.step, 0, n), i = Math.min(n - 1, Math.floor(f)), k = f - i; if (n < 1) return out.copyFrom(s.end); return out.set(lerp(s.path[i * 3]!, s.path[i * 3 + 3]!, k), lerp(s.path[i * 3 + 1]!, s.path[i * 3 + 4]!, k), lerp(s.path[i * 3 + 2]!, s.path[i * 3 + 5]!, k)); }
   update(dt: number, cam: FreeCamera) {
@@ -30,7 +30,7 @@ export class ReplayManager {
     else if (this.view === 1) { e.subtractToRef(flat.scale(3.4), pos); pos.addInPlace(fs.scale(1.7)); pos.y += 0.5; at.copyFrom(e); fov = 0.62; }
     else if (this.view === 2) { s.eye.subtractToRef(flat.scale(1.6), pos); pos.addInPlace(fs.scale(0.75)); pos.y += 0.28; at.copyFrom(s.eye.add(flat.scale(26))); at.y = lerp(s.eye.y, e.y, 0.3); }
     else { Vector3.LerpToRef(s.eye, e, 0.5, pos); const d = Vector3.Distance(s.eye, e); pos.addInPlace(fs.scale(Math.min(19, d * 0.45))); pos.y += 2.5 + d * 0.06; at.copyFrom(p); fov = 1.0; }
-    pos.y = Math.max(pos.y, terrainHeight(pos.x, pos.z) + 0.25); this.look.x = damp(this.look.x, at.x, 14, dt); this.look.y = damp(this.look.y, at.y, 14, dt); this.look.z = damp(this.look.z, at.z, 14, dt); if (this.t <= 0 || Vector3.Distance(this.look, at) > 25) this.look.copyFrom(at);
+    pos.y = Math.max(pos.y, terrainHeight(pos.x, pos.z) + 0.25); this.look.x = damp(this.look.x, at.x, 14, dt); this.look.y = damp(this.look.y, at.y, 14, dt); this.look.z = damp(this.look.z, at.z, 14, dt); if (this.view === 0 || this.t <= 0 || Vector3.Distance(this.look, at) > 25) this.look.copyFrom(at);
     cam.position.copyFrom(pos); const d = this.look.subtract(pos); this.yaw = Math.atan2(d.x, d.z); cam.rotationQuaternion!.copyFrom(Quaternion.RotationYawPitchRoll(this.yaw, -Math.atan2(d.y, Math.hypot(d.x, d.z)), 0)); cam.fov = fov;
   }
 }
