@@ -59,3 +59,15 @@ test('works without a connection once saved', async ({ page, context }) => {
   await page.goto('/?gl'); await expect(page.locator('.menu')).toBeVisible({ timeout: 60_000 }); await page.evaluate(() => navigator.serviceWorker.ready); await page.getByRole('button', { name: 'Settings' }).click(); await page.getByRole('tab', { name: 'Storage' }).click(); await page.getByRole('button', { name: 'Save for offline' }).click(); await expect(page.getByText('Saved. The range opens')).toBeVisible({ timeout: 60_000 });
   await context.setOffline(true); await page.reload(); await expect(page.locator('.menu')).toBeVisible({ timeout: 60_000 });
 });
+test('a simulated controller moves, looks, aims, fires and pauses', async ({ page }) => {
+  await open(page);
+  const r = await page.evaluate(() => {
+    const pad = { connected: true, id: 'Xbox', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+    navigator.getGamepads = () => [pad] as any; settings.set({ sway: 0 }); g.play('free');
+    const step = (n: number) => { for (let i = 0; i < n; i++) g.update(1 / 60); }, hold = (i: number, on: boolean) => { pad.buttons[i] = { pressed: on, value: on ? 1 : 0 }; };
+    step(60); const from = g.camera.position.clone(), yaw = g.yaw, ammo = g.gear.ammo; pad.axes = [0, -1, 1, 0]; step(20); const moved = g.camera.position.subtract(from).length(), turned = g.yaw - yaw;
+    pad.axes = [0, 0, 0, 0]; hold(6, true); step(60); const aim = g.input.aim; hold(7, true); step(2); hold(7, false); const fired = ammo - g.gear.ammo; hold(9, true); step(1);
+    return { moved, turned, aim, fired, input: store.get().input, screen: store.get().screen };
+  });
+  expect(r.moved).toBeGreaterThan(0.1); expect(r.turned).toBeGreaterThan(0.05); expect(r).toMatchObject({ aim: true, fired: 1, input: 'gamepad', screen: 'pause' });
+});

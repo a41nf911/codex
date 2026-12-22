@@ -1,0 +1,21 @@
+# Architecture
+
+`src/engine/Game.ts` is the application manager. It owns one Babylon.js scene and calls each manager once per frame. React draws only the interface, over the canvas, and talks to the game through two small stores (`core/state.ts`, `core/settings.ts`).
+
+| Folder | Role |
+|---|---|
+| `sim` | Pure rules with no rendering: projectile, target shapes, weather, terrain height. Unit tested. |
+| `world` | Terrain, plants and rocks (instanced), shelter and flags, sky and light, rain and dust. `ShadePlugin` gives every prop the same baked mountain shade as the ground. |
+| `equipment`, `optics` | Three procedural rifles, poses and mechanics. `ScopeRenderer` draws the scene again from a second camera into a texture shown on the eyepiece. |
+| `instruments` | Weather meter, rangefinder and chronograph: 3D bodies, drawn LCDs, pressable keys. |
+| `targets`, `modes` | Targets, clay thrower, Havok wooden blocks, challenge rules, replay from stored flight paths. |
+| `graphics` | Quality presets, post-processing, automatic resolution and preset reduction. |
+| `audio` | All sound is synthesised with Web Audio: effect, environment, interface and music buses with a limiter. |
+| `data` | Session history in IndexedDB, statistics, CSV. |
+| `ui`, `i18n`, `pwa` | React screens, strings in both languages, service worker client. |
+
+**Projectile rule.** Fixed 1/240 s steps with a constant downward pull, linear slow-down and a push from the simulated wind. The constants are chosen for play and match no real equipment.
+
+**Renderers.** WebGPU is tried first on desktop and WebGL 2 is used otherwise. Phones start on WebGL 2. Custom shaders are written in GLSL and translated for WebGPU in the browser by self-hosted compilers in `vendor/`.
+
+**Security and privacy.** No accounts, analytics, API keys or third-party requests. A content security policy limits the page to its own files. Motion access is requested only when the player turns on motion aiming. History, settings and the display name stay in the browser and can be deleted in Profile.

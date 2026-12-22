@@ -1,0 +1,34 @@
+# Precision Range X
+
+A first-person recreational target range set in an Omani mountain valley, for desktop and mobile browsers. English and Arabic. All targets are paper, steel, clay or wood, and all equipment, projectile movement and readings are fictional game values that must not be used as guidance for real equipment.
+
+## Run it
+
+```sh
+npm ci
+npm run dev            # development server
+npm test               # unit tests
+npm run build          # type check and release build in dist/
+npm run test:e2e       # browser tests (npx playwright install chromium first)
+npm run build:preview  # dist-preview/, for hosts without service workers or .glb support
+```
+
+Add `?gl` to the address to force WebGL 2. `?test` stops the automatic loop and exposes the game to the browser tests.
+
+## Controls
+
+| | Keyboard and mouse | Controller (Xbox / PlayStation) | Touch |
+|---|---|---|---|
+| Move, look | WASD, mouse | Sticks | Drag left side, drag right side |
+| Aim, fire | Right button, left button | LT, RT / L2, R2 | Eye, target button |
+| Zoom | Q, E or wheel | RB / R1 in, D-pad down out | Pinch or plus |
+| Hold breath | Shift | LB / L1 | Breath button while aiming |
+| Reload, stance | R, C | X, B / □, ○ | Buttons |
+| Weather meter, rangefinder, chronograph | 1, 2, 3 | D-pad left, up, right | Device button |
+| Pause, photo, hide display | Esc, P, H | Menu | Pause button |
+
+Keys can be changed, and touch buttons moved and resized, in Settings.
+
+## Documents
+
+[Architecture](docs/ARCHITECTURE.md) · [Assets and licences](docs/ASSETS.md) · [Performance](docs/PERFORMANCE.md) · [Known limitations](docs/LIMITATIONS.md) · [Roadmap](docs/ROADMAP.md) · [Deployment](docs/DEPLOYMENT.md)
