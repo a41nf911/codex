@@ -7,5 +7,5 @@ import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:f
 execSync('npx vite build', { stdio: 'inherit', env: { ...process.env, PRX_PREVIEW: '1' } });
 const out = 'dist-preview', models = `${out}/assets/models`;
 rmSync(out, { recursive: true, force: true }); cpSync('dist', out, { recursive: true }); rmSync('dist', { recursive: true });
-for (const f of readdirSync(models)) if (f.endsWith('.glb')) { writeFileSync(`${models}/${f}.json`, JSON.stringify({ name: f, glb: readFileSync(`${models}/${f}`).toString('base64') })); rmSync(`${models}/${f}`); }
+for (const dir of [models, `${models}/lite`]) for (const f of readdirSync(dir)) if (f.endsWith('.glb')) { writeFileSync(`${dir}/${f}.json`, JSON.stringify({ name: f, glb: readFileSync(`${dir}/${f}`).toString('base64') })); rmSync(`${dir}/${f}`); }
 rmSync(`${out}/sw.js`, { force: true }); for (const f of readdirSync(`${out}/app`)) if (f.endsWith('.woff')) rmSync(`${out}/app/${f}`);

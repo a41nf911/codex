@@ -75,13 +75,22 @@ export class Game {
 
   start() {
     this.lastNow = performance.now(); const e = this.handle.engine;
-    if (this.autoLoop) e.runRenderLoop(() => this.loop());
-    window.addEventListener('resize', this.resize); document.addEventListener('visibilitychange', this.visibility); this.canvas.addEventListener('webglcontextlost', () => log.warn('graphics context lost; waiting for restore'));
+    if (this.autoLoop) e.runRenderLoop(this.loop);
+    window.addEventListener('resize', this.resize); document.addEventListener('visibilitychange', this.visibility); window.addEventListener('pageshow', this.wake); window.addEventListener('focus', this.wake); window.addEventListener('pointerdown', this.wake, true);
+    this.canvas.addEventListener('webglcontextlost', () => { log.warn('graphics context lost'); this.fail('context'); }); if (this.autoLoop) this.guard = window.setInterval(() => { if (!document.hidden && performance.now() - this.lastTick > 2500) { log.warn('no frames for a while, restarting the loop'); this.wake(); } }, 1000);
   }
   private resize = () => { this.perf.applyScale(this.quality); this.handle.engine.resize(); };
   /** Rendering and sound stop while the page is hidden. */
-  private visibility = () => { const h = document.hidden; this.audio.suspend(h); if (h) { this.handle.engine.stopRenderLoop(); if (game.get().screen === 'play') this.act('pause'); } else if (this.autoLoop && !this.disposed) { this.lastNow = performance.now(); this.handle.engine.stopRenderLoop(); this.handle.engine.runRenderLoop(() => this.loop()); } };
-  private loop() { const now = performance.now(); if (!this.perf.gate(now)) return; const ms = now - this.lastNow; this.lastNow = now; this.frame(Math.min(ms / 1000, 0.1)); if (game.get().screen !== 'loading') this.perf.frame(ms, this.quality); }
+  private visibility = () => { const h = document.hidden; this.audio.suspend(h); if (h) { this.handle.engine.stopRenderLoop(); if (game.get().screen === 'play') this.act('pause'); } else this.wake(true); };
+  private guard = 0; private lastTick = 0; private faults = 0;
+  /** Set by the page: the picture cannot continue and the game must be started again. */
+  onFail: ((why: string) => void) | null = null;
+  private fail(why: string) { if (this.disposed) return; const f = this.onFail; this.onFail = null; f?.(why); }
+  /** Starts drawing again if it has stopped for any reason. Some in-app browsers never report that the page is visible again. */
+  private wake = (force: unknown = false) => { if (!this.autoLoop || this.disposed || document.hidden || (force !== true && performance.now() - this.lastTick < 1000)) return; this.audio.suspend(false); this.lastNow = this.lastTick = performance.now(); this.handle.engine.stopRenderLoop(); this.handle.engine.runRenderLoop(this.loop); };
+  /** One bad frame must not end the loop, but the same fault over and over means the game has to restart. */
+  private loop = () => { this.lastTick = performance.now(); try { this.step(); this.faults = 0; } catch (e) { if (this.faults++ < 3) log.error('frame failed', e); if (this.faults === 90) this.fail(errorText(e)); } };
+  private step() { const now = performance.now(); if (!this.perf.gate(now)) return; const ms = now - this.lastNow; this.lastNow = now; this.frame(Math.min(ms / 1000, 0.1)); if (game.get().screen !== 'loading') this.perf.frame(ms, this.quality); }
   /** Advances and draws one frame. Tests call this directly with a fixed step. */
   frame(dt: number) { this.update(dt); this.scene.render(); }
 
@@ -223,6 +232,6 @@ export class Game {
     if (settings.get().perfMonitor) game.set({ perf: { fps: Math.round(1000 / this.perf.ms), ms: Math.round(this.perf.ms * 10) / 10, w: e.getRenderWidth(), h: e.getRenderHeight(), draws: this.scene.getActiveMeshes().length, tris: Math.round(this.scene.getActiveIndices() / 3), mem: Math.round(mem / 1048576), preset: this.quality.name } });
   }
   get rangeView() { return this.rangeUp; } get rangePower() { return this.rangeZoom; } get modeRun() { return this.run; }
-  dispose() { this.disposed = true; this.input.dispose(); window.removeEventListener('resize', this.resize); document.removeEventListener('visibilitychange', this.visibility); this.scene.dispose(); this.handle.engine.dispose(); }
+  dispose() { this.disposed = true; clearInterval(this.guard); window.removeEventListener('pageshow', this.wake); window.removeEventListener('focus', this.wake); window.removeEventListener('pointerdown', this.wake, true); this.input.dispose(); window.removeEventListener('resize', this.resize); document.removeEventListener('visibilitychange', this.visibility); this.scene.dispose(); this.handle.engine.dispose(); }
 }
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

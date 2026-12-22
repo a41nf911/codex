@@ -2,6 +2,7 @@ import { Color3, DynamicTexture, Matrix, Mesh, MeshBuilder, PBRMaterial, Scene, 
 import { Geo, type P2 } from '../engine/geo';
 import type { MaterialLibrary } from '../engine/materials';
 import { clamp, type Vec3 } from '../core/math';
+import { mobile } from '../core/device';
 import { Rng } from '../core/rng';
 import { insideShape, isInnerTen, ringScore, type Shape } from '../sim/shapes';
 import { terrainHeight } from '../sim/terrain';
@@ -16,6 +17,8 @@ interface Live {
 }
 interface Clay { mesh: Mesh; pos: Vector3; vel: Vector3; age: number; alive: boolean }
 
+/** Pixels across a printed target. Artwork is always laid out on a 1024 grid. */
+const FACE = mobile ? 512 : 1024;
 const outline = (s: Shape): P2[] => {
   if (s.kind === 'rect') return [[-s.w / 2, -s.h / 2], [s.w / 2, -s.h / 2], [s.w / 2, s.h / 2], [-s.w / 2, s.h / 2]];
   const n = s.kind === 'circle' ? 40 : s.sides, t = s.kind === 'circle' ? 0 : s.turn;
@@ -56,7 +59,7 @@ export class TargetManager {
       for (const k of [-1, 1]) f.at(s.x + k * (w / 2 + 0.02), y + s.h / 2 + 0.14, s.z + 0.03).box(0.045, s.h + w * 0.9, 0.045, 0.003).pop();
       f.at(s.x, y + s.h, s.z + 0.012).box(w + 0.02, w + 0.02, 0.014, 0.002).pop(); f.at(s.x, y + s.h + w / 2 + 0.04, s.z + 0.03).box(w + 0.16, 0.045, 0.05, 0.003).pop();
       this.emit(f, 'paperFrame', wood);
-      live.tex = new DynamicTexture(`face:${s.id}`, 1024, scene, true); live.tex.anisotropicFilteringLevel = 8;
+      live.tex = new DynamicTexture(`face:${s.id}`, FACE, scene, true); live.tex.anisotropicFilteringLevel = 8;
       const mat = new PBRMaterial(`paper:${s.id}`, scene); mat.albedoTexture = live.tex; mat.metallic = 0; mat.roughness = 0.92; mat.specularIntensity = 0.4;
       live.face = MeshBuilder.CreatePlane('paper', { size: w }, scene); live.face.material = mat; live.face.parent = node; live.face.receiveShadows = true;
       const px = 1024 / w;
@@ -71,7 +74,7 @@ export class TargetManager {
       const f = new Geo(1); f.at(0, 0, 0.05).rbox(1.12, 1.12, 0.1, 0.03, 0.02).pop(); f.at(0, 0.66, 0.05).rbox(1.12, 0.16, 0.1, 0.02, 0.012).pop();
       this.emit(f, 'eBody', lib.polymer('panel', '#1b1e20', 0.5), node);
       const p = new Geo(); for (const k of [-0.42, 0.42]) p.at(s.x + k, y + s.h / 2 - 0.3, s.z + 0.06).box(0.07, s.h, 0.06, 0.006).pop(); this.emit(p, 'ePost', steel);
-      live.tex = new DynamicTexture('eface', 1024, scene, true); live.tex.anisotropicFilteringLevel = 8;
+      live.tex = new DynamicTexture('eface', FACE, scene, true); live.tex.anisotropicFilteringLevel = 8;
       const mat = new PBRMaterial('efaceMat', scene); mat.albedoColor = Color3.Black(); mat.metallic = 0; mat.roughness = 0.35; mat.emissiveTexture = live.tex; mat.emissiveColor = Color3.White(); mat.emissiveIntensity = 0.9;
       live.face = MeshBuilder.CreatePlane('eface', { width: 1.04, height: 1.04 }, scene); live.face.material = mat; live.face.parent = node; live.face.position.z = -0.002;
       this.display = { tex: live.tex, mat, hits: [] };
@@ -104,7 +107,7 @@ export class TargetManager {
         g.at(0, -r - 0.22, 0.02).box(0.04, 0.5, 0.02, 0.003).pop().at(0, -r - 0.47, 0.03).rbox(0.34, 0.1, 0.16, 0.02, 0.01).pop(); this.emit(g, 'carriage', steel, node);
       }
     }
-    live.face.isPickable = false; this.repaint(live);
+    live.face.isPickable = false; if (live.tex && FACE < 1024 && (s.kind === 'paper' || s.kind === 'electronic')) (live.tex.getContext() as unknown as Ctx).scale(FACE / 1024, FACE / 1024); this.repaint(live);
     return live;
   }
 

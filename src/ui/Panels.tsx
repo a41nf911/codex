@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useStore } from '../core/store';
 import { settings } from '../core/settings';
+import { log } from '../core/log';
 import { game } from '../core/state';
 import { MODES } from '../modes/modes';
 import { sessions } from '../data/analytics';
@@ -37,4 +38,4 @@ function Profile({ onClose }: P) {
   const t = useT(), [n, setN] = useState(readName), [sure, setSure] = useState(false), lang = useStore(settings, (s) => s.lang); const save = (v: string) => { setN(v); try { localStorage.setItem(NAME, v); } catch { /* storage may be blocked */ } };
   return <Sheet title={t('profile')} onClose={onClose}><label className="text">{t('name')}<input value={n} maxLength={24} dir="auto" autoComplete="off" onChange={(e) => save(e.target.value)} /></label><Choice label={t('language')} value={lang} options={[['en', 'English'], ['ar', 'العربية']]} onChange={(v) => setS({ lang: v })} /><Button onClick={() => game.set({ panel: 'stats' })}>{t('statistics')}</Button><p>{t('profile_d')}</p><Button kind="danger" onClick={() => { if (!sure) { setSure(true); return; } save(''); void sessions.clear(); try { localStorage.removeItem('prx.best.v1'); } catch { /* storage may be blocked */ } setSure(false); }}>{sure ? t('confirm_clear') : t('delete_all')}</Button></Sheet>;
 }
-const About = ({ onClose }: P) => { const t = useT(); return <Sheet title={t('about')} onClose={onClose}><p>{t('about_1')}</p><p>{t('about_2')}</p><p>{t('about_3')}</p><p>{t('local_only')}</p><p className="fine" dir="ltr">0.1.0 · {__BUILD__} · {game.get().backend}</p></Sheet>; };
+const About = ({ onClose }: P) => { const t = useT(); return <Sheet title={t('about')} onClose={onClose}><p>{t('about_1')}</p><p>{t('about_2')}</p><p>{t('about_3')}</p><p>{t('local_only')}</p><p className="fine" dir="ltr">0.1.0 · {__BUILD__} · {game.get().backend}{log.history().filter((l) => l.level === 'warn' || l.level === 'error').slice(-6).map((l, i) => <span key={i}><br />{Math.round(l.t / 1000)}s {l.msg.slice(0, 160)}</span>)}</p></Sheet>; };

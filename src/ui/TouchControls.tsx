@@ -21,7 +21,7 @@ export function TouchControls({ edit = false, onDone }: { edit?: boolean; onDone
   const pos = (id: ControlId): ButtonLayout => s.layout[id] ?? BASE[id]; const flip = s.leftHanded;
   const down = (e: React.PointerEvent) => {
     if (edit) return; const w = window.innerWidth, left = flip ? e.clientX > w * 0.6 : e.clientX < w * 0.4; (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    if (left && moveId.current === null && !device) { moveId.current = e.pointerId; setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); } else looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
+    if (left && !device) { moveId.current = e.pointerId; setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); } else looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: 0 });
   };
   const move = (e: React.PointerEvent) => {
     if (edit) return; if (e.pointerId === moveId.current) { setStick((k) => { if (!k) return k; let dx = e.clientX - k.x, dy = e.clientY - k.y; const l = Math.hypot(dx, dy), R = 52; if (l > R) { dx *= R / l; dy *= R / l; } g?.input.touchStick(dx / R, -dy / R); return { ...k, dx, dy }; }); return; }
@@ -35,7 +35,7 @@ export function TouchControls({ edit = false, onDone }: { edit?: boolean; onDone
     return <button key={id} type="button" aria-label={label} aria-pressed={active} className={`tb ${id}${edit ? ' edit' : ''}`} style={{ [flip ? 'left' : 'right']: `calc(${p.x} * max(1vw, 6.4px) - ${size / 2}px + var(--sa-${flip ? 'l' : 'r'}))`, bottom: `calc(${p.y} * ${id === 'pause' ? '1vh' : 'min(1vh, 4.8px)'} - ${size / 2}px)`, width: size, height: size, opacity: edit ? 1 : s.buttonOpacity }}
       onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); if (!edit) { on.down?.(); } }} onPointerMove={drag} onPointerUp={(e) => { e.stopPropagation(); if (!edit) on.up?.(); }} onPointerCancel={() => on.up?.()} onContextMenu={(e) => e.preventDefault()}><Icon n={ICON[id]} />{edit && <small>{label}</small>}</button>;
   };
-  return <div className="touch" ref={area} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+  return <div className="touch" ref={area} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
     {stick && <div className="stick" style={{ left: stick.x, top: stick.y }}><i style={{ transform: `translate(${stick.dx}px,${stick.dy}px)` }} /></div>}
     {!stick && !device && <div className={`stick rest ${flip ? 'r' : ''}`}><i /></div>}
     {!device && <>{btn('fire', t('fire'), { down: () => g?.input.touchAct('fire') })}{btn('aim', t('aim'), { down: () => g?.input.toggleAim() }, aiming)}{(aiming || edit) && btn('breath', t('breath'), { down: () => g?.input.touchHold(true), up: () => g?.input.touchHold(false) })}{btn('reload', t('reload'), { down: () => g?.input.touchAct('reload') })}{btn('stance', t('stance'), { down: () => g?.input.touchAct('stance') })}{btn('zoom', t('zoom'), { down: () => g && g.setZoom(g.zoomFraction > 0.95 ? 0 : g.zoomFraction + 0.25) })}{btn('device', t('devices'), { down: () => setMenu(!menu) }, menu)}</>}

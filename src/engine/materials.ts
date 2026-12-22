@@ -1,4 +1,5 @@
 import { Color3, PBRMaterial, Scene, Texture } from './babylon';
+import { textureUrl } from '../core/device';
 
 /** Shared physically based materials. Cached per scene. */
 export class MaterialLibrary {
@@ -11,7 +12,7 @@ export class MaterialLibrary {
     return m;
   }
   private tex(file: string, scale: number): Texture {
-    const t = new Texture(`assets/textures/${file}.webp`, this.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE);
+    const t = new Texture(textureUrl(file), this.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE);
     t.uScale = t.vScale = scale; t.anisotropicFilteringLevel = 8; return t;
   }
   scanned(set: 'walnut' | 'planks' | 'concrete' | 'plaster' | 'fabric', scale: number, tint = '#ffffff', key = ''): PBRMaterial {

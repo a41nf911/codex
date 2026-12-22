@@ -1,6 +1,7 @@
 import { Engine, Logger, MeshoptCompression, type AbstractEngine } from './babylon';
 import type { DeviceInfo } from '../graphics/quality';
 import { log } from '../core/log';
+import { mobile } from '../core/device';
 
 const base = new URL('.', document.baseURI).href;
 export const vendor = (p: string) => new URL(`vendor/${p}`, base).href;
@@ -11,7 +12,6 @@ export interface EngineHandle { engine: AbstractEngine; backend: 'WebGPU' | 'Web
 export async function createEngine(canvas: HTMLCanvasElement, prefer: 'auto' | 'webgl'): Promise<EngineHandle> {
   Logger.LogLevels = Logger.ErrorLogLevel | Logger.WarningLogLevel;
   MeshoptCompression.Configuration = { decoder: { url: vendor('meshopt_decoder.js') } };
-  const mobile = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /macintosh/i.test(navigator.userAgent));
   const info = (gpu: string, webgpu: boolean): DeviceInfo => ({ mobile, cores: navigator.hardwareConcurrency || 4, memory: (navigator as { deviceMemory?: number }).deviceMemory ?? 4, gpu, webgpu });
   // Phones start on WebGL 2 until the WebGPU path has been confirmed on real handsets.
   if (prefer === 'auto' && !mobile && 'gpu' in navigator) {
@@ -26,6 +26,7 @@ export async function createEngine(canvas: HTMLCanvasElement, prefer: 'auto' | '
   }
   // A canvas that has handed out a WebGPU context cannot switch, so the caller retries on a fresh one.
   if (!canvas.getContext('webgl2', { antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false })) throw new Error('no-webgl2');
-  const e = new Engine(canvas, false, { antialias: false, stencil: false, alpha: false, powerPreference: 'high-performance', audioEngine: false, preserveDrawingBuffer: false });
+  // A lost context is handled by starting the game again (see main.tsx), so the engine need not keep spare copies of everything.
+  const e = new Engine(canvas, false, { antialias: false, stencil: false, alpha: false, powerPreference: 'high-performance', audioEngine: false, preserveDrawingBuffer: false, doNotHandleContextLost: true });
   return { engine: e, backend: 'WebGL 2', device: info(e.getGlInfo().renderer, false) };
 }

@@ -11,3 +11,9 @@ test('controls stay on screen and apart in both orientations', async ({ page }) 
     for (const [i, a] of boxes.entries()) { expect(a.x - a.r).toBeGreaterThanOrEqual(-1); expect(a.x + a.r).toBeLessThanOrEqual(size.width + 1); expect(a.y - a.r).toBeGreaterThanOrEqual(-1); expect(a.y + a.r).toBeLessThanOrEqual(size.height + 1); for (const b of boxes.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(a.r + b.r - 3); }
   }
 });
+test('losing the graphics context restarts the picture and returns to the range', async ({ page }) => {
+  await page.goto('/?gl'); await page.locator('.menu nav button').nth(1).tap({ timeout: 60_000 }); await expect(page.locator('.hud-tl')).toBeVisible();
+  await page.evaluate(() => document.querySelector('canvas')!.getContext('webgl2')!.getExtension('WEBGL_lose_context')!.loseContext());
+  await expect(page.locator('.menu.pause')).toBeVisible({ timeout: 60_000 }); await page.locator('.menu .lead').tap(); await expect(page.locator('.hud-tl')).toBeVisible();
+  await page.waitForTimeout(500); expect(await page.evaluate(() => document.querySelector('canvas')!.getContext('webgl2')!.isContextLost())).toBe(false);
+});

@@ -2,6 +2,7 @@ import {
   LoadAssetContainerAsync, MaterialPluginBase, Matrix, Mesh, PBRMaterial, Quaternion, Scene, ShaderLanguage, Vector3,
   type AbstractMesh, type MaterialDefines, type UniformBuffer,
 } from '../engine/babylon';
+import { modelUrl } from '../core/device';
 import { Rng, Noise2 } from '../core/rng';
 import { terrainHeight, terrainNormal } from '../sim/terrain';
 import type { QualitySettings } from '../graphics/quality';
@@ -40,7 +41,7 @@ export class VegetationManager {
   static readonly FILES = ['boulder_a', 'boulder_b', 'boulder_c', 'cliff_a', 'cliff_b', 'stones', 'bush_low', 'grass_dry', 'shrub_green', 'tree'] as const;
 
   async load(file: (typeof VegetationManager.FILES)[number]): Promise<void> {
-    const url = `assets/models/${file}.glb`; let source = url;
+    const url = modelUrl(file); let source = url;
     if (__PREVIEW__) { const r = await fetch(`${url}.json`); if (!r.ok) throw new Error(`${file}: ${r.status}`); source = `data:;base64,${((await r.json()) as { glb: string }).glb}`; }
     const c = await LoadAssetContainerAsync(source, this.scene, { pluginExtension: '.glb' });
     c.addAllToScene();
@@ -115,7 +116,7 @@ export class VegetationManager {
       for (const it of list) { const reach = f === 'grass_dry' ? 13 : f === 'shrub_green' ? 24 : 34, near = it.z < reach && it.z > -reach && Math.abs(it.x) < reach * 1.2, key = `${it.variant}|${near ? 'n' : Math.floor((it.z + 60) / 85)}|${near ? 0 : it.x < 0 ? 'l' : 'r'}`; let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(it); }
       for (const [key, c] of cells) {
         const near = key.includes('|n|'), v = this.models.get(f)?.[c[0]!.variant]; if (!v) continue;
-        const cliff = f.startsWith('cliff'), src = v.lods[(near || cliff) && q.highModels ? 0 : f === 'tree' && q.highModels && c[0]!.z < 80 ? 0 : 1]!;
+        const cliff = f.startsWith('cliff'), fine = q.highModels && (near || cliff || (f === 'tree' && c[0]!.z < 80)) ? 0 : 1, src = v.lods[fine]!.length ? v.lods[fine]! : v.lods[1 - fine]!;
         const buf = new Float32Array(c.length * 16); c.forEach((it, i) => it.m.copyToArray(buf, i * 16));
         for (const s of src) {
           const g = s.clone(`${f}:${key}`, null, true)!; g.makeGeometryUnique(); g.setEnabled(true); g.isPickable = false; g.receiveShadows = f !== 'grass_dry' || near;

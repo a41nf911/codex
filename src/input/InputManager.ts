@@ -1,6 +1,7 @@
 import { game } from '../core/state';
 import { settings, type KeyAction } from '../core/settings';
 import { clamp } from '../core/math';
+import { pads } from '../core/device';
 
 export type Action = 'fire' | 'reload' | 'stance' | 'inspect' | 'meter' | 'range' | 'chrono' | 'pause' | 'photo' | 'hud' | 'light' | 'zoomIn' | 'zoomOut' | 'interact';
 
@@ -61,7 +62,7 @@ export class InputManager {
   toggleAim() { this.device('touch'); this.touchAim = !this.touchAim; }
   setTouchAim(v: boolean) { this.touchAim = v; this.toggled = v && this.toggled; }
   touchHold(v: boolean) { this.touchBreath = v; }
-  haptic(ms: number | number[]) { if (!settings.get().haptics) return; if (game.get().input === 'touch') navigator.vibrate?.(ms); else if (game.get().input === 'gamepad') { const p = navigator.getGamepads?.().find((x) => x); void (p as unknown as { vibrationActuator?: { playEffect(t: string, o: object): Promise<unknown> } })?.vibrationActuator?.playEffect('dual-rumble', { duration: 90, strongMagnitude: 0.5, weakMagnitude: 0.7 }).catch(() => {}); } }
+  haptic(ms: number | number[]) { if (!settings.get().haptics) return; if (game.get().input === 'touch') navigator.vibrate?.(ms); else if (game.get().input === 'gamepad') { const p = pads()[0]; void (p as unknown as { vibrationActuator?: { playEffect(t: string, o: object): Promise<unknown> } })?.vibrationActuator?.playEffect('dual-rumble', { duration: 90, strongMagnitude: 0.5, weakMagnitude: 0.7 }).catch(() => {}); } }
 
   async enableGyro(on: boolean): Promise<boolean> {
     window.removeEventListener('deviceorientation', this.orient); this.gyro = null; if (!on) return true;
@@ -79,7 +80,7 @@ export class InputManager {
   poll(dt: number) {
     const k = settings.get().keys, d = (a: KeyAction) => (this.keys.has(k[a]) ? 1 : 0); let x = d('right') - d('left'), y = d('forward') - d('back'); let aim = this.mouseAim || this.toggled || this.touchAim, breath = !!d('breath') || this.touchBreath;
     x += this.touchMove.x; y += this.touchMove.y;
-    const pad = navigator.getGamepads?.().find((p) => p && p.connected);
+    const pad = pads()[0];
     if (pad) {
       const dz = (v: number) => (Math.abs(v) < 0.14 ? 0 : (v - Math.sign(v) * 0.14) / 0.86), lx = dz(pad.axes[0] ?? 0), ly = dz(pad.axes[1] ?? 0), rx = dz(pad.axes[2] ?? 0), ry = dz(pad.axes[3] ?? 0), b = pad.buttons.map((q) => q.pressed || q.value > 0.5);
       if (lx || ly || rx || ry || b.some(Boolean)) this.device('gamepad');

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../core/store';
 import { settings } from '../core/settings';
 import { game, type Panel } from '../core/state';
+import { pads } from '../core/device';
 import { EQUIPMENT } from '../equipment/catalog';
 import { clock, num, type Key } from '../i18n/strings';
 import { Button, Choice, click, Icon, Slider, Toggle, useGame, useT } from './kit';
@@ -51,7 +52,7 @@ export function Monitor() {
 export function UpdateBar({ onUpdate }: { onUpdate: () => void }) { const t = useT(); return <div className="notice act" role="status">{t('update')}<Button kind="primary" onClick={onUpdate}>{t('update_now')}</Button></div>; }
 /** Lets a controller move focus through menus. */
 export function usePadMenus() {
-  useEffect(() => { let prev: boolean[] = [], raf = 0; const loop = () => { raf = requestAnimationFrame(loop); const p = navigator.getGamepads?.().find((x) => x); if (!p) return; const now = p.buttons.map((b) => b.pressed), hit = (i: number) => now[i] && !prev[i]; const s = game.get(); if (s.screen !== 'play' || s.panel) {
+  useEffect(() => { let prev: boolean[] = [], raf = 0; const loop = () => { raf = requestAnimationFrame(loop); const p = pads()[0]; if (!p) return; const now = p.buttons.map((b) => b.pressed), hit = (i: number) => now[i] && !prev[i]; const s = game.get(); if (s.screen !== 'play' || s.panel) {
       const el = [...document.querySelectorAll<HTMLElement>(s.panel ? '.sheet button:not(:disabled),.sheet input,.sheet select' : '.ui button:not(:disabled),.ui a,.ui input')], i = el.indexOf(document.activeElement as HTMLElement); if (hit(13) || hit(12)) el[(i + (hit(13) ? 1 : -1) + el.length) % el.length]?.focus();
       const a = document.activeElement; if ((hit(14) || hit(15)) && a instanceof HTMLInputElement && a.type === 'range') { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(a, String(Number(a.value) + (hit(15) ? 1 : -1) * Math.max(Number(a.step), (Number(a.max) - Number(a.min)) / 20))); a.dispatchEvent(new Event('input', { bubbles: true })); }
       if (hit(0)) (a as HTMLElement | null)?.click(); if (hit(1)) window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' })); if (hit(0) || hit(1) || hit(12) || hit(13)) game.set({ input: 'gamepad' }); } prev = now; }; loop(); return () => cancelAnimationFrame(raf); }, []);
