@@ -1,0 +1,124 @@
+import {
+  LoadAssetContainerAsync, MaterialPluginBase, Matrix, Mesh, PBRMaterial, Quaternion, Scene, ShaderLanguage, Vector3,
+  type AbstractMesh, type MaterialDefines, type UniformBuffer,
+} from '../engine/babylon';
+import { Rng, Noise2 } from '../core/rng';
+import { terrainHeight, terrainNormal } from '../sim/terrain';
+import type { QualitySettings } from '../graphics/quality';
+
+/** Shared wind state; one object read by every swaying material. */
+export const windUniform = { x: 0, z: 0, time: 0 };
+
+class SwayPlugin extends MaterialPluginBase {
+  constructor(m: PBRMaterial, private stiffness: number) { super(m, 'Sway', 210, { SWAY: false }); this._enable(true); }
+  override isCompatible(l: ShaderLanguage) { return l === ShaderLanguage.GLSL; }
+  override getClassName() { return 'SwayPlugin'; }
+  override prepareDefines(d: MaterialDefines) { (d as unknown as Record<string, boolean>).SWAY = true; }
+  override getUniforms() { return { ubo: [{ name: 'uSway', size: 4, type: 'vec4' }], vertex: '#ifdef SWAY\nuniform vec4 uSway;\n#endif' }; }
+  override bindForSubMesh(u: UniformBuffer) { u.updateFloat4('uSway', windUniform.x, windUniform.z, windUniform.time, this.stiffness); }
+  override getCustomCode(type: string): Record<string, string> | null {
+    if (type !== 'vertex') return null;
+    return {
+      CUSTOM_VERTEX_UPDATE_WORLDPOS: /* glsl */ `
+{ float hg=max(0.0,positionUpdated.y)*length(finalWorld[1].xyz); float ph=dot(finalWorld[3].xz,vec2(0.13,0.17)); float t=uSway.z;
+  float amt=(0.55+0.35*sin(t*1.6+ph)+0.22*sin(t*4.1+ph*3.1+positionUpdated.x*5.0)+0.1*sin(t*9.0+positionUpdated.z*9.0+ph))*pow(hg,1.35)*uSway.w;
+  worldPos.xz+=uSway.xy*amt; worldPos.y-=length(uSway.xy)*amt*0.18; }`,
+    };
+  }
+}
+
+interface Variant { lods: [Mesh[], Mesh[]] }
+interface Item { variant: number; m: Matrix; x: number; z: number }
+
+/** Scatters scanned rocks and plants with instancing, grouped so that off-screen groups are culled. */
+export class VegetationManager {
+  readonly casters: AbstractMesh[] = [];
+  private models = new Map<string, Variant[]>();
+  private groups: Mesh[] = [];
+  constructor(private scene: Scene) {}
+
+  static readonly FILES = ['boulder_a', 'boulder_b', 'boulder_c', 'cliff_a', 'cliff_b', 'stones', 'bush_low', 'grass_dry', 'shrub_green', 'tree'] as const;
+
+  async load(file: (typeof VegetationManager.FILES)[number]): Promise<void> {
+    const c = await LoadAssetContainerAsync(`assets/models/${file}.glb`, this.scene);
+    c.addAllToScene();
+    const byNode = new Map<string, Mesh[]>();
+    for (const m of c.meshes) {
+      if (!(m instanceof Mesh) || !m.getTotalVertices()) continue;
+      const name = m.name.replace(/_primitive\d+$/, ''); let l = byNode.get(name); if (!l) byNode.set(name, l = []); l.push(m);
+    }
+    const variants: Variant[] = [];
+    for (const [name, meshes] of byNode) {
+      for (const m of meshes) {
+        m.computeWorldMatrix(true); const w = m.getWorldMatrix().clone(); m.setParent(null);
+        m.position.setAll(0); m.rotationQuaternion = null; m.rotation.setAll(0); m.scaling.setAll(1); m.bakeTransformIntoVertices(w);
+        const mat = m.material as PBRMaterial; m.isPickable = false; m.setEnabled(false);
+        const stiff = { grass_dry: 0.055, bush_low: 0.022, shrub_green: 0.012, tree: 0.0032 }[file as string];
+        if (stiff && !mat.pluginManager?.getPlugin('Sway')) { new SwayPlugin(mat, stiff); mat.environmentIntensity = 1; mat.specularIntensity = 0.35; mat.roughness = 1; if (mat.albedoTexture) mat.albedoTexture.anisotropicFilteringLevel = 4; }
+      }
+      const lod = name.endsWith('_L1') ? 1 : 0, base = name.replace(/_L[01]$/, '');
+      let v = variants.find((x) => (x as Variant & { base: string }).base === base);
+      if (!v) { v = { lods: [[], []], base } as unknown as Variant; variants.push(v); }
+      v.lods[lod] = meshes;
+    }
+    for (const n of c.transformNodes) n.dispose(); c.meshes.find((m) => m.name === '__root__')?.dispose(true);
+    this.models.set(file, variants);
+  }
+
+  scatter(q: QualitySettings) {
+    for (const g of this.groups) g.dispose(false, false);
+    this.groups = []; this.casters.length = 0;
+    const rng = new Rng(90210), patch = new Noise2(55), items = new Map<string, Item[]>();
+    const put = (f: string, x: number, z: number, s: number, o: { sink?: number; align?: number; sy?: number; turn?: number } = {}) => {
+      const n = terrainNormal(x, z), k = o.align ?? 0; const up = new Vector3(n.x * k, 1 - k + n.y * k, n.z * k).normalize();
+      const yaw = Quaternion.RotationAxis(Vector3.UpReadOnly, o.turn ?? rng.range(0, 6.283)); const tilt = new Quaternion(); Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, up, tilt);
+      const m = Matrix.Compose(new Vector3(s, s * (o.sy ?? 1), s), tilt.multiply(yaw), new Vector3(x, terrainHeight(x, z) - (o.sink ?? 0) * s, z));
+      let l = items.get(f); if (!l) items.set(f, l = []); l.push({ variant: rng.int(this.models.get(f)?.length ?? 1), m, x, z });
+    };
+    const lane = (x: number, z: number) => Math.abs(x) < 20.5 && z > -9 && z < 322;
+    const slope = (x: number, z: number) => 1 - terrainNormal(x, z, 1.5).y;
+
+    // Stratified outcrops that frame the valley.
+    for (const [x, z, s, f, t] of [[-41, 62, 1.15, 'cliff_a', 1.35], [45, 118, 1.4, 'cliff_a', -1.75], [-50, 182, 1.7, 'cliff_a', 1.2], [52, 226, 1.6, 'cliff_b', -1.2], [-37, 24, 1.3, 'cliff_b', 1.7], [40, 47, 1.5, 'cliff_b', -1.5], [-28, 342, 2.2, 'cliff_a', 0.2], [31, 348, 2.4, 'cliff_a', -0.2], [6, 357, 2.1, 'cliff_b', 0.1]] as const)
+      put(f, x, z, s, { sink: 0.9, align: 0.25, turn: t });
+    for (let i = 0; i < 520 * q.vegetation; i++) {
+      const x = rng.range(-135, 135), z = rng.range(-60, 420), big = rng.next(); if (lane(x, z)) continue;
+      if (Math.hypot(x, z) < 11) continue; if (rng.next() > 0.25 + slope(x, z) * 2.4) continue;
+      put(['boulder_a', 'boulder_b', 'boulder_c'][rng.int(3)]!, x, z, big > 0.93 ? rng.range(1.6, 3) : rng.range(0.35, 1.25), { sink: 0.22, align: 0.6 });
+    }
+    for (let i = 0; i < 2600 * q.vegetation; i++) {
+      const x = rng.gauss() * 26, z = rng.range(-20, 320); if (Math.abs(x) < 6 && z > -5 && z < 8) continue;
+      if (patch.at(x * 0.09, z * 0.09) < -0.05) continue;
+      put('stones', x, z, rng.range(0.7, 2.6) * (rng.next() > 0.95 ? 2 : 1), { sink: 0.012, align: 0.9 });
+    }
+    for (let i = 0; i < 9000 * q.grass; i++) {
+      const x = rng.gauss() * 34, z = rng.range(-28, 330), near = lane(x, z);
+      if (patch.fbm(x * 0.055, z * 0.055, 2) < (near ? 0.1 : -0.08) || slope(x, z) > 0.3) continue;
+      if (Math.abs(x) < 6 && z > -5 && z < 7) continue;
+      put('grass_dry', x, z, near ? rng.range(0.55, 1.0) : rng.range(1.0, 2.1), { align: 0.4 });
+    }
+    for (let i = 0; i < 900 * q.vegetation; i++) {
+      const x = rng.range(-120, 120), z = rng.range(-45, 400); if (lane(x, z) || slope(x, z) > 0.42 || patch.at(x * 0.03 + 9, z * 0.03) < -0.1) continue;
+      if (rng.next() < 0.68) put('bush_low', x, z, rng.range(1.0, 2.6)); else put('shrub_green', x, z, rng.range(0.7, 1.35));
+    }
+    for (const [x, z, s] of [[-11.5, 9, 1.5], [14.5, 17, 1.7], [-24, 47, 1.75], [25, 78, 1.6], [-26, 104, 1.9], [24.5, 140, 1.8], [-25, 168, 1.6], [27, 205, 2.0], [-27, 262, 1.9], [26, 286, 1.7], [17, -13, 1.8], [-19, -10, 1.6], [31, 30, 1.5]] as const)
+      put('tree', x, z, s, { sink: 0.05 });
+
+    // Build instance groups: bands down range, detailed models only near the firing line.
+    for (const [f, list] of items) {
+      const cells = new Map<string, Item[]>();
+      for (const it of list) { const near = it.z < 34 && Math.abs(it.x) < 40, key = `${it.variant}|${near ? 'n' : Math.floor((it.z + 60) / 85)}|${near ? 0 : it.x < 0 ? 'l' : 'r'}`; let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(it); }
+      for (const [key, c] of cells) {
+        const near = key.includes('|n|'), v = this.models.get(f)?.[c[0]!.variant]; if (!v) continue;
+        const cliff = f.startsWith('cliff'), src = v.lods[(near || cliff) && q.highModels ? 0 : f === 'tree' && q.name !== 'low' && c[0]!.z < 120 ? 0 : 1]!;
+        const buf = new Float32Array(c.length * 16); c.forEach((it, i) => it.m.copyToArray(buf, i * 16));
+        for (const s of src) {
+          const g = s.clone(`${f}:${key}`, null, true)!; g.makeGeometryUnique(); g.setEnabled(true); g.isPickable = false; g.receiveShadows = f !== 'grass_dry' || near;
+          g.thinInstanceSetBuffer('matrix', buf, 16, true); g.thinInstanceRefreshBoundingInfo(); g.freezeWorldMatrix(); g.doNotSyncBoundingInfo = true;
+          this.groups.push(g);
+          if (f !== 'grass_dry' && f !== 'stones' && (near || f === 'tree' || cliff)) this.casters.push(g);
+        }
+      }
+    }
+  }
+}

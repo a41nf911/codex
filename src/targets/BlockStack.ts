@@ -1,0 +1,33 @@
+import { Quaternion, Scene, Vector3, type AbstractMesh, type Mesh } from '../engine/babylon';
+import { Geo } from '../engine/geo';
+import type { MaterialLibrary } from '../engine/materials';
+import { terrainHeight } from '../sim/terrain';
+import { log } from '../core/log';
+
+interface Body { applyImpulse(i: Vector3, at: Vector3): void; setLinearVelocity(v: Vector3): void; setAngularVelocity(v: Vector3): void; disablePreStep: boolean }
+/** A pyramid of wooden blocks simulated with Havok. Loaded after the range is playable. */
+export class BlockStack {
+  readonly casters: AbstractMesh[] = []; private blocks: { mesh: Mesh; home: Vector3; body: Body }[] = []; private timer = 0; ready = false; private readonly x = 4.3; private readonly z = 27;
+  constructor(private scene: Scene, private lib: MaterialLibrary) {}
+  async load() {
+    const [{ default: Havok }, { HavokPlugin }, { PhysicsAggregate }, wasm] = await Promise.all([import('@babylonjs/havok'), import('@babylonjs/core/Physics/v2/Plugins/havokPlugin'), import('@babylonjs/core/Physics/v2/physicsAggregate'), import('@babylonjs/havok/lib/esm/HavokPhysics.wasm?url'), import('@babylonjs/core/Physics/joinedPhysicsEngineComponent')]);
+    const hk = await Havok({ locateFile: () => wasm.default }); this.scene.enablePhysics(new Vector3(0, -9.8, 0), new HavokPlugin(true, hk));
+    const y = terrainHeight(this.x, this.z), S = 0.17, top = y + 0.86, steel = this.lib.metal('frame', '#3a3d40', 0.45, 0.9), wood = this.lib.scanned('planks', 1.6, '#ffffff', 'block');
+    const table = new Geo(1).box(1.3, 0.05, 0.42, 0.006).mesh('blockTable', this.scene, this.lib.scanned('planks', 0.5)); table.position.set(this.x, top - 0.025, this.z); table.receiveShadows = true; const legs = new Geo(); for (const a of [-0.58, 0.58]) for (const b of [-0.15, 0.15]) legs.at(this.x + a, y + 0.38, this.z + b).box(0.045, 0.9, 0.045, 0.003).pop(); const l = legs.mesh('blockLegs', this.scene, steel);
+    const ground = new Geo().box(16, 0.3, 16).mesh('blockGround', this.scene, null); ground.position.set(this.x, y - 0.15, this.z); ground.isVisible = false; this.casters.push(table, l);
+    new PhysicsAggregate(table, 3, { mass: 0, friction: 0.7 }, this.scene); new PhysicsAggregate(ground, 3, { mass: 0, friction: 0.9 }, this.scene);
+    for (let r = 0; r < 4; r++) for (let i = 0; i < 4 - r; i++) { const m = new Geo(1).box(S, S, S, 0.006).mesh('block', this.scene, wood); m.receiveShadows = true; m.position.set(this.x + (i - (3 - r) / 2) * (S + 0.012), top + S / 2 + r * (S + 0.001) + 0.002, this.z); const a = new PhysicsAggregate(m, 3, { mass: 1.4, friction: 0.65, restitution: 0.12 }, this.scene); this.blocks.push({ mesh: m, home: m.position.clone(), body: a.body as unknown as Body }); this.casters.push(m); }
+    this.ready = true; log.info('physics ready');
+  }
+  reset() { for (const b of this.blocks) { b.body.disablePreStep = false; b.mesh.position.copyFrom(b.home); b.mesh.rotationQuaternion = Quaternion.Identity(); b.body.setLinearVelocity(Vector3.Zero()); b.body.setAngularVelocity(Vector3.Zero()); } this.timer = 0; if (this.blocks.length) this.scene.onAfterRenderObservable.addOnce(() => { for (const b of this.blocks) b.body.disablePreStep = true; }); }
+  update(dt: number) { if (!this.ready) return; const down = this.blocks.filter((b) => b.mesh.position.y < b.home.y - 0.08 || Math.abs(b.mesh.position.z - b.home.z) > 0.4).length; if (down >= 7) { this.timer += dt; if (this.timer > 7) this.reset(); } }
+  test(a: Vector3, b: Vector3, energy: number): { at: Vector3; t: number } | null {
+    if (!this.ready || a.z > this.z + 4 || b.z < this.z - 4) return null; let best: { at: Vector3; t: number } | null = null, hit: Body | null = null; const h = 0.085;
+    for (const k of this.blocks) {
+      const inv = k.mesh.computeWorldMatrix(true).clone().invert(), p = Vector3.TransformCoordinates(a, inv), q = Vector3.TransformCoordinates(b, inv); let t0 = 0, t1 = 1;
+      for (const c of ['x', 'y', 'z'] as const) { const d = q[c] - p[c]; if (Math.abs(d) < 1e-9) { if (Math.abs(p[c]) > h) t0 = 2; continue; } let u = (-h - p[c]) / d, v = (h - p[c]) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); }
+      if (t0 <= t1 && (!best || t0 < best.t)) { best = { at: Vector3.Lerp(a, b, t0), t: t0 }; hit = k.body; }
+    }
+    if (best && hit) hit.applyImpulse(b.subtract(a).normalize().scale(7.5 * energy), best.at); return best;
+  }
+}

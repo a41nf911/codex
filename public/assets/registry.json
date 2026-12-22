@@ -1,0 +1,312 @@
+[
+ {
+  "asset": "namaqualand_boulder_03",
+  "use": "Hillside boulder",
+  "output": "models/boulder_a.glb",
+  "bytes": 556340,
+  "source": "https://polyhaven.com/a/namaqualand_boulder_03",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-3/tree/main/namaqualand_boulder_03",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "namaqualand_boulder_05",
+  "use": "Hillside boulder",
+  "output": "models/boulder_b.glb",
+  "bytes": 692044,
+  "source": "https://polyhaven.com/a/namaqualand_boulder_05",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-3/tree/main/namaqualand_boulder_05",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "namaqualand_boulder_06",
+  "use": "Hillside boulder",
+  "output": "models/boulder_c.glb",
+  "bytes": 721716,
+  "source": "https://polyhaven.com/a/namaqualand_boulder_06",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-3/tree/main/namaqualand_boulder_06",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "wild_rooibos_bush",
+  "use": "Low bush",
+  "output": "models/bush_low.glb",
+  "bytes": 716808,
+  "source": "https://polyhaven.com/a/wild_rooibos_bush",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-5/tree/main/wild_rooibos_bush",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "namaqualand_cliff_02",
+  "use": "Rock outcrop",
+  "output": "models/cliff_a.glb",
+  "bytes": 883016,
+  "source": "https://polyhaven.com/a/namaqualand_cliff_02",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-3/tree/main/namaqualand_cliff_02",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "namaqualand_cliff_01",
+  "use": "Rock outcrop",
+  "output": "models/cliff_b.glb",
+  "bytes": 676996,
+  "source": "https://polyhaven.com/a/namaqualand_cliff_01",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-3/tree/main/namaqualand_cliff_01",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "grass_medium_02",
+  "use": "Dry grass",
+  "output": "models/grass_dry.glb",
+  "bytes": 179544,
+  "source": "https://polyhaven.com/a/grass_medium_02",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-2/tree/main/grass_medium_02",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "searsia_lucida",
+  "use": "Evergreen shrub",
+  "output": "models/shrub_green.glb",
+  "bytes": 1421532,
+  "source": "https://polyhaven.com/a/searsia_lucida",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-5/tree/main/searsia_lucida",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "namaqualand_stones_01",
+  "use": "Loose stones",
+  "output": "models/stones.glb",
+  "bytes": 226956,
+  "source": "https://polyhaven.com/a/namaqualand_stones_01",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-3/tree/main/namaqualand_stones_01",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "island_tree_02",
+  "use": "Wild olive tree",
+  "output": "models/tree.glb",
+  "bytes": 1637708,
+  "source": "https://polyhaven.com/a/island_tree_02",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-models-nature-2/tree/main/island_tree_02",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "rock_face_03",
+  "use": "Mountain rock, colour and height",
+  "output": "textures/cliff_ah.webp",
+  "bytes": 215082,
+  "source": "https://polyhaven.com/a/rock_face_03",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-stone-3/tree/main/rock_face_03",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "rock_face_03",
+  "use": "Mountain rock, normal and roughness",
+  "output": "textures/cliff_nr.jpg",
+  "bytes": 484756,
+  "source": "https://polyhaven.com/a/rock_face_03",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-stone-3/tree/main/rock_face_03",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "concrete_floor_worn_001",
+  "use": "Firing line slab (diff)",
+  "output": "textures/concrete_c.webp",
+  "bytes": 44132,
+  "source": "https://polyhaven.com/a/concrete_floor_worn_001",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/concrete_floor_worn_001",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "concrete_floor_worn_001",
+  "use": "Firing line slab (nor_gl)",
+  "output": "textures/concrete_n.webp",
+  "bytes": 54332,
+  "source": "https://polyhaven.com/a/concrete_floor_worn_001",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/concrete_floor_worn_001",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "concrete_floor_worn_001",
+  "use": "Firing line slab (arm)",
+  "output": "textures/concrete_orm.webp",
+  "bytes": 46794,
+  "source": "https://polyhaven.com/a/concrete_floor_worn_001",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/concrete_floor_worn_001",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "denim_fabric_05",
+  "use": "Mat, canopy and flags (diff)",
+  "output": "textures/fabric_c.webp",
+  "bytes": 14986,
+  "source": "https://polyhaven.com/a/denim_fabric_05",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-textiles-and-leather/tree/main/denim_fabric_05",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "denim_fabric_05",
+  "use": "Mat, canopy and flags (nor_gl)",
+  "output": "textures/fabric_n.webp",
+  "bytes": 37376,
+  "source": "https://polyhaven.com/a/denim_fabric_05",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-textiles-and-leather/tree/main/denim_fabric_05",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "denim_fabric_05",
+  "use": "Mat, canopy and flags (arm)",
+  "output": "textures/fabric_orm.webp",
+  "bytes": 4610,
+  "source": "https://polyhaven.com/a/denim_fabric_05",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-textiles-and-leather/tree/main/denim_fabric_05",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "gravel_floor_04",
+  "use": "Raked gravel, colour and height",
+  "output": "textures/gravel_ah.webp",
+  "bytes": 258200,
+  "source": "https://polyhaven.com/a/gravel_floor_04",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-2/tree/main/gravel_floor_04",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "gravel_floor_04",
+  "use": "Raked gravel, normal and roughness",
+  "output": "textures/gravel_nr.jpg",
+  "bytes": 555993,
+  "source": "https://polyhaven.com/a/gravel_floor_04",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-2/tree/main/gravel_floor_04",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "rocky_trail",
+  "use": "Range floor, colour and height",
+  "output": "textures/ground_ah.webp",
+  "bytes": 307078,
+  "source": "https://polyhaven.com/a/rocky_trail",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/tree/main/rocky_trail",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "rocky_trail",
+  "use": "Range floor, normal and roughness",
+  "output": "textures/ground_nr.jpg",
+  "bytes": 677761,
+  "source": "https://polyhaven.com/a/rocky_trail",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-4/tree/main/rocky_trail",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "old_planks_02",
+  "use": "Bench and target frames (diff)",
+  "output": "textures/planks_c.webp",
+  "bytes": 67248,
+  "source": "https://polyhaven.com/a/old_planks_02",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-wood-2/tree/main/old_planks_02",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "old_planks_02",
+  "use": "Bench and target frames (nor_gl)",
+  "output": "textures/planks_n.webp",
+  "bytes": 152924,
+  "source": "https://polyhaven.com/a/old_planks_02",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-wood-2/tree/main/old_planks_02",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "old_planks_02",
+  "use": "Bench and target frames (arm)",
+  "output": "textures/planks_orm.webp",
+  "bytes": 37132,
+  "source": "https://polyhaven.com/a/old_planks_02",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-wood-2/tree/main/old_planks_02",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "clay_plaster",
+  "use": "Watchtower and walls (diff)",
+  "output": "textures/plaster_c.webp",
+  "bytes": 8318,
+  "source": "https://polyhaven.com/a/clay_plaster",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/clay_plaster",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "clay_plaster",
+  "use": "Watchtower and walls (nor_gl)",
+  "output": "textures/plaster_n.webp",
+  "bytes": 155956,
+  "source": "https://polyhaven.com/a/clay_plaster",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/clay_plaster",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "clay_plaster",
+  "use": "Watchtower and walls (arm)",
+  "output": "textures/plaster_orm.webp",
+  "bytes": 10538,
+  "source": "https://polyhaven.com/a/clay_plaster",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/clay_plaster",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "american_walnut_veneer",
+  "use": "Equipment stock (diff)",
+  "output": "textures/walnut_c.webp",
+  "bytes": 80424,
+  "source": "https://polyhaven.com/a/american_walnut_veneer",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-wood/tree/main/american_walnut_veneer",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "american_walnut_veneer",
+  "use": "Equipment stock (nor_gl)",
+  "output": "textures/walnut_n.webp",
+  "bytes": 17322,
+  "source": "https://polyhaven.com/a/american_walnut_veneer",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-wood/tree/main/american_walnut_veneer",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "american_walnut_veneer",
+  "use": "Equipment stock (arm)",
+  "output": "textures/walnut_orm.webp",
+  "bytes": 55940,
+  "source": "https://polyhaven.com/a/american_walnut_veneer",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-wood/tree/main/american_walnut_veneer",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ }
+]
