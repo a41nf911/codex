@@ -3,7 +3,7 @@ import { clamp, damp } from '../core/math';
 import type { Settings } from '../core/settings';
 import type { WeatherState } from '../sim/weather';
 import type { SoundProfile } from '../equipment/catalog';
-import type { TargetKind } from '../targets/layout';
+import type { Surface } from '../targets/layout';
 
 type Bus = 'equipment' | 'environment' | 'ui' | 'music';
 
@@ -70,6 +70,13 @@ export class AudioManager {
     if (!this.ctx) return; const t = this.ctx.currentTime + 0.002, o = this.bus.equipment, s = this.send;
     if (p === 'crack') { for (const [n, k] of [[o, 1], [s, 0.9]] as const) { this.burst(n, t, 0.05, 0.9 * k, 'highpass', 1800, 900); this.burst(n, t, 0.24, 0.85 * k, 'lowpass', 2600, 160); this.tone(n, t, 0.2, 0.8 * k, 130, 42); } this.burst(o, t + 0.01, 0.6, 0.12, 'lowpass', 700, 90, 0.5, 0.01, this.pink); }
     else if (p === 'air') { this.burst(o, t, 0.09, 0.5, 'bandpass', 2300, 700, 0.8); this.tone(o, t, 0.09, 0.42, 190, 80); this.burst(o, t + 0.012, 0.22, 0.14, 'highpass', 3000, 5200, 0.5, 0.01); this.burst(s, t, 0.09, 0.22, 'bandpass', 1500, 500); this.tone(o, t, 0.06, 0.06, 2300, 2280, 'triangle'); }
+    else if (p === 'heavy') { for (const [n, k] of [[o, 1], [s, 1.3]] as const) { this.burst(n, t, 0.07, 0.95 * k, 'highpass', 1300, 600); this.burst(n, t, 0.5, 1 * k, 'lowpass', 1900, 70); this.tone(n, t, 0.42, 1 * k, 92, 27); } this.tone(o, t, 0.12, 0.5, 210, 60, 'triangle'); this.burst(o, t + 0.02, 1.3, 0.26, 'lowpass', 460, 50, 0.5, 0.02, this.pink); }
+    else if (p === 'mounted') { const v = 0.94 + Math.random() * 0.12; for (const [n, k] of [[o, 1], [s, 0.42]] as const) { this.burst(n, t, 0.045, 0.6 * k, 'highpass', 1500 * v, 800); this.burst(n, t, 0.17, 0.72 * k, 'lowpass', 2000 * v, 110); this.tone(n, t, 0.13, 0.66 * k, 112 * v, 40); } this.tone(o, t + 0.045, 0.03, 0.07, 1450 * v, 1100, 'triangle'); }
+    else if (p === 'rapid') { const v = 0.94 + Math.random() * 0.12; for (const [n, k] of [[o, 1], [s, 0.36]] as const) { this.burst(n, t, 0.035, 0.56 * k, 'highpass', 2100 * v, 1100); this.burst(n, t, 0.12, 0.56 * k, 'lowpass', 2900 * v, 190); this.tone(n, t, 0.09, 0.44 * k, 158 * v, 58); } this.tone(o, t + 0.035, 0.02, 0.05, 2300 * v, 1900, 'triangle'); }
+    else if (p === 'scatter') { for (const [n, k] of [[o, 1], [s, 1]] as const) { this.burst(n, t, 0.06, 0.8 * k, 'highpass', 1200, 600); this.burst(n, t, 0.32, 1 * k, 'lowpass', 1700, 110); this.tone(n, t, 0.24, 0.9 * k, 108, 36); } }
+    else if (p === 'sidearm') { for (const [n, k] of [[o, 1], [s, 0.6]] as const) { this.burst(n, t, 0.04, 0.66 * k, 'highpass', 2300, 1200); this.burst(n, t, 0.14, 0.62 * k, 'lowpass', 3100, 230); this.tone(n, t, 0.09, 0.5 * k, 182, 66); } this.tone(o, t + 0.05, 0.03, 0.06, 2100, 1700, 'triangle'); }
+    else if (p === 'thump' || p === 'lob') { const big = p === 'thump' ? 1 : 0.7; for (const [n, k] of [[o, 1], [s, 0.8]] as const) { this.tone(n, t, 0.3 * big, 0.95 * k * big, 118 / big, 34); this.burst(n, t, 0.2, 0.6 * k * big, 'lowpass', 1000, 120); } this.burst(o, t + 0.03, 0.9 * big, 0.3 * big, 'bandpass', 1400, 420, 0.6, 0.05, this.pink); }
+    else if (p === 'hush') { const v = 0.94 + Math.random() * 0.12; this.burst(o, t, 0.06, 0.36, 'bandpass', 1300 * v, 420, 0.8); this.tone(o, t, 0.06, 0.3, 200 * v, 85); this.burst(o, t + 0.024, 0.02, 0.13, 'bandpass', 3300 * v, 2600, 3); this.burst(s, t, 0.06, 0.09, 'bandpass', 1100, 400); }
     else { this.burst(o, t, 0.07, 0.55, 'bandpass', 1500, 500, 0.9); this.tone(o, t, 0.07, 0.4, 230, 95, 'triangle'); this.burst(o, t + 0.008, 0.3, 0.12, 'bandpass', 5200, 3000, 1.2, 0.012); this.burst(s, t, 0.08, 0.25, 'bandpass', 1300, 400); }
   }
   mechanism(kind: 'open' | 'close' | 'magOut' | 'magIn' | 'raise' | 'dry' | 'button' | 'zoom') {
@@ -87,18 +94,36 @@ export class AudioManager {
     }
   }
   /** Sound leaves the target when it is struck, so it arrives later from farther away. */
-  impact(kind: TargetKind | 'ground', p: Vec3, from: Vec3, size = 0.25) {
+  impact(kind: Surface, p: Vec3, from: Vec3, size = 0.25) {
     if (!this.ctx) return; const d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z), t = this.ctx.currentTime + d / 343, far = clamp(1 - d / 520, 0.35, 1);
     const o = this.at(p, 9, 0.9);
     if (kind === 'steel' || kind === 'geo' || kind === 'plate' || kind === 'mover') {
       const f = clamp(210 / size, 380, 2100) * (0.985 + Math.random() * 0.03);
       for (const [m, g, k] of [[1, 0.34, 1.5], [2.31, 0.24, 1.0], [3.87, 0.17, 0.62], [5.43, 0.12, 0.4], [7.9, 0.07, 0.2]] as const) this.tone(o, t, (kind === 'steel' ? 1.25 : 0.55) * k, g * far, f * m);
       this.burst(o, t, 0.03, 0.5 * far, 'highpass', 2500, 1800);
-    } else if (kind === 'paper' || kind === 'electronic') { this.burst(o, t, 0.035, 0.42 * far, 'bandpass', kind === 'paper' ? 1500 : 900, 500, 1.2); this.tone(o, t, 0.05, 0.16 * far, 260, 150, 'triangle'); }
+    } else if (kind === 'rock') { this.burst(o, t, 0.028, 0.75 * far, 'highpass', 2600, 1700); this.burst(o, t, 0.09, 0.5 * far, 'bandpass', 1900, 700, 1.1); for (let i = 0; i < 5; i++) this.burst(o, t + 0.09 + Math.random() * 0.4, 0.025, 0.12 * far, 'bandpass', 2400 + Math.random() * 2200, 1900, 4); } else if (kind === 'paper' || kind === 'electronic') { this.burst(o, t, 0.035, 0.42 * far, 'bandpass', kind === 'paper' ? 1500 : 900, 500, 1.2); this.tone(o, t, 0.05, 0.16 * far, 260, 150, 'triangle'); }
     else if (kind === 'clay') { for (let i = 0; i < 6; i++) this.burst(o, t + i * 0.012 * Math.random() * 3, 0.05, 0.3, 'bandpass', 2200 + Math.random() * 2600, 1700, 4); }
     else if (kind === 'block') { this.tone(o, t, 0.09, 0.4, 420, 240, 'triangle'); this.burst(o, t, 0.05, 0.3, 'bandpass', 900, 500, 2); }
     else { this.burst(o, t, 0.13, 0.4 * far, 'lowpass', 1300, 260, 0.6, 0.002); this.burst(o, t + 0.05, 0.3, 0.07 * far, 'bandpass', 2600, 1800, 0.8, 0.03); }
   }
+  /** Falling whine that travels away from the rock along the deflected path. */
+  ricochet(p: Vec3, dir: Vec3, from: Vec3) {
+    if (!this.ctx) return; const c = this.ctx, d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z), t = c.currentTime + d / 343 + 0.012, dur = 0.55 + Math.random() * 0.5, far = clamp(1 - d / 520, 0.35, 1), n = this.at(p, 11, 0.8), f = 1900 + Math.random() * 1700, v = 42;
+    n.positionX.setValueAtTime(p.x, t); n.positionX.linearRampToValueAtTime(p.x + dir.x * v * dur, t + dur); n.positionY.setValueAtTime(p.y, t); n.positionY.linearRampToValueAtTime(p.y + dir.y * v * dur, t + dur); n.positionZ.setValueAtTime(-p.z, t); n.positionZ.linearRampToValueAtTime(-(p.z + dir.z * v * dur), t + dur);
+    // A fast wobble makes it sound like something tumbling.
+    const wob = c.createGain(); wob.gain.value = 0.65; const lfo = c.createOscillator(), depth = c.createGain(); lfo.frequency.setValueAtTime(48 + Math.random() * 22, t); lfo.frequency.exponentialRampToValueAtTime(17, t + dur); depth.gain.value = 0.35; lfo.connect(depth).connect(wob.gain); lfo.start(t); lfo.stop(t + dur + 0.05); wob.connect(n); const send = c.createGain(); send.gain.value = 0.3; wob.connect(send).connect(this.send);
+    this.tone(wob, t, dur, 0.3 * far, f, f * 0.36, 'sine', 0.012); this.tone(wob, t, dur * 0.8, 0.1 * far, f * 1.98, f * 0.74, 'triangle', 0.012); this.burst(wob, t, dur * 0.7, 0.14 * far, 'bandpass', f * 1.2, f * 0.45, 9, 0.015);
+  }
+  /** Deep boom with a rolling tail. Arrives late from far away. */
+  boom(p: Vec3, from: Vec3, size: number) {
+    if (!this.ctx) return; const d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z), t = this.ctx.currentTime + d / 343, k = clamp(size / 7, 0.4, 1.4) * clamp(1.15 - d / 1500, 0.3, 1), o = this.at(p, 24, 0.55);
+    this.tone(o, t, 0.6, 1.3 * k, 74, 23); this.burst(o, t, 0.12, 0.9 * k * clamp(1 - d / 500, 0.1, 1), 'highpass', 900, 400); this.burst(o, t, 0.9, 1.4 * k, 'lowpass', 900, 60, 0.6, 0.004); this.burst(o, t + 0.08, 2.4, 0.5 * k, 'lowpass', 300, 45, 0.5, 0.06, this.pink); this.burst(this.send, t, 0.4, 0.6 * k, 'lowpass', 700, 70); for (let i = 0; i < 7; i++) this.burst(o, t + 0.35 + Math.random() * 1.1, 0.05, 0.1 * k, 'bandpass', 900 + Math.random() * 1600, 700, 3);
+  }
+  smash(kind: 'pot' | 'bottle', p: Vec3) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.at(p, 7, 0.8); if (kind === 'bottle') { this.burst(o, t, 0.05, 0.6, 'highpass', 4200, 3000); for (let i = 0; i < 9; i++) this.tone(o, t + Math.random() * 0.28, 0.07 + Math.random() * 0.12, 0.13, 2600 + Math.random() * 4200); } else { this.burst(o, t, 0.07, 0.7, 'bandpass', 1300, 600, 1.2); this.tone(o, t, 0.1, 0.35, 330, 190, 'triangle'); for (let i = 0; i < 8; i++) this.burst(o, t + 0.03 + Math.random() * 0.4, 0.04, 0.24, 'bandpass', 1100 + Math.random() * 1900, 900, 5); } }
+  /** A steel plate leaving its chains. */
+  fling(p: Vec3) { if (!this.ctx) return; const t = this.ctx.currentTime + 0.02, o = this.at(p, 9, 0.8); for (let i = 0; i < 6; i++) this.tone(o, t + i * 0.055, 0.12, 0.1, 1900 + Math.random() * 1700, 1500); }
+  tink(p: Vec3, stone: boolean) { if (!this.ctx || this.tinkT > this.ctx.currentTime) return; const t = this.ctx.currentTime; this.tinkT = t + 0.045; const o = this.at(p, 1.2, 1), f = 4200 + Math.random() * 1600; this.tone(o, t, stone ? 0.13 : 0.05, 0.12, f, f * 0.97); this.tone(o, t + 0.05, 0.07, 0.05, f * 1.21); } private tinkT = 0;
+  rustle(p: Vec3) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.at(p, 8, 0.8); for (let i = 0; i < 5; i++) this.burst(o, t + i * 0.03, 0.09, 0.16, 'highpass', 2600 + Math.random() * 1500, 3400, 0.6, 0.02); }
   chime(good: number) { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(this.bus.ui, t, 0.16, 0.07, 660 + good * 40); if (good >= 9) this.tone(this.bus.ui, t + 0.08, 0.22, 0.07, 990 + good * 20); }
   uiClick() { if (!this.ctx) return; const t = this.ctx.currentTime; this.tone(this.bus.ui, t, 0.05, 0.05, 1250, 900, 'triangle'); }
   step(surface: 'gravel' | 'rock' | 'concrete') {

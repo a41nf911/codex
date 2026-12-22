@@ -4,6 +4,8 @@ import { insideShape, isInnerTen, ringScore } from '../../src/sim/shapes';
 import { sunDirection, TIME_PRESETS, WEATHER_PRESETS, WeatherSim, type WeatherPreset } from '../../src/sim/weather';
 import { terrainHeight, terrainNormal } from '../../src/sim/terrain';
 import { EQUIPMENT } from '../../src/equipment/catalog';
+import { farPlaces } from '../../src/targets/PropField';
+import { ModeRun, MODES } from '../../src/modes/modes';
 import { TARGETS } from '../../src/targets/layout';
 
 const shot = EQUIPMENT[0]!.shot, calm = { x: 0, z: 0 };
@@ -32,3 +34,8 @@ describe('weather', () => {
   it('puts the sun up at midday and down at night', () => { expect(sunDirection(TIME_PRESETS.midday).elevation).toBeGreaterThan(0.5); expect(sunDirection(TIME_PRESETS.night).elevation).toBeLessThan(0); });
 });
 it('returns unit terrain normals', () => { for (const [x, z] of [[0, 0], [60, 120], [-90, 300]] as const) { const n = terrainNormal(x, z); expect(Math.hypot(n.x, n.y, n.z)).toBeCloseTo(1, 5); } });
+describe('equipment and challenges', () => {
+  it('places every far drum beyond the fixed targets on open ground', () => { const l = farPlaces(); expect(l.length).toBeGreaterThan(6); expect(Math.max(...l.map((p) => Math.hypot(p.x, p.z)))).toBeGreaterThan(900); for (const p of l) expect(Math.hypot(p.x, p.z)).toBeGreaterThan(300); });
+  it('pays a burst on one target once a second', () => { const r = new ModeRun(MODES.free); expect(r.hit('steel', 8, 'a', true)).toBe(8); expect(r.hit('steel', 8, 'a', true)).toBe(1); expect(r.hit('steel', 8, 'b', true)).toBe(8); r.tick(1.1); expect(r.hit('steel', 8, 'a', true)).toBe(8); });
+  it('only gives challenges equipment that exists', () => { for (const m of Object.values(MODES)) if (m.gear) expect(EQUIPMENT.some((e) => e.id === m.gear)).toBe(true); });
+});

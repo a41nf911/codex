@@ -2,16 +2,16 @@ import { Color3, Mesh, MeshBuilder, PBRMaterial, Scene, TransformNode } from '..
 import { Geo, smoothOutline } from '../engine/geo';
 import type { MaterialLibrary } from '../engine/materials';
 import type { EquipmentSpec, Finish } from './catalog';
+import { buildHeavy, buildStand, type Slot } from './heavyModels';
 
 /** Weapon-local frame: +Z down the bore, +Y up, origin on the bore above the trigger. */
 export const SCOPE = { y: 0.058, ocularZ: -0.102, ocularR: 0.0205, relief: 0.086 } as const;
 export const VIEW_LAYER = 0x20000000;
 
 export interface EquipmentModel {
-  root: TransformNode; body: TransformNode; bolt: TransformNode; trigger: TransformNode; magazine: TransformNode;
-  lens: Mesh; objective: Mesh; muzzleZ: number; setFinish(f: Finish): void; all: Mesh[];
+  root: TransformNode; body: TransformNode; bolt: TransformNode; trigger: TransformNode; magazine: TransformNode; stand: TransformNode | null;
+  lens: Mesh; objective: Mesh; muzzleZ: number; setFinish(f: Finish): void; setGlow(c: Color3): void; all: Mesh[];
 }
-type Slot = 'stock' | 'metal' | 'accent' | 'dark' | 'rubber' | 'steel' | 'brass';
 
 export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialLibrary): EquipmentModel {
   const root = new TransformNode(`eq:${spec.id}`, scene), body = new TransformNode('body', scene), bolt = new TransformNode('bolt', scene), trigger = new TransformNode('trigger', scene), magazine = new TransformNode('mag', scene);
@@ -71,7 +71,7 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
     muzzleZ = 0.565;
     emit(new Geo(6, 30).at(0, 0.0125, 0.052, 0, Math.PI / 2).lathe([[-0.0195, 0], [-0.0195, 0.0145], [0.0195, 0.0145], [0.0195, 0]], 30).pop(), 'accent', magazine);
     emit(new Geo(6, 30).at(0.0195, 0.008, -0.03).rbox(0.006, 0.009, 0.05, 0.003, 0.002).pop().tube([[0.02, 0.008, -0.045], [0.034, 0.006, -0.047], [0.041, 0.002, -0.049]], 0.0036, 10).at(0.0445, -0.0005, -0.05).lathe([[-0.009, 0], [-0.009, 0.0045], [-0.004, 0.0078], [0.004, 0.0078], [0.009, 0.0045], [0.009, 0]], 16).pop(), 'steel', bolt);
-  } else {
+  } else if (spec.id === 'nasim') {
     // Compact CO2 carbine: skeleton shoulder rest, slab-sided frame.
     S.extrude(smoothOutline([[-0.075, -0.012, 1], [0.24, -0.016, 1], [0.252, -0.026], [0.244, -0.046], [0.14, -0.054, 1], [0.03, -0.058, 1], [-0.006, -0.056], [-0.022, -0.074], [-0.042, -0.128], [-0.052, -0.146, 1], [-0.09, -0.14, 1], [-0.084, -0.1], [-0.072, -0.066], [-0.078, -0.05]], 5), 0.041, 0.009);
     S.at(0, -0.022, -0.2).rbox(0.03, 0.024, 0.24, 0.01, 0.007).pop(); S.at(0, -0.06, -0.316).rbox(0.034, 0.112, 0.026, 0.01, 0.008).pop(); S.at(0, -0.066, -0.235, 0.36).rbox(0.022, 0.016, 0.15, 0.007, 0.005).pop();
@@ -83,17 +83,19 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
     muzzleZ = 0.434;
     emit(new Geo(6).at(0, -0.092, 0.075, -0.06).rbox(0.024, 0.086, 0.036, 0.006, 0.005).pop().at(0, -0.137, 0.078, -0.06).rbox(0.028, 0.012, 0.044, 0.004, 0.004).pop(), 'accent', magazine);
     emit(new Geo(6).at(0.0195, 0.013, -0.02).rbox(0.007, 0.008, 0.03, 0.003, 0.002).pop().at(0.028, 0.013, -0.028).rbox(0.016, 0.008, 0.01, 0.003, 0.002).pop(), 'steel', bolt);
-  }
+  } else muzzleZ = buildHeavy(spec.id, { S, K, A, R, D, B, T, bolt, magazine, emit });
   // Trigger guard and blade.
-  const gy = spec.id === 'nasim' ? -0.055 : -0.064;
-  A.tube([[0, gy, 0.034], [0, gy - 0.018, 0.034], [0, gy - 0.0265, 0.027], [0, gy - 0.028, 0.006], [0, gy - 0.026, -0.014], [0, gy - 0.012, -0.026]], 0.0032, 10);
+  const gy = { hajar: -0.074, barq: -0.055, shihab: -0.055, nasim: -0.055, khanjar: -0.03, nathr: -0.054, burkan: -0.066, zilzal: -0.056 }[spec.id as string] ?? -0.064;
+  if (!spec.mounted) A.tube([[0, gy, 0.034], [0, gy - 0.018, 0.034], [0, gy - 0.0265, 0.027], [0, gy - 0.028, 0.006], [0, gy - 0.026, -0.014], [0, gy - 0.012, -0.026]], 0.0032, 10);
   trigger.position.set(0, gy + 0.004, 0.008);
-  emit(new Geo(6).tube([[0, 0, 0], [0, -0.008, -0.0028], [0, -0.0155, -0.0022], [0, -0.0215, 0.0022]], 0.0027, 8), 'steel', trigger);
+  if (!spec.mounted) emit(new Geo(6).tube([[0, 0, 0], [0, -0.008, -0.0028], [0, -0.0155, -0.0022], [0, -0.0215, 0.0022]], 0.0027, 8), 'steel', trigger);
   // Fasteners.
-  for (const [y, z] of [[-0.03, 0.1], [-0.035, -0.045], [-0.03, 0.2]] as const) for (const s of [-1, 1]) T.at(s * 0.0236, y, z, 0, Math.PI / 2).lathe([[-0.001, 0.0042], [0.001, 0.0038], [0.001, 0.0022], [-0.0005, 0.0022], [-0.0005, 0]], 14).pop();
+  if (['jabal', 'falaj', 'nasim'].includes(spec.id)) for (const [y, z] of [[-0.03, 0.1], [-0.035, -0.045], [-0.03, 0.2]] as const) for (const s of [-1, 1]) T.at(s * 0.0236, y, z, 0, Math.PI / 2).lathe([[-0.001, 0.0042], [0.001, 0.0038], [0.001, 0.0022], [-0.0005, 0.0022], [-0.0005, 0]], 14).pop();
 
   // Scope: hollow eyepiece, tube, bell, turrets, rings.
   const Y = SCOPE.y, O = new Geo(6, 30), O2 = new Geo(6, 30), I = new Geo(6);
+  const long = !spec.compact;
+  if (long) {
   O.at(0, Y, 0).lathe([[-0.102, 0.0208], [-0.1025, 0.0216], [-0.101, 0.0232], [-0.094, 0.0236], [-0.064, 0.0236], [-0.056, 0.0205], [-0.046, 0.0152], [0.128, 0.0152], [0.172, 0.0262], [0.236, 0.0268], [0.239, 0.0262], [0.239, 0.0245], [0.232, 0.0243]], 48).pop();
   for (let i = 0; i < 44; i++) { const a = (i / 44) * Math.PI * 2; O2.at(Math.cos(a) * 0.0237, Y + Math.sin(a) * 0.0237, -0.079, 0, 0, a).rbox(0.0016, 0.0018, 0.021, 0.0006, 0.0004).pop(); }
   I.at(0, Y, 0).lathe([[-0.088, 0.0208], [-0.102, 0.0208]], 48).pop().at(0, Y, 0).lathe([[0.239, 0.0243], [0.226, 0.0243]], 40).pop();
@@ -110,6 +112,11 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
   }
   // Magnification lever.
   O.at(0, Y, -0.052).at(0.011, 0.0245, 0, 0, 0, -0.42).rbox(0.005, 0.013, 0.007, 0.002, 0.0015).pop().pop();
+  } else {
+    // Short sight: an open ring on a low bridge, so most of the equipment stays in view.
+    O.at(0, Y, 0).lathe([[-0.102, 0.0208], [-0.1025, 0.0214], [-0.101, 0.0232], [-0.095, 0.0238], [-0.052, 0.0238], [-0.047, 0.0232], [-0.046, 0.0214], [-0.0465, 0.0208], [-0.102, 0.0208]], 48).pop();
+    for (const s of [-1, 1]) O.at(s * 0.0252, Y - 0.004, -0.073).rbox(0.006, 0.03, 0.04, 0.007, 0.0025).pop(); O.at(0, 0.0325, -0.07).rbox(0.032, 0.013, 0.052, 0.004, 0.003).pop(); T.at(0.0285, Y - 0.004, -0.064, 0, Math.PI / 2).cyl(0.0055, 0.004, 18, 0.001).pop(); O2.at(-0.0295, Y - 0.004, -0.075, 0, Math.PI / 2).cyl(0.0075, 0.006, 20, 0.0012).pop(); I.at(0, 0.0272, -0.07).rbox(0.024, 0.004, 0.046, 0.002, 0.001).pop();
+  }
   for (const [g, s] of [[S, 'stock'], [K, 'metal'], [A, 'accent'], [R, 'rubber'], [D, 'dark'], [B, 'brass'], [T, 'steel'], [O, 'accent'], [O2, 'accent'], [I, 'dark']] as const) if (!g.empty) emit(g, s);
 
   const lens = MeshBuilder.CreateDisc('ocular', { radius: SCOPE.ocularR + 0.0002, tessellation: 64 }, scene);
@@ -117,11 +124,17 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
   const objective = MeshBuilder.CreateDisc('objective', { radius: 0.0243, tessellation: 48, sideOrientation: Mesh.DOUBLESIDE }, scene);
   objective.position.set(0, Y, 0.2285); objective.rotation.y = Math.PI; objective.parent = body; objective.layerMask = VIEW_LAYER; objective.isPickable = false;
   const glass = new PBRMaterial('coating', scene); glass.albedoColor = new Color3(0.012, 0.008, 0.02); glass.metallic = 0; glass.roughness = 0.04; glass.clearCoat.isEnabled = true; glass.clearCoat.isTintEnabled = true; glass.clearCoat.tintColor = new Color3(0.75, 0.45, 1); objective.material = glass;
-  all.push(objective);
+  if (long) all.push(objective); else objective.setEnabled(false);
+  // The front end of automatic models warms up with use.
+  let barrel: PBRMaterial | null = null; if (spec.auto) { barrel = own('barrel', 0.85, 0.42); const g = new Geo(6, 30); g.at(0, 0, muzzleZ - 0.055).lathe(spec.id === 'shihab' ? [[-0.1, 0.0197], [0.03, 0.0197]] : spec.id === 'raad' ? [[-0.42, 0.0299], [-0.14, 0.0282]] : [[-0.115, 0.0099], [-0.003, 0.0097]], 26).pop(); emit(g, 'metal').material = barrel; }
+  let stand: TransformNode | null = null;
+  if (spec.mounted) { stand = new TransformNode('stand', scene); const a = new Geo(6, 30), b = new Geo(6, 30); buildStand(a, b); emit(a, 'metal', stand); emit(b, 'dark', stand); }
 
   return {
-    root, body, bolt, trigger, magazine, lens, objective, muzzleZ, all,
+    root, body, bolt, trigger, magazine, stand, lens, objective, muzzleZ, all,
+    setGlow(c) { if (barrel) barrel.emissiveColor.copyFrom(c); },
     setFinish(f) {
+      if (barrel) barrel.albedoColor = Color3.FromHexString(f.metal).toLinearSpace();
       metal.albedoColor = Color3.FromHexString(f.metal).toLinearSpace(); accent.albedoColor = Color3.FromHexString(f.accent).toLinearSpace(); poly.albedoColor = Color3.FromHexString(f.stockColor).toLinearSpace();
       for (const m of stockMeshes) m.material = f.stock === 'walnut' ? lib.stockWood() : poly;
     },

@@ -21,6 +21,7 @@ export class BlockStack {
   }
   reset() { for (const b of this.blocks) { b.body.disablePreStep = false; b.mesh.position.copyFrom(b.home); b.mesh.rotationQuaternion = Quaternion.Identity(); b.body.setLinearVelocity(Vector3.Zero()); b.body.setAngularVelocity(Vector3.Zero()); } this.timer = 0; if (this.blocks.length) this.scene.onAfterRenderObservable.addOnce(() => { for (const b of this.blocks) b.body.disablePreStep = true; }); }
   update(dt: number) { if (!this.ready) return; const down = this.blocks.filter((b) => b.mesh.position.y < b.home.y - 0.08 || Math.abs(b.mesh.position.z - b.home.z) > 0.4).length; if (down >= 7) { this.timer += dt; if (this.timer > 7) this.reset(); } }
+  blast(at: Vector3, r: number, force: number) { let n = 0; for (const b of this.blocks) { const d = b.mesh.position.subtract(at), l = d.length(); if (l > r) continue; n++; b.body.applyImpulse(d.scale(1 / Math.max(l, 0.2)).add(new Vector3(0, 0.8, 0)).scale(force * (1.2 - l / r)), b.mesh.position.add(new Vector3(0.03, -0.03, 0))); } return n; }
   test(a: Vector3, b: Vector3, energy: number): { at: Vector3; t: number } | null {
     if (!this.ready || a.z > this.z + 4 || b.z < this.z - 4) return null; let best: { at: Vector3; t: number } | null = null, hit: Body | null = null; const h = 0.085;
     for (const k of this.blocks) {
@@ -28,6 +29,6 @@ export class BlockStack {
       for (const c of ['x', 'y', 'z'] as const) { const d = q[c] - p[c]; if (Math.abs(d) < 1e-9) { if (Math.abs(p[c]) > h) t0 = 2; continue; } let u = (-h - p[c]) / d, v = (h - p[c]) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); }
       if (t0 <= t1 && (!best || t0 < best.t)) { best = { at: Vector3.Lerp(a, b, t0), t: t0 }; hit = k.body; }
     }
-    if (best && hit) hit.applyImpulse(b.subtract(a).normalize().scale(7.5 * energy), best.at); return best;
+    if (best && hit && energy > 0) hit.applyImpulse(b.subtract(a).normalize().scale(7.5 * energy), best.at); return best;
   }
 }

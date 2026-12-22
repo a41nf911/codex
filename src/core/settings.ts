@@ -12,13 +12,13 @@ export interface Settings {
   mouseSens: number; aimSens: number; touchSens: number; padSens: number; invertY: boolean; gyro: boolean; haptics: boolean; toggleAim: boolean;
   leftHanded: boolean; buttonSize: number; buttonOpacity: number; layout: Partial<Record<ControlId, ButtonLayout>>;
   hud: boolean; envHud: boolean; hints: boolean; fontScale: number; contrast: boolean; reducedMotion: boolean; colorVision: 'none' | 'deutan' | 'protan' | 'tritan';
-  sway: number; fov: number; reticle: number; reticleLight: number; reticleColor: string; trace: boolean;
+  sway: number; fov: number; reticle: number; reticleLight: number; reticleColor: string; trace: boolean; bulletCam: boolean;
   keys: Record<KeyAction, string>;
 }
-export type KeyAction = 'forward' | 'back' | 'left' | 'right' | 'breath' | 'reload' | 'stance' | 'inspect' | 'meter' | 'range' | 'chrono' | 'zoomIn' | 'zoomOut' | 'photo' | 'hud' | 'light';
+export type KeyAction = 'forward' | 'back' | 'left' | 'right' | 'breath' | 'reload' | 'stance' | 'inspect' | 'meter' | 'range' | 'chrono' | 'zoomIn' | 'zoomOut' | 'photo' | 'hud' | 'light' | 'swap';
 export const DEFAULT_KEYS: Record<KeyAction, string> = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', breath: 'ShiftLeft', reload: 'KeyR', stance: 'KeyC', inspect: 'KeyI',
-  meter: 'Digit1', range: 'Digit2', chrono: 'Digit3', zoomIn: 'KeyE', zoomOut: 'KeyQ', photo: 'KeyP', hud: 'KeyH', light: 'KeyL',
+  meter: 'Digit1', range: 'Digit2', chrono: 'Digit3', zoomIn: 'KeyE', zoomOut: 'KeyQ', photo: 'KeyP', hud: 'KeyH', light: 'KeyL', swap: 'KeyG',
 };
 export const DEFAULTS: Settings = {
   lang: 'en', quality: 'auto', fpsLimit: 0, batterySaver: false, dynamicResolution: true, perfMonitor: false, backend: 'auto',
@@ -26,7 +26,7 @@ export const DEFAULTS: Settings = {
   mouseSens: 1, aimSens: 1, touchSens: 1, padSens: 1, invertY: false, gyro: false, haptics: true, toggleAim: false,
   leftHanded: false, buttonSize: 1, buttonOpacity: 0.75, layout: {},
   hud: true, envHud: true, hints: true, fontScale: 1, contrast: false, reducedMotion: false, colorVision: 'none',
-  sway: 1, fov: 68, reticle: 0, reticleLight: 0.5, reticleColor: '#ff4a36', trace: true, keys: { ...DEFAULT_KEYS },
+  sway: 1, fov: 68, reticle: 0, reticleLight: 0.5, reticleColor: '#ff4a36', trace: true, bulletCam: true, keys: { ...DEFAULT_KEYS },
 };
 const KEY = 'prx.settings.v1';
 

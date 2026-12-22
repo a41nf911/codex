@@ -3,6 +3,7 @@ import { useStore } from '../core/store';
 import { settings } from '../core/settings';
 import { log } from '../core/log';
 import { game } from '../core/state';
+import { EQUIPMENT } from '../equipment/catalog';
 import { MODES } from '../modes/modes';
 import { sessions } from '../data/analytics';
 import { hourText, num, type Key } from '../i18n/strings';
@@ -14,9 +15,12 @@ import { challengeIds } from './Hud';
 
 export const Stars = ({ n }: { n: number }) => { const t = useT(); return <span className="stars" role="img" aria-label={`${n} ${t('stars_of')}`}>{[0, 1, 2].map((i) => <Icon key={i} n="star" fill={i < n} />)}</span>; };
 export function Panels({ onEditLayout }: { onEditLayout: () => void }) {
-  const p = useStore(game, (g) => g.panel), close = () => game.set({ panel: null }); if (p === 'settings') return <SettingsPanel onClose={close} onEditLayout={onEditLayout} />; if (p === 'stats') return <StatsPanel onClose={close} />; if (p === 'challenges') return <Challenges onClose={close} />; if (p === 'sandbox') return <Sandbox onClose={close} />; if (p === 'environment') return <Environment onClose={close} />; if (p === 'profile') return <Profile onClose={close} />; if (p === 'about') return <About onClose={close} />; return null;
+  const p = useStore(game, (g) => g.panel), close = () => game.set({ panel: null }); if (p === 'settings') return <SettingsPanel onClose={close} onEditLayout={onEditLayout} />; if (p === 'stats') return <StatsPanel onClose={close} />; if (p === 'challenges') return <Challenges onClose={close} />; if (p === 'sandbox') return <Sandbox onClose={close} />; if (p === 'environment') return <Environment onClose={close} />; if (p === 'profile') return <Profile onClose={close} />; if (p === 'gear') return <Gear onClose={close} />; if (p === 'about') return <About onClose={close} />; return null;
 }
 type P = { onClose: () => void };
+function Gear({ onClose }: P) {
+  const t = useT(), g = useGame(), now = useStore(game, (s) => s.equipment); return <Sheet title={t('change_gear')} onClose={onClose}><ul className="cards gear">{EQUIPMENT.map((e, i) => <li key={e.id}><button type="button" aria-pressed={i === now} onClick={() => { if (i !== now) g?.equip(i, 0); onClose(); }}><b>{t(e.id)}</b>{(e.auto || e.launcher || e.kick > 1.5) && <em>{t(e.auto ? 'auto_tag' : 'heavy_tag')}</em>}<p>{t(`${e.id}_d`)}</p></button></li>)}</ul></Sheet>;
+}
 function Challenges({ onClose }: P) {
   const t = useT(), g = useGame(); return <Sheet title={t('challenges')} onClose={onClose}><ul className="cards">{challengeIds.map((id) => { const best = g?.bestScores[id] ?? 0, stars = MODES[id].stars!.filter((s) => best >= s).length; return <li key={id}><button type="button" onClick={() => g?.play(id)}><b>{t(`m_${id}`)}</b><Stars n={stars} /><p>{t(`d_${id}`)}</p><small>{t('best')} <span dir="ltr">{num(best)}</span> · <span dir="ltr">{MODES[id].stars!.join(' / ')}</span></small></button></li>; })}</ul></Sheet>;
 }

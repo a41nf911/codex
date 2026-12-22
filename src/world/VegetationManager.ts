@@ -2,6 +2,7 @@ import {
   LoadAssetContainerAsync, MaterialPluginBase, Matrix, Mesh, PBRMaterial, Quaternion, Scene, ShaderLanguage, Vector3,
   type AbstractMesh, type MaterialDefines, type UniformBuffer,
 } from '../engine/babylon';
+import { RockField } from './RockField';
 import { modelUrl } from '../core/device';
 import { Rng, Noise2 } from '../core/rng';
 import { terrainHeight, terrainNormal } from '../sim/terrain';
@@ -33,7 +34,7 @@ interface Item { variant: number; m: Matrix; x: number; z: number }
 
 /** Scatters scanned rocks and plants with instancing, grouped so that off-screen groups are culled. */
 export class VegetationManager {
-  readonly casters: AbstractMesh[] = [];
+  readonly casters: AbstractMesh[] = []; readonly rocks = new RockField(); /** Leafy crowns: centre and radius. */ readonly crowns: { x: number; y: number; z: number; r: number }[] = [];
   private models = new Map<string, Variant[]>();
   private groups: Mesh[] = [];
   constructor(private scene: Scene) {}
@@ -70,7 +71,7 @@ export class VegetationManager {
 
   scatter(q: QualitySettings) {
     for (const g of this.groups) g.dispose(false, false);
-    this.groups = []; this.casters.length = 0;
+    this.groups = []; this.casters.length = 0; this.rocks.clear(); this.crowns.length = 0;
     const rng = new Rng(90210), patch = new Noise2(55), items = new Map<string, Item[]>();
     const put = (f: string, x: number, z: number, s: number, o: { sink?: number; align?: number; sy?: number; turn?: number } = {}) => {
       const n = terrainNormal(x, z), k = o.align ?? 0; const up = new Vector3(n.x * k, 1 - k + n.y * k, n.z * k).normalize();
@@ -108,8 +109,9 @@ export class VegetationManager {
       if (rng.next() < 0.78) put('bush_low', x, z, rng.range(1.6, 3.4)); else put('shrub_green', x, z, rng.range(0.7, 1.5));
     }
     for (const [x, z, s] of [[-11.5, 9, 1.5], [14.5, 17, 1.7], [-24, 47, 1.75], [25, 78, 1.6], [-26, 104, 1.9], [24.5, 140, 1.8], [-25, 168, 1.6], [27, 205, 2.0], [-27, 262, 1.9], [26, 286, 1.7], [17, -13, 1.8], [-19, -10, 1.6], [31, 30, 1.5]] as const)
-      put('tree', x, z, s, { sink: 0.05 });
+      { put('tree', x, z, s, { sink: 0.05 }); this.crowns.push({ x, y: terrainHeight(x, z) + 2.1 * s, z, r: 1.35 * s }); }
 
+    for (const [f, list] of items) if (/^(boulder|cliff)/.test(f)) for (const it of list) { const v = this.models.get(f)?.[it.variant]; for (const m of v ? (v.lods[1].length ? v.lods[1] : v.lods[0]) : []) this.rocks.add(m, it.m, Math.hypot(it.m.m[0]!, it.m.m[1]!, it.m.m[2]!)); }
     // Build instance groups: bands down range, detailed models only near the firing line.
     for (const [f, list] of items) {
       const cells = new Map<string, Item[]>();

@@ -2,26 +2,26 @@ import { Store } from './store';
 import type { ModeId, ModeResult } from '../modes/modes';
 
 export type Screen = 'loading' | 'error' | 'menu' | 'play' | 'pause' | 'results' | 'showroom' | 'photo' | 'replay';
-export type Panel = null | 'environment' | 'challenges' | 'stats' | 'settings' | 'profile' | 'about' | 'sandbox' | 'controls';
+export type Panel = null | 'environment' | 'challenges' | 'stats' | 'settings' | 'profile' | 'about' | 'sandbox' | 'controls' | 'gear';
 export type Device = null | 'meter' | 'range' | 'chrono';
 export interface GameState {
   screen: Screen; panel: Panel; load: number; loadStep: string; error: string;
   mode: ModeId; result: ModeResult | null;
   score: number; shots: number; hits: number; timeLeft: number; shotsLeft: number; streak: number; stage: string;
   lastHit: { text: string; value: number; id: number } | null;
-  aiming: boolean; zoom: number; breath: number; ammo: number; reloading: boolean; stance: 0 | 1 | 2;
+  aiming: boolean; zoom: number; breath: number; ammo: number; reloading: boolean; heat: number; hot: boolean; stance: 0 | 1 | 2;
   device: Device; equipment: number; finish: number; charge: number;
   wind: number; windDir: number; temp: number; humidity: number; pressure: number; time: number; visibility: number;
   input: 'keyboard' | 'touch' | 'gamepad'; pad: 'xbox' | 'ps';
   backend: string; perf: { fps: number; ms: number; w: number; h: number; draws: number; tris: number; mem: number; preset: string };
   replayIndex: number; replayCount: number; replayView: number; replaySlow: boolean;
-  updateReady: boolean; notice: string;
+  updateReady: boolean; notice: string; cine: boolean; pops: { id: number; pts: number; x: number; y: number; n: number }[];
 }
 export const game = new Store<GameState>({
   screen: 'loading', panel: null, load: 0, loadStep: 'engine', error: '', mode: 'free', result: null,
   score: 0, shots: 0, hits: 0, timeLeft: 0, shotsLeft: 0, streak: 0, stage: '', lastHit: null,
-  aiming: false, zoom: 8, breath: 1, ammo: 0, reloading: false, stance: 0, device: null, equipment: 0, finish: 0, charge: 1,
+  aiming: false, zoom: 8, breath: 1, ammo: 0, reloading: false, heat: 0, hot: false, stance: 0, device: null, equipment: 0, finish: 0, charge: 1,
   wind: 0, windDir: 0, temp: 0, humidity: 0, pressure: 0, time: 12, visibility: 30, input: 'keyboard', pad: 'xbox',
   backend: '', perf: { fps: 0, ms: 0, w: 0, h: 0, draws: 0, tris: 0, mem: 0, preset: '' },
-  replayIndex: 0, replayCount: 0, replayView: 0, replaySlow: true, updateReady: false, notice: '',
+  replayIndex: 0, replayCount: 0, replayView: 0, replaySlow: true, updateReady: false, notice: '', cine: false, pops: [],
 });

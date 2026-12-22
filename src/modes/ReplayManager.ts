@@ -1,10 +1,11 @@
 import { Color3, FreeCamera, Mesh, MeshBuilder, Quaternion, Scene, StandardMaterial, Vector3 } from '../engine/babylon';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { terrainHeight } from '../sim/terrain';
+import type { SoundProfile } from '../equipment/catalog';
 import type { TargetHit } from '../targets/TargetManager';
-import type { TargetKind } from '../targets/layout';
+import type { Surface } from '../targets/layout';
 
-export interface ShotTape { path: number[]; step: number; flight: number; eye: Vector3; dir: Vector3; hit: TargetHit | null; end: Vector3; surface: TargetKind | 'ground' | null; speed: number; wind: number }
+export interface ShotTape { path: number[]; step: number; flight: number; eye: Vector3; dir: Vector3; hit: TargetHit | null; end: Vector3; surface: Surface | null; speed: number; wind: number; sound: SoundProfile }
 
 /** Plays back recorded shots from their stored flight path; nothing is re-simulated. */
 export class ReplayManager {

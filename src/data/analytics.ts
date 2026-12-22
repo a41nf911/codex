@@ -1,7 +1,7 @@
 import type { ModeId } from '../modes/modes';
 import { log } from '../core/log';
 
-export interface ShotRecord { hit: boolean; kind: string; points: number; ring: number; x: number; y: number; dist: number; wind: number; speed: number }
+export interface ShotRecord { hit: boolean; kind: string; points: number; ring: number; x: number; y: number; dist: number; wind: number; speed: number; /** Set when it differs from the session's first choice. */ gear?: string }
 export interface SessionRecord {
   id: string; start: number; seconds: number; mode: ModeId; equipment: string; score: number; stars: number; completed: boolean;
   shots: ShotRecord[]; env: { wind: number; temp: number; humidity: number; pressure: number; time: number };
@@ -38,7 +38,7 @@ export const sessions = new SessionStore();
 
 export interface Filter { days: number; mode: ModeId | 'all'; equipment: string }
 export function applyFilter(list: SessionRecord[], f: Filter, now = Date.now()): SessionRecord[] {
-  return list.filter((s) => (!f.days || now - s.start <= f.days * 864e5) && (f.mode === 'all' || s.mode === f.mode) && (f.equipment === 'all' || s.equipment === f.equipment));
+  return list.filter((s) => (!f.days || now - s.start <= f.days * 864e5) && (f.mode === 'all' || s.mode === f.mode) && (f.equipment === 'all' || s.equipment === f.equipment || s.shots.some((x) => x.gear === f.equipment)));
 }
 export function summarize(list: SessionRecord[]): Summary {
   const shots = list.reduce((n, s) => n + s.shots.length, 0), hits = list.reduce((n, s) => n + s.shots.filter((x) => x.hit).length, 0);
@@ -46,7 +46,7 @@ export function summarize(list: SessionRecord[]): Summary {
 }
 export function toCsv(list: SessionRecord[]): string {
   const rows = ['session,start,mode,equipment,shot,hit,target,points,distance_m,offset_x_m,offset_y_m,wind_ms,launch_speed_game_ms'];
-  for (const s of list) s.shots.forEach((x, i) => rows.push([s.id, new Date(s.start).toISOString(), s.mode, s.equipment, i + 1, x.hit ? 1 : 0, x.kind, x.points, x.dist.toFixed(1), x.x.toFixed(4), x.y.toFixed(4), x.wind.toFixed(1), x.speed.toFixed(1)].join()));
+  for (const s of list) s.shots.forEach((x, i) => rows.push([s.id, new Date(s.start).toISOString(), s.mode, x.gear ?? s.equipment, i + 1, x.hit ? 1 : 0, x.kind, x.points, x.dist.toFixed(1), x.x.toFixed(4), x.y.toFixed(4), x.wind.toFixed(1), x.speed.toFixed(1)].join()));
   return rows.join('\n') + '\n';
 }
 export interface Stats { n: number; mean: number; min: number; max: number; sd: number; spread: number }

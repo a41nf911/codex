@@ -4,6 +4,7 @@ import { game } from '../core/state';
 import { settings } from '../core/settings';
 import { clock, hourText, num, type Key } from '../i18n/strings';
 import { Button, Icon, useGame, useT } from './kit';
+import { EQUIPMENT } from '../equipment/catalog';
 import { TouchControls } from './TouchControls';
 
 const keyName = (c: string) => c.replace(/^Key|^Digit/, '').replace('ShiftLeft', 'Shift').replace('ControlLeft', 'Ctrl').replace('ArrowUp', '↑').replace('ArrowDown', '↓').replace('ArrowLeft', '←').replace('ArrowRight', '→');
@@ -12,9 +13,13 @@ function Hints() {
   const t = useT(), i = useStore(game, (g) => g.input), pad = useStore(game, (g) => g.pad), aiming = useStore(game, (g) => g.aiming), device = useStore(game, (g) => g.device), k = useStore(settings, (s) => s.keys); if (i === 'touch') return null; const ps = pad === 'ps';
   const rows: [string, Key][] = i === 'gamepad'
     ? device ? [[ps ? '✕' : 'A', 'dev_mode'], [ps ? 'L2' : 'LT', 'look_through'], [ps ? 'R2' : 'RT', 'measure']] : [[ps ? 'R2' : 'RT', 'fire'], [ps ? 'L2' : 'LT', 'aim'], ...(aiming ? [[ps ? 'L1' : 'LB', 'breath'], [ps ? 'R1' : 'RB', 'zoom']] as [string, Key][] : [[ps ? '□' : 'X', 'reload'], [ps ? '○' : 'B', 'stance'], ['✛', 'devices']] as [string, Key][])]
-    : device ? [['F', 'dev_mode'], [keyName(k[device === 'chrono' ? 'chrono' : device]), 'close'], ...(device === 'range' ? [['RMB', 'look_through'], ['LMB', 'measure']] as [string, Key][] : [])] : aiming ? [['LMB', 'fire'], [keyName(k.breath), 'breath'], [`${keyName(k.zoomOut)} ${keyName(k.zoomIn)}`, 'zoom']] : [[`${keyName(k.forward)}${keyName(k.left)}${keyName(k.back)}${keyName(k.right)}`, 'move'], ['RMB', 'aim'], [keyName(k.reload), 'reload'], [keyName(k.stance), 'stance'], [`${keyName(k.meter)} ${keyName(k.range)} ${keyName(k.chrono)}`, 'devices'], ['Esc', 'pause']];
+    : device ? [['F', 'dev_mode'], [keyName(k[device === 'chrono' ? 'chrono' : device]), 'close'], ...(device === 'range' ? [['RMB', 'look_through'], ['LMB', 'measure']] as [string, Key][] : [])] : aiming ? [['LMB', 'fire'], [keyName(k.breath), 'breath'], [`${keyName(k.zoomOut)} ${keyName(k.zoomIn)}`, 'zoom']] : [[`${keyName(k.forward)}${keyName(k.left)}${keyName(k.back)}${keyName(k.right)}`, 'move'], ['RMB', 'aim'], [keyName(k.reload), 'reload'], [keyName(k.stance), 'stance'], [keyName(k.swap), 'change_gear'], [`${keyName(k.meter)} ${keyName(k.range)} ${keyName(k.chrono)}`, 'devices'], ['Esc', 'pause']];
   return <ul className="hints">{rows.map(([a, b]) => <li key={b}><kbd dir="ltr">{a}</kbd>{t(b)}</li>)}</ul>;
 }
+/** Points that rise from the spot that was hit. */
+function Pops() { const l = useStore(game, (g) => g.pops); return <div className="pops" dir="ltr" aria-hidden>{l.map((p) => <b key={p.id} style={{ left: `${p.x}%`, top: `${p.y}%` }} onAnimationEnd={() => game.set({ pops: game.get().pops.filter((q) => q.id !== p.id) })}>+{p.pts}{p.n > 2 && <small>×{p.n}</small>}</b>)}</div>; }
+/** Name of the equipment in hand; opens the rack. */
+function Rack() { const g = useGame(), t = useT(), i = useStore(game, (s) => s.equipment); return <button type="button" className="rack" onClick={() => g?.act('swap')} aria-label={`${t('change_gear')}: ${t(EQUIPMENT[i]!.id)}`}>{t(EQUIPMENT[i]!.id)}<Icon n="swap" /></button>; }
 function Last() {
   const t = useT(), l = useStore(game, (g) => g.lastHit), [show, set] = useState(false);
   useEffect(() => { if (!l) return; set(true); const h = setTimeout(() => set(false), 1500); return () => clearTimeout(h); }, [l]);
@@ -32,16 +37,17 @@ function RangeView() {
 }
 export function Hud() {
   const t = useT(), s = useStore(settings, (x) => x), h = useStore(game, (x) => x); const touch = h.input === 'touch'; const [note, setNote] = useState(false); useEffect(() => { if (!h.notice) return; setNote(true); const x = setTimeout(() => { setNote(false); game.set({ notice: '' }); }, 3500); return () => clearTimeout(x); }, [h.notice]);
-  return <div className="hud">
+  return <div className={`hud${h.cine ? ' cine' : ''}`}>
     <RangeView />
     {touch && <TouchControls />}
     {s.hud && <>
       <div className="hud-tl"><strong className="score" dir="ltr">{num(h.score)}</strong><span>{t(`m_${h.mode}` as Key)}</span><dl><dt>{t('hits')}</dt><dd dir="ltr">{h.hits}/{h.shots}</dd>{h.shotsLeft > 0 && <><dt>{t('left')}</dt><dd>{h.shotsLeft}</dd></>}{h.streak > 2 && <><dt>{t('streak')}</dt><dd>{h.streak}</dd></>}</dl></div>
       {h.timeLeft > 0 && <div className={`timer${h.timeLeft < 10 ? ' low' : ''}`} dir="ltr">{clock(Math.ceil(h.timeLeft))}{h.shots === 0 && <small dir="auto">{t('clock_wait')}</small>}</div>}
       {s.envHud && !h.device && <div className="hud-tr" dir="ltr"><span className="windrose" style={{ transform: `rotate(${h.windDir}rad)` }}><Icon n="arrow" /></span><b>{num(h.wind, 1)}</b><small>{t('units_ms')}</small><span className="sub">{h.temp}° · {hourText(h.time)}</span></div>}
-      <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr">{h.reloading ? <span dir="auto">{t('reloading')}</span> : <><b>{h.ammo}</b><span className="pips" aria-hidden>{Array.from({ length: h.ammo }, (_, i) => <i key={i} />)}</span></>}</div>
+      <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr">{h.reloading ? <span dir="auto">{t('reloading')}</span> : <><b>{h.ammo}</b>{EQUIPMENT[h.equipment]!.auto && <i className={`heat${h.hot ? ' hot' : ''}`} style={{ '--v': h.heat } as React.CSSProperties} role="img" aria-label={t(h.hot ? 'too_hot' : 'heat')} />}{h.hot && <span dir="auto">{t('too_hot')}</span>}<span className="pips" aria-hidden hidden={EQUIPMENT[h.equipment]!.capacity > 20}>{Array.from({ length: Math.min(h.ammo, 20) }, (_, i) => <i key={i} />)}</span></>}</div>
       {h.aiming && <div className="aimbar" dir="ltr"><span>{num(h.zoom, 1)}×</span><i style={{ '--v': h.breath } as React.CSSProperties} /></div>}
       {!h.device && !h.aiming && <div className="dot" aria-hidden />}
+      {!h.device && <Rack />}<Pops />
       <Last />{s.hints && <Hints />}
     </>}
     {note && h.notice.startsWith('weather:') && <div className="notice" role="status">{t('notice_weather')}: {t(`w_${h.notice.slice(8)}` as Key)}</div>}
@@ -49,4 +55,4 @@ export function Hud() {
   </div>;
 }
 
-export const challengeIds = ['precision', 'moving', 'environment', 'timed'] as const;
+export const challengeIds = ['precision', 'moving', 'environment', 'timed', 'gallery', 'storm', 'siege'] as const;

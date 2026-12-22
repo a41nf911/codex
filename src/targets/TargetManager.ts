@@ -6,6 +6,7 @@ import { mobile } from '../core/device';
 import { Rng } from '../core/rng';
 import { insideShape, isInnerTen, ringScore, type Shape } from '../sim/shapes';
 import { terrainHeight } from '../sim/terrain';
+import type { Debris } from '../world/Debris';
 import { MOVER, TARGETS, TRAP, type TargetKind, type TargetSpec } from './layout';
 
 export interface TargetHit { id: string; kind: TargetKind; points: number; ring: number; inner: boolean; x: number; y: number; radius: number; dist: number; at: Vec3; t: number }
@@ -13,7 +14,9 @@ type Ctx = CanvasRenderingContext2D;
 interface Live {
   spec: TargetSpec; node: TransformNode; face: Mesh; tex: DynamicTexture | null; paint: ((c: Ctx) => void) | null;
   /** Swing, spin or fall angle and its rate. */
-  a: number; v: number; down: boolean; axis: 'x' | 'y'; inv: Matrix;
+  a: number; v: number; down: boolean; axis: 'x' | 'y'; inv: Matrix; dirty: boolean;
+  /** Set while the face is off its stand and tumbling. */
+  fly: { v: Vector3; r: Vector3; age: number } | null; home: Vector3;
 }
 interface Clay { mesh: Mesh; pos: Vector3; vel: Vector3; age: number; alive: boolean }
 
@@ -31,15 +34,15 @@ export class TargetManager {
   readonly casters: AbstractMesh[] = [];
   /** Scales difficulty for movers and clays. */
   speed = 1; clayRate = 0; moverOn = true;
-  onClayBreak: ((p: Vector3) => void) | null = null;
   onClayLost: (() => void) | null = null;
   private live: Live[] = [];
   private clays: Clay[] = [];
-  private shards: { mesh: Mesh; v: Vector3; r: Vector3; age: number }[] = [];
-  private clayMat: PBRMaterial; private nextClay = 0; private t = 0; private rng = new Rng(5); private rackTimer = 0;
+  private clayMat: PBRMaterial; private paintT = 0; private raised = new Map<Live, number>();
+  /** Called when a target is knocked off its stand. */
+  onFling: ((at: Vector3, kind: TargetKind) => void) | null = null; private nextClay = 0; private t = 0; private rng = new Rng(5); private rackTimer = 0;
   private display: { tex: DynamicTexture; mat: PBRMaterial; hits: { x: number; y: number; s: number }[] } | null = null;
 
-  constructor(private scene: Scene, private lib: MaterialLibrary) {
+  constructor(private scene: Scene, private lib: MaterialLibrary, private debris: Debris) {
     this.clayMat = lib.polymer('clay', '#d8551f', 0.55);
     for (const s of TARGETS) this.live.push(this.build(s));
     this.rails();
@@ -52,7 +55,7 @@ export class TargetManager {
     const lib = this.lib, scene = this.scene, y = terrainHeight(s.x, s.z), node = new TransformNode(`t:${s.id}`, scene), r = extent(s.shape);
     const steel = lib.metal('frame', '#3a3d40', 0.45, 0.9), wood = lib.scanned('planks', 0.8, '#ffffff', 'frame');
     node.position.set(s.x, y + s.h, s.z);
-    const live: Live = { spec: s, node, face: null as unknown as Mesh, tex: null, paint: null, a: 0, v: 0, down: false, axis: 'x', inv: new Matrix() };
+    const live: Live = { spec: s, node, face: null as unknown as Mesh, tex: null, paint: null, a: 0, v: 0, down: false, axis: 'x', inv: new Matrix(), dirty: false, fly: null, home: new Vector3() };
 
     if (s.kind === 'paper') {
       const w = r * 2.5, f = new Geo(1);
@@ -107,7 +110,7 @@ export class TargetManager {
         g.at(0, -r - 0.22, 0.02).box(0.04, 0.5, 0.02, 0.003).pop().at(0, -r - 0.47, 0.03).rbox(0.34, 0.1, 0.16, 0.02, 0.01).pop(); this.emit(g, 'carriage', steel, node);
       }
     }
-    live.face.isPickable = false; if (live.tex && FACE < 1024 && (s.kind === 'paper' || s.kind === 'electronic')) (live.tex.getContext() as unknown as Ctx).scale(FACE / 1024, FACE / 1024); this.repaint(live);
+    live.home.copyFrom(live.face.position); live.face.isPickable = false; if (live.tex && FACE < 1024 && (s.kind === 'paper' || s.kind === 'electronic')) (live.tex.getContext() as unknown as Ctx).scale(FACE / 1024, FACE / 1024); this.repaint(live);
     return live;
   }
 
@@ -135,22 +138,22 @@ export class TargetManager {
 
   reset() {
     if (this.display) this.display.hits = [];
-    for (const l of this.live) { l.a = l.v = 0; l.down = false; this.repaint(l); }
-    for (const c of this.clays) c.mesh.dispose(); this.clays = []; for (const s of this.shards) s.mesh.dispose(); this.shards = []; this.nextClay = this.t + 1.5; this.rackTimer = 0;
+    for (const l of this.live) { l.a = l.v = 0; l.down = false; this.stand(l); this.repaint(l); }
+    for (const c of this.clays) c.mesh.dispose(); this.clays = [];  this.nextClay = this.t + 1.5; this.rackTimer = 0;
   }
   seed(n: number) { this.rng = new Rng(n); }
 
   update(dt: number, wind: { x: number; z: number }) {
-    this.t += dt;
+    this.t += dt; if ((this.paintT -= dt) <= 0) { this.paintT = 0.08; for (const l of this.live) if (l.dirty) { l.dirty = false; l.tex!.update(); } }
     for (const l of this.live) {
-      const k = l.spec.kind;
-      if (k === 'steel') { const L = 0.75; l.v += (-(9.8 / L) * Math.sin(l.a) - 0.55 * l.v + wind.z * 0.012) * dt; l.a += l.v * dt; l.node.rotation.x = -l.a; }
+      const k = l.spec.kind; if (l.fly) this.tumble(l, dt, wind); else { const g = this.raised.get(l); if (g !== undefined) { const s = Math.min(1, g + dt * 3); l.face.scaling.setAll(s); if (s >= 1) this.raised.delete(l); else this.raised.set(l, s); } }
+      if (k === 'steel') { const L = 0.75; l.v = clamp(l.v, -5.4, 5.4); l.v += (-(9.8 / L) * Math.sin(l.a) - 0.55 * l.v + wind.z * 0.012) * dt; l.a += l.v * dt; l.node.rotation.x = -l.a; }
       else if (k === 'geo') { l.v *= Math.exp(-0.9 * dt); l.v += -Math.sin(l.a * 2) * 1.6 * dt; l.a += l.v * dt; l.node.rotation.y = l.a; }
       else if (k === 'plate') { if (l.down) { l.v += 14 * dt; l.a = Math.min(1.5, l.a + l.v * dt); if (l.a >= 1.5) l.v *= -0.25; } else l.a = Math.max(0, l.a - 2.2 * dt); l.node.rotation.x = l.a; }
       else if (k === 'mover' && this.moverOn) { const w = (MOVER.maxX - MOVER.minX) / 2, c = (MOVER.maxX + MOVER.minX) / 2, p = this.t * 0.33 * this.speed; l.node.position.x = c + w * Math.sin(p) * (0.9 + 0.1 * Math.sin(p * 3.1)); }
     }
     const rack = this.live.filter((l) => l.spec.kind === 'plate');
-    if (rack.every((l) => l.down)) { this.rackTimer += dt; if (this.rackTimer > 2.2) { for (const l of rack) { l.down = false; l.v = 0; } this.rackTimer = 0; } }
+    if (rack.every((l) => l.down)) { this.rackTimer += dt; if (this.rackTimer > 2.2) { for (const l of rack) { l.down = false; l.v = 0; if (l.fly) { l.a = 0; this.stand(l); } } this.rackTimer = 0; } }
     if (this.clayRate > 0 && this.t > this.nextClay) { this.launchClay(); this.nextClay = this.t + 1 / this.clayRate; }
     for (const c of this.clays) {
       if (!c.alive) continue; c.age += dt; c.vel.y -= 5.2 * dt; c.vel.x += (wind.x * 0.25 - c.vel.x * 0.1) * dt; c.vel.z += (wind.z * 0.25 - c.vel.z * 0.1) * dt;
@@ -158,8 +161,6 @@ export class TargetManager {
       if (c.pos.y < terrainHeight(c.pos.x, c.pos.z)) { c.alive = false; this.onClayLost?.(); this.shatter(c, 5); }
     }
     this.clays = this.clays.filter((c) => c.alive || (c.mesh.dispose(), false));
-    for (const s of this.shards) { s.age += dt; s.v.y -= 7 * dt; const g = terrainHeight(s.mesh.position.x, s.mesh.position.z) + 0.01; if (s.mesh.position.y > g || s.v.y > 0) { s.mesh.position.addInPlace(s.v.scale(dt)); s.mesh.rotation.addInPlace(s.r.scale(dt)); } }
-    this.shards = this.shards.filter((s) => s.age < 7 || (s.mesh.dispose(), false));
     if (this.display) this.display.mat.emissiveIntensity = 0.9;
   }
   setNight(night: number) { if (this.display) this.display.mat.emissiveIntensity = 0.9 - 0.62 * night; }
@@ -170,18 +171,34 @@ export class TargetManager {
     mesh.scaling.setAll(2.1); this.clays.push({ mesh, pos: new Vector3(TRAP.x + 0.6, y, TRAP.z), vel: new Vector3(r.range(8, 11.5) * sp, r.range(8.4, 10.4), r.range(1, 6)), age: 0, alive: true });
   }
   get claysInAir() { return this.clays.length; }
-  private shatter(c: Clay, n: number) {
-    for (let i = 0; i < n; i++) {
-      const m = new Geo(1, 20).extrude([[-0.018, -0.012], [0.02, -0.016], [0.013, 0.02]], 0.006).mesh('shard', this.scene, this.clayMat); m.position.copyFrom(c.pos); m.scaling.setAll(this.rng.range(0.8, 2.2));
-      this.shards.push({ mesh: m, v: c.vel.scale(0.55).add(new Vector3(this.rng.gauss() * 2.4, this.rng.gauss() * 2 + 1, this.rng.gauss() * 2.4)), r: new Vector3(this.rng.gauss() * 14, this.rng.gauss() * 14, 0), age: 0 });
-    }
+  private shatter(c: Clay, n: number) { this.debris.burst('clay', c.pos, n, 2.6, c.vel.scale(0.55), 1, 0.05); }
+
+  /** Knocks a target off its stand: steel spins away, paper tears loose and drifts. */
+  private fling(l: Live, dir: Vector3, energy: number, h: { x: number; y: number }) {
+    if (l.fly || l.spec.kind === 'electronic') return; const paper = l.spec.kind === 'paper', e = clamp(energy, 0.45, 3), at = l.face.getAbsolutePosition().clone(), q = l.face.absoluteRotationQuaternion.clone();
+    l.face.setParent(null); l.face.position.copyFrom(at); l.face.rotationQuaternion = null; q.toEulerAnglesToRef(l.face.rotation); l.face.scaling.setAll(1); this.raised.delete(l); const R = () => Math.random() * 2 - 1;
+    l.fly = { v: new Vector3(dir.x * 5 * e + R() * 1.6 - h.x * 5, (paper ? 2.4 : 4.4) + 2.1 * e + R(), dir.z * (paper ? 2.5 : 5) * e), r: new Vector3((paper ? 3 : 9) * e * (h.y >= 0 ? 1 : -1) + R() * 3, (paper ? 4 : 10) * -Math.sign(h.x || 1) * e, R() * 5), age: 0 };
+    if (l.spec.kind === 'plate') { l.down = true; l.v = 2; } if (paper) this.debris.burst('paper', at, 7, 1.4, dir.scale(1.5), 1, 0.12); this.onFling?.(at, l.spec.kind);
+  }
+  private tumble(l: Live, dt: number, wind: { x: number; z: number }) {
+    const f = l.fly!, p = l.face.position, paper = l.spec.kind === 'paper'; f.age += dt; f.v.y -= (paper ? 3.2 : 9.8) * dt; if (paper) { f.v.x += (wind.x * 0.8 - f.v.x) * 0.9 * dt; f.v.z += (wind.z * 0.8 - f.v.z) * 0.9 * dt; f.v.y = Math.max(f.v.y, -1.7); }
+    p.addInPlaceFromFloats(f.v.x * dt, f.v.y * dt, f.v.z * dt); l.face.rotation.addInPlaceFromFloats(f.r.x * dt, f.r.y * dt, f.r.z * dt);
+    const flat = Math.abs(Math.cos(l.face.rotation.x)), g = terrainHeight(p.x, p.z) + 0.02 + extent(l.spec.shape) * flat * (paper ? 0.1 : 0.8); if (p.y < g) { p.y = g; if (f.v.y < -1.2) { f.v.set(f.v.x * 0.55, -f.v.y * (paper ? 0 : 0.36), f.v.z * 0.55); f.r.scaleInPlace(0.55); } else { f.v.setAll(0); f.r.scaleInPlace(Math.exp(-9 * dt)); l.face.rotation.x += (Math.PI / 2 - l.face.rotation.x) * Math.min(1, dt * 7); } }
+    if (f.age > 5.5 && l.spec.kind !== 'plate') { this.stand(l); l.a = l.v = 0; if (paper) this.repaint(l); }
+  }
+  private stand(l: Live) { if (!l.fly) return; l.fly = null; l.face.parent = l.node; l.face.position.copyFrom(l.home); l.face.rotationQuaternion = null; l.face.rotation.setAll(0); l.face.scaling.setAll(0.02); this.raised.set(l, 0.02); }
+  /** A burst knocks over everything close to it. Returns what was hit. */
+  blast(at: Vector3, r: number, energy: number): TargetHit[] {
+    const out: TargetHit[] = []; for (const l of this.live) { if (l.fly || l.down) continue; const p = l.face.getAbsolutePosition(), d = Vector3.Distance(p, at); if (d > r) continue; const dir = p.subtract(at).normalize(); out.push({ id: l.spec.id, kind: l.spec.kind, points: l.spec.points, ring: 0, inner: false, x: 0, y: 0, radius: 1, dist: l.spec.z, at: { x: p.x, y: p.y, z: p.z }, t: 0 }); this.fling(l, dir, energy * (1.15 - d / r), { x: 0, y: 1 }); }
+    for (const c of this.clays) if (c.alive && Vector3.Distance(c.pos, at) < r) { c.alive = false; this.shatter(c, 12); out.push({ id: 'clay', kind: 'clay', points: 15, ring: 0, inner: false, x: 0, y: 0, radius: 0, dist: c.pos.z, at: { x: c.pos.x, y: c.pos.y, z: c.pos.z }, t: 0 }); }
+    return out;
   }
 
   /** Tests one projectile step. Returns the nearest hit and applies the target's reaction. */
-  test(a: Vector3, b: Vector3, energy: number): TargetHit | null {
+  test(a: Vector3, b: Vector3, energy: number, dry = false): TargetHit | null {
     let best: TargetHit | null = null, live: Live | null = null; const la = new Vector3(), lb = new Vector3();
     for (const l of this.live) {
-      if (l.down || l.node.position.z < a.z - 1.2 || l.node.position.z > b.z + 1.2) continue;
+      if (l.down || l.fly || l.node.position.z < a.z - 1.2 || l.node.position.z > b.z + 1.2) continue;
       const w = l.face.computeWorldMatrix(true); w.invertToRef(l.inv); Vector3.TransformCoordinatesToRef(a, l.inv, la); Vector3.TransformCoordinatesToRef(b, l.inv, lb);
       const side = la.z * lb.z; if (side > 0) continue; const t = la.z / (la.z - lb.z || 1e-9), x = la.x + (lb.x - la.x) * t, y = la.y + (lb.y - la.y) * t;
       if (!insideShape(l.spec.shape, x, y) || (best && t >= best.t)) continue;
@@ -191,9 +208,9 @@ export class TargetManager {
     for (const c of this.clays) {
       if (!c.alive) continue; const d = b.subtract(a), t = clamp(Vector3.Dot(c.pos.subtract(a), d) / d.lengthSquared(), 0, 1), p = a.add(d.scale(t));
       if (Vector3.Distance(p, c.pos) > 0.19 || (best && t >= best.t)) continue;
-      c.alive = false; this.shatter(c, 14); this.onClayBreak?.(c.pos); return { id: 'clay', kind: 'clay', points: 15, ring: 0, inner: false, x: 0, y: 0, radius: 0, dist: Math.hypot(c.pos.x, c.pos.z), at: { x: c.pos.x, y: c.pos.y, z: c.pos.z }, t };
+      if (!dry) { c.alive = false; this.shatter(c, 14); } return { id: 'clay', kind: 'clay', points: 15, ring: 0, inner: false, x: 0, y: 0, radius: 0, dist: Math.hypot(c.pos.x, c.pos.z), at: { x: c.pos.x, y: c.pos.y, z: c.pos.z }, t };
     }
-    if (best && live) this.react(live, best, energy);
+    if (best && live && !dry) { this.react(live, best, energy); if (this.precise(best) || (energy >= 2 && live.spec.kind !== 'electronic')) this.fling(live, b.subtract(a).normalize(), energy, best); }
     return best;
   }
   private react(l: Live, h: TargetHit, energy: number) {
@@ -210,15 +227,17 @@ export class TargetManager {
       const R = extent(l.spec.shape), x = 128 + (h.x / (2.1 * R)) * 256, y = 128 - (h.y / (2.1 * R)) * 256, s = clamp(3.4 / R, 6, 26);
       c.fillStyle = '#5c5f62'; c.beginPath(); for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283, q = s * (0.55 + Math.random() * 0.75); c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.fill(); c.fillStyle = '#9da1a5'; c.beginPath(); c.arc(x, y, s * 0.42, 0, 7); c.fill();
     }
-    l.tex!.update();
+    l.dirty = true;
   }
+  /** A hit close enough to the middle to knock the target off. */
+  precise(h: TargetHit) { return h.ring >= 10 || (['steel', 'geo', 'mover', 'plate'].includes(h.kind) && h.radius < 0.36); }
   position(id: string): Vector3 | null { const l = this.live.find((x) => x.spec.id === id); return l ? l.face.getAbsolutePosition() : null; }
   /** Nearest target or ground distance along a ray, for the rangefinder. */
   rayDistance(o: Vector3, d: Vector3, max = 1500): { dist: number; target: string | null } | null {
     let prev = o.clone();
     for (let s = 1; s < max; s += s < 340 ? 0.5 : 3) {
       const p = o.add(d.scale(s));
-      for (const l of this.live) if (Math.abs(l.node.position.z - p.z) < 1.5) { const w = l.face.computeWorldMatrix(true); w.invertToRef(l.inv); const a = Vector3.TransformCoordinates(prev, l.inv), b = Vector3.TransformCoordinates(p, l.inv); if (a.z * b.z <= 0) { const t = a.z / (a.z - b.z || 1e-9); if (insideShape(l.spec.shape, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return { dist: Vector3.Distance(o, l.face.getAbsolutePosition()), target: l.spec.id }; } }
+      for (const l of this.live) if (!l.fly && Math.abs(l.node.position.z - p.z) < 1.5) { const w = l.face.computeWorldMatrix(true); w.invertToRef(l.inv); const a = Vector3.TransformCoordinates(prev, l.inv), b = Vector3.TransformCoordinates(p, l.inv); if (a.z * b.z <= 0) { const t = a.z / (a.z - b.z || 1e-9); if (insideShape(l.spec.shape, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return { dist: Vector3.Distance(o, l.face.getAbsolutePosition()), target: l.spec.id }; } }
       if (p.y < terrainHeight(p.x, p.z)) return { dist: s, target: null };
       prev = p;
     }
