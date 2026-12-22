@@ -38,12 +38,19 @@ class TerrainPlugin extends MaterialPluginBase {
   }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: 'attribute vec2 splat; varying vec2 vSplat;',
+      CUSTOM_VERTEX_DEFINITIONS: 'attribute vec2 splat;\nvarying vec2 vSplat;',
       CUSTOM_VERTEX_MAIN_END: 'vSplat=splat;',
     };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: /* glsl */ `
-varying vec2 vSplat; uniform sampler2D tGroundA,tGroundN,tGravelA,tGravelN,tCliffA,tCliffN,tShade;
+varying vec2 vSplat;
+uniform sampler2D tGroundA;
+uniform sampler2D tGroundN;
+uniform sampler2D tGravelA;
+uniform sampler2D tGravelN;
+uniform sampler2D tCliffA;
+uniform sampler2D tCliffN;
+uniform sampler2D tShade;
 float gRough=0.9; float gShade=1.0;
 float tHash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float tNoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(tHash(i),tHash(i+vec2(1.,0.)),f.x),mix(tHash(i+vec2(0.,1.)),tHash(i+vec2(1.,1.)),f.x),f.y); }
@@ -51,29 +58,31 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: /* glsl */ `
 {
   vec3 wp=vPositionW; vec3 gn=normalize(vNormalW); float dist=length(vEyePosition.xyz-wp);
-  float px=max(length(dFdx(wp.xz)),length(dFdy(wp.xz))); float soft=smoothstep(0.03,0.45,px); float macro=tNoise(wp.xz*0.018)*0.6+tNoise(wp.xz*0.11)*0.4;
+  float px=max(length(dFdx(wp.xz)),length(dFdy(wp.xz))); float soft=smoothstep(0.03,0.45,px); float patchy=tNoise(wp.xz*0.018)*0.6+tNoise(wp.xz*0.11)*0.4;
   // Two rotated scales break up visible tiling.
   vec2 uvA=wp.xz*0.31; vec2 uvB=vec2(wp.z*0.83+wp.x*0.55,wp.x*0.83-wp.z*0.55)*0.083;
   vec4 gA=texture2D(tGroundA,uvA), gB=texture2D(tGroundA,uvB); vec4 gN=texture2D(tGroundN,uvA), gNB=texture2D(tGroundN,uvB);
-  float farMix=clamp(0.1+0.35*macro+soft*0.3,0.0,0.6);
+  float farMix=clamp(0.1+0.35*patchy+soft*0.3,0.0,0.6);
   vec4 ground=mix(gA,gB,farMix); vec4 groundN=mix(gN,gNB,farMix);
   vec2 uvG=wp.xz*0.43; vec4 gravel=texture2D(tGravelA,uvG); vec4 gravelN=texture2D(tGravelN,uvG);
-  float gw=smoothstep(0.35,0.65,vSplat.x+(gravel.a-ground.a)*0.45+(macro-0.5)*0.3);
+  float gw=smoothstep(0.35,0.65,vSplat.x+(gravel.a-ground.a)*0.45+(patchy-0.5)*0.3);
   vec3 alb=mix(ground.rgb,gravel.rgb*1.06,gw); vec4 nr=mix(groundN,gravelN,gw);
   vec3 flatN=mix(unpackN(nr),vec3(0.0,0.0,1.0),soft*0.75); vec3 nW=normalize(vec3(gn.x+flatN.x,gn.y*flatN.z+0.001,gn.z+flatN.y)); float rgh=nr.z;
-  float slope=1.0-gn.y; float cw=smoothstep(0.16,0.34,slope+(macro-0.5)*0.2+(ground.a-0.5)*0.12);
+  float slope=1.0-gn.y; float cw=smoothstep(0.16,0.34,slope+(patchy-0.5)*0.2+(ground.a-0.5)*0.12);
+  // Explicit gradients keep the sampling valid inside the branch on WebGPU.
+  vec3 gx=dFdx(wp),gy=dFdy(wp);
   if(cw>0.003){
     float s=0.052; vec3 bw=pow(abs(gn),vec3(4.0)); bw/=bw.x+bw.y+bw.z;
     vec2 ux=wp.zy*s, uy=wp.xz*s, uz=wp.xy*s; vec4 cA,cN; vec3 cW;
 #ifdef RANGE_TRIPLANAR
-    vec4 ax=texture2D(tCliffA,ux),ay=texture2D(tCliffA,uy),az=texture2D(tCliffA,uz);
-    vec4 nx=texture2D(tCliffN,ux),ny=texture2D(tCliffN,uy),nz=texture2D(tCliffN,uz);
+    vec4 ax=textureGrad(tCliffA,ux,gx.zy*s,gy.zy*s),ay=textureGrad(tCliffA,uy,gx.xz*s,gy.xz*s),az=textureGrad(tCliffA,uz,gx.xy*s,gy.xy*s);
+    vec4 nx=textureGrad(tCliffN,ux,gx.zy*s,gy.zy*s),ny=textureGrad(tCliffN,uy,gx.xz*s,gy.xz*s),nz=textureGrad(tCliffN,uz,gx.xy*s,gy.xy*s);
     cA=ax*bw.x+ay*bw.y+az*bw.z; cN=nx*bw.x+ny*bw.y+nz*bw.z;
     vec3 tx=unpackN(nx),ty=unpackN(ny),tz=unpackN(nz);
     cW=normalize(vec3(0.0,tx.y,tx.x)*bw.x+vec3(ty.x,0.0,ty.y)*bw.y+vec3(tz.x,tz.y,0.0)*bw.z+gn*0.8);
-    vec4 dA=texture2D(tCliffA,(bw.x>bw.z?wp.zy:wp.xy)*0.31+0.37); cA.rgb*=0.45+1.25*dA.g; cA.a=mix(cA.a,dA.a,0.4);
+    vec2 du=wp.xy,d3=gx.xy,d4=gy.xy; if(bw.x>bw.z){ du=wp.zy; d3=gx.zy; d4=gy.zy; } vec4 dA=textureGrad(tCliffA,du*0.31+0.37,d3*0.31,d4*0.31); cA.rgb*=0.45+1.25*dA.g; cA.a=mix(cA.a,dA.a,0.4);
 #else
-    vec2 u1=bw.x>bw.z?ux:uz; if(bw.y>0.6) u1=uy; cA=texture2D(tCliffA,u1); cN=texture2D(tCliffN,u1); vec3 t1=unpackN(cN); cW=normalize(gn+vec3(t1.x,t1.y,t1.x)*0.35);
+    vec2 u1=bw.x>bw.z?ux:uz; vec2 d1=(bw.x>bw.z?gx.zy:gx.xy)*s,d2=(bw.x>bw.z?gy.zy:gy.xy)*s; if(bw.y>0.6){ u1=uy; d1=gx.xz*s; d2=gy.xz*s; } cA=textureGrad(tCliffA,u1,d1,d2); cN=textureGrad(tCliffN,u1,d1,d2); vec3 t1=unpackN(cN); cW=normalize(gn+vec3(t1.x,t1.y,t1.x)*0.35);
 #endif
     // Bedding planes tinted from grey limestone to ochre, as in the Hajar range.
     float bed=wp.y*0.11+wp.x*0.016+tNoise(wp.xz*0.013)*3.5; float strata=tNoise(vec2(bed*1.7,3.0))*0.65+tNoise(vec2(bed*6.0,9.0))*0.35;
@@ -85,9 +94,9 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
   // Sparse dry scrub seen as colour from far away.
   float scrub=smoothstep(0.56,0.78,tNoise(wp.xz*0.24)*0.55+tNoise(wp.xz*0.06)*0.45)*smoothstep(50.0,140.0,dist)*(1.0-smoothstep(0.3,0.5,slope));
   alb=mix(alb,vec3(0.2,0.215,0.12),scrub*0.7);
-  alb*=mix(0.66,1.06,macro); alb*=mix(vec3(1.0),vec3(0.93,0.95,0.86),smoothstep(0.35,0.7,tNoise(wp.xz*0.045+20.0)));
+  alb*=mix(0.66,1.06,patchy); alb*=mix(vec3(1.0),vec3(0.93,0.95,0.86),smoothstep(0.35,0.7,tNoise(wp.xz*0.045+20.0)));
   surfaceAlbedo=pow(max(alb,vec3(0.0)),vec3(2.2));
-  float wet=uTerrain.x*mix(1.0,0.55,cw); float puddle=wet*smoothstep(0.52,0.36,macro+ground.a*0.35)*(1.0-smoothstep(0.02,0.08,slope))*(1.0-gw*0.6);
+  float wet=uTerrain.x*mix(1.0,0.55,cw); float puddle=wet*(1.0-smoothstep(0.36,0.52,patchy+ground.a*0.35))*(1.0-smoothstep(0.02,0.08,slope))*(1.0-gw*0.6);
   surfaceAlbedo*=mix(1.0,0.5,wet); rgh=mix(rgh,0.34,wet*0.75); rgh=mix(rgh,0.05,puddle); nW=normalize(mix(nW,vec3(0.0,1.0,0.0),puddle*0.94));
   gRough=clamp(rgh,0.04,1.0);
   normalW=nW;

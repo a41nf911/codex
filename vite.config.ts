@@ -27,7 +27,9 @@ export default defineConfig({
   base: './',
   plugins: [react(), vendor(), serviceWorker()],
   define: { __BUILD__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? 'dev') },
-  build: { target: 'es2022', assetsDir: 'app', chunkSizeWarningLimit: 6000 },
+  build: { target: 'es2022', assetsDir: 'app', chunkSizeWarningLimit: 6000,
+    // The engine ships each shader as its own module; two bundles load far faster than two hundred files.
+    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'shaders-webgpu', test: /[\\/]Shaders(WGSL)[\\/]/ }, { name: 'shaders-webgl', test: /[\\/]Shaders[\\/]/ }] } } } },
   server: { host: true },
   test: { include: ['tests/unit/**/*.test.ts'] },
 } as Parameters<typeof defineConfig>[0]);

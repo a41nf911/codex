@@ -3,16 +3,20 @@ import { SCOPE } from '../equipment/models';
 import { damp } from '../core/math';
 import type { QualitySettings } from '../graphics/quality';
 
+/* Lens uniforms. uEye: eye offset xy, relief error, power 0..1. uOpt: half angle in ticks, pixels per tick, reticle style, illumination. uFx: focus blur, mirage strength, time, tick span. */
 /** Reticle marks are spaced in game units called ticks: 1 tick = 1 m at 1000 m of game distance. */
 export const TICK = 0.001;
 
 Effect.ShadersStore['scopeLensVertexShader'] = /* glsl */ `precision highp float; attribute vec3 position; uniform mat4 worldViewProjection; varying vec2 vP;
-void main(){ vP=position.xy/${(SCOPE.ocularR + 0.0002).toFixed(5)}; gl_Position=worldViewProjection*vec4(position,1.0); }`;
-Effect.ShadersStore['scopeLensFragmentShader'] = /* glsl */ `precision highp float; varying vec2 vP;
-uniform sampler2D sceneTex; uniform vec4 uEye; // eye offset xy, relief error, power 0..1
-uniform vec4 uOpt; // half angle in ticks, pixels per tick, reticle style, illumination
-uniform vec4 uFx; // focus blur, mirage strength, time, tick span
-uniform vec3 uGlow; uniform vec3 uTint;
+void main(void){ vP=position.xy/${(SCOPE.ocularR + 0.0002).toFixed(5)}; gl_Position=worldViewProjection*vec4(position,1.0); }`;
+Effect.ShadersStore['scopeLensFragmentShader'] = /* glsl */ `precision highp float;
+varying vec2 vP;
+uniform sampler2D sceneTex;
+uniform vec4 uEye;
+uniform vec4 uOpt;
+uniform vec4 uFx;
+uniform vec3 uGlow;
+uniform vec3 uTint;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float ns(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y); }
 float ln(float d,float w,float px){ return 1.0-smoothstep(w-px*0.6,w+px*0.6,abs(d)); }
@@ -42,9 +46,9 @@ vec2 reticle(vec2 m,float px,float style){
   }
   return vec2(dark,lit);
 }
-void main(){
+void main(void){
   float r=length(vP); vec2 eye=uEye.xy; vec3 coat=vec3(0.010,0.008,0.016)+vec3(0.05,0.035,0.075)*pow(clamp(1.0-length(vP-vec2(-0.45,0.5)),0.0,1.0),2.0)*uTint;
-  if(uEye.w<0.01){ gl_FragColor=vec4(coat*0.6,1.0); return; }
+  if(uEye.w<0.01){ gl_FragColor=vec4(coat*0.6,1.0); } else {
   // Barrel distortion grows toward the rim; colour splits slightly with it.
   float k=0.035*r*r+0.03*r*r*r*r; vec2 uv=vP*(1.0-0.065+k); vec2 m=uv*uOpt.x;
   if(uFx.y>0.0){ float t=uFx.z; vec2 q=uv*vec2(9.0,15.0); vec2 sh=vec2(ns(q+vec2(t*1.3,-t*2.6))-0.5,ns(q*1.2+vec2(7.0+t*0.9,-t*3.1))-0.5); uv+=sh*uFx.y; }
@@ -52,13 +56,13 @@ void main(){
   if(uFx.x>0.0006){ c=vec3(0.0); float n=0.0; for(int i=0;i<14;i++){ float a=float(i)*2.39996; float d=sqrt((float(i)+0.5)/14.0); c+=texture2D(sceneTex,(uv+vec2(cos(a),sin(a))*d*uFx.x)*0.5+0.5).rgb; n+=1.0; } c/=n; }
   else c=vec3(texture2D(sceneTex,uv*(1.0+ca)*0.5+0.5).r,texture2D(sceneTex,uv*0.5+0.5).g,texture2D(sceneTex,uv*(1.0-ca)*0.5+0.5).b);
   // Sight picture: tube wall shadow follows the eye, exit pupil closes when relief is wrong.
-  float wall=smoothstep(1.0,0.9,length(vP+eye*0.35)); float pupil=smoothstep(1.03-uEye.z*0.55,0.86-uEye.z*0.8,length(vP-eye));
+  float wall=1.0-smoothstep(0.9,1.0,length(vP+eye*0.35)); float pupil=1.0-smoothstep(0.86-uEye.z*0.8,1.03-uEye.z*0.55,length(vP-eye));
   float vig=wall*pupil*mix(1.0,0.72,smoothstep(0.35,1.0,r));
   vec2 rt=reticle(m,1.0/uOpt.y,uOpt.z);
   c*=0.96*vig; float lit=max(rt.y,rt.x*0.0)*uOpt.w;
   c*=1.0-max(rt.x,rt.y)*0.97; c+=uGlow*lit*1.6*pupil; c+=uGlow*exp(-dot(m,m)*0.5)*uOpt.w*0.012;
   c+=coat*0.35*smoothstep(0.5,1.0,r);
-  gl_FragColor=vec4(mix(coat,c,uEye.w),1.0);
+  gl_FragColor=vec4(mix(coat,c,uEye.w),1.0); }
 }`;
 
 /** Magnified view drawn by its own camera into a texture shown on the eyepiece glass. */

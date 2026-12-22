@@ -9,9 +9,9 @@ import type { QualitySettings } from '../graphics/quality';
 import { log } from '../core/log';
 
 Effect.ShadersStore['skyDomeVertexShader'] = /* glsl */ `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform mat4 world; varying vec3 vDir;
-void main(){ vDir=position; vec4 p=viewProjection*world*vec4(position,1.0); gl_Position=p; }`;
+void main(void){ vDir=position; vec4 p=viewProjection*world*vec4(position,1.0); gl_Position=p; }`;
 Effect.ShadersStore['skyDomeFragmentShader'] = /* glsl */ `precision highp float; varying vec3 vDir; ${SKY_GLSL}
-void main(){ vec3 d=normalize(vDir); vec3 c=d.y<-0.02?mix(veil(skyBase(vec3(d.x,0.02,d.z)),0.0),uGround,smoothstep(0.02,0.2,-d.y)):fullSky(d);
+void main(void){ vec3 d=normalize(vDir); vec3 c=d.y<-0.02?mix(veil(skyBase(vec3(d.x,0.02,d.z)),0.0),uGround,smoothstep(0.02,0.2,-d.y)):fullSky(d);
 gl_FragColor=vec4(c,1.0); }`;
 
 /** Sun, moon, sky dome, image-based ambient light, fog colour and sun shadows. */

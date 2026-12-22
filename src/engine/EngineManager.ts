@@ -13,7 +13,8 @@ export async function createEngine(canvas: HTMLCanvasElement, prefer: 'auto' | '
   MeshoptCompression.Configuration = { decoder: { url: vendor('meshopt_decoder.js') } };
   const mobile = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /macintosh/i.test(navigator.userAgent));
   const info = (gpu: string, webgpu: boolean): DeviceInfo => ({ mobile, cores: navigator.hardwareConcurrency || 4, memory: (navigator as { deviceMemory?: number }).deviceMemory ?? 4, gpu, webgpu });
-  if (prefer === 'auto' && 'gpu' in navigator) {
+  // Phones start on WebGL 2 until the WebGPU path has been confirmed on real handsets.
+  if (prefer === 'auto' && !mobile && 'gpu' in navigator) {
     try {
       const { WebGPUEngine } = await import('@babylonjs/core/Engines/webgpuEngine');
       if (await WebGPUEngine.IsSupportedAsync) {

@@ -6,7 +6,9 @@ import { Icon, setS, useGame, useT } from './kit';
 import { Button } from './kit';
 import { clamp } from '../core/math';
 
-/** Default thumb positions, in percent from the action-hand edge and the bottom. */
+/** One layout step in pixels. Steps stop shrinking on narrow screens and growing on tall ones, so buttons stay apart and within thumb reach. */
+const unit = () => ({ x: Math.max(window.innerWidth / 100, 6.4), y: Math.min(window.innerHeight / 100, 4.8) });
+/** Default thumb positions, in steps from the action-hand edge and the bottom. */
 const BASE: Record<ControlId, ButtonLayout> = {
   fire: { x: 12, y: 24, size: 78 }, aim: { x: 26, y: 13, size: 60 }, breath: { x: 25, y: 38, size: 50 }, reload: { x: 6, y: 52, size: 46 }, stance: { x: 15.5, y: 56, size: 46 }, zoom: { x: 6, y: 72, size: 44 }, device: { x: 16, y: 74, size: 44 }, pause: { x: 5, y: 90, size: 42 },
 };
@@ -29,8 +31,8 @@ export function TouchControls({ edit = false, onDone }: { edit?: boolean; onDone
   };
   const up = (e: React.PointerEvent) => { if (e.pointerId === moveId.current) { moveId.current = null; setStick(null); g?.input.touchStick(0, 0); } const p = looks.current.get(e.pointerId); if (p && p.moved < 8 && device) g?.tools.tap(e.clientX, e.clientY); looks.current.delete(e.pointerId); pinch.current = 0; };
   const btn = (id: ControlId, label: string, on: { down?: () => void; up?: () => void }, active = false) => {
-    const p = pos(id), size = p.size * s.buttonSize; const drag = (e: React.PointerEvent) => { if (!edit || !(e.buttons & 1)) return; const w = window.innerWidth, h = window.innerHeight, x = flip ? (e.clientX / w) * 100 : (1 - e.clientX / w) * 100; setS({ layout: { ...settings.get().layout, [id]: { ...p, x: clamp(x, 3, 97), y: clamp((1 - e.clientY / h) * 100, 5, 95) } } }); };
-    return <button key={id} type="button" aria-label={label} aria-pressed={active} className={`tb ${id}${edit ? ' edit' : ''}`} style={{ [flip ? 'left' : 'right']: `calc(${p.x}% - ${size / 2}px + var(--sa-${flip ? 'l' : 'r'}))`, bottom: `calc(${p.y}% - ${size / 2}px)`, width: size, height: size, opacity: edit ? 1 : s.buttonOpacity }}
+    const p = pos(id), size = p.size * s.buttonSize; const drag = (e: React.PointerEvent) => { if (!edit || !(e.buttons & 1)) return; const w = window.innerWidth, h = window.innerHeight, u = unit(), x = (flip ? e.clientX : w - e.clientX) / u.x, uy = id === 'pause' ? h / 100 : u.y; setS({ layout: { ...settings.get().layout, [id]: { ...p, x: clamp(x, 3, 97 * (w / 100 / u.x)), y: clamp((h - e.clientY) / uy, 5, 95 * (h / 100 / uy)) } } }); };
+    return <button key={id} type="button" aria-label={label} aria-pressed={active} className={`tb ${id}${edit ? ' edit' : ''}`} style={{ [flip ? 'left' : 'right']: `calc(${p.x} * max(1vw, 6.4px) - ${size / 2}px + var(--sa-${flip ? 'l' : 'r'}))`, bottom: `calc(${p.y} * ${id === 'pause' ? '1vh' : 'min(1vh, 4.8px)'} - ${size / 2}px)`, width: size, height: size, opacity: edit ? 1 : s.buttonOpacity }}
       onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); if (!edit) { on.down?.(); } }} onPointerMove={drag} onPointerUp={(e) => { e.stopPropagation(); if (!edit) on.up?.(); }} onPointerCancel={() => on.up?.()} onContextMenu={(e) => e.preventDefault()}><Icon n={ICON[id]} />{edit && <small>{label}</small>}</button>;
   };
   return <div className="touch" ref={area} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
