@@ -97,11 +97,14 @@ export class VegetationManager {
       const x = rng.gauss() * 34, z = rng.range(-28, 330), near = lane(x, z);
       if (patch.fbm(x * 0.055, z * 0.055, 2) < (near ? -0.06 : -0.16) || slope(x, z) > 0.3) continue;
       if (Math.abs(x) < 6 && z > -5 && z < 7) continue;
-      put('grass_dry', x, z, near ? rng.range(0.9, 1.5) : rng.range(1.6, 3.2), { align: 0.4 });
+      // Fewer, larger tufts with distance: at range the ground texture carries the detail.
+      const keep = z < 42 ? 1 : z < 100 ? 0.42 : 0.16; if (rng.next() > keep) continue;
+      put('grass_dry', x, z, (near ? rng.range(0.9, 1.5) : rng.range(1.6, 3.2)) * (keep < 0.2 ? 1.35 : 1), { align: 0.4 });
     }
     for (let i = 0; i < 2600 * q.vegetation; i++) {
       const x = rng.range(-120, 120), z = rng.range(-45, 400); if (lane(x, z) || slope(x, z) > 0.42 || patch.at(x * 0.03 + 9, z * 0.03) < -0.1) continue;
-      if (rng.next() < 0.68) put('bush_low', x, z, rng.range(1.6, 3.4)); else put('shrub_green', x, z, rng.range(0.7, 1.5));
+      if (z > 150 && rng.next() < 0.45) continue;
+      if (rng.next() < 0.78) put('bush_low', x, z, rng.range(1.6, 3.4)); else put('shrub_green', x, z, rng.range(0.7, 1.5));
     }
     for (const [x, z, s] of [[-11.5, 9, 1.5], [14.5, 17, 1.7], [-24, 47, 1.75], [25, 78, 1.6], [-26, 104, 1.9], [24.5, 140, 1.8], [-25, 168, 1.6], [27, 205, 2.0], [-27, 262, 1.9], [26, 286, 1.7], [17, -13, 1.8], [-19, -10, 1.6], [31, 30, 1.5]] as const)
       put('tree', x, z, s, { sink: 0.05 });
@@ -109,10 +112,10 @@ export class VegetationManager {
     // Build instance groups: bands down range, detailed models only near the firing line.
     for (const [f, list] of items) {
       const cells = new Map<string, Item[]>();
-      for (const it of list) { const near = it.z < 34 && Math.abs(it.x) < 40, key = `${it.variant}|${near ? 'n' : Math.floor((it.z + 60) / 85)}|${near ? 0 : it.x < 0 ? 'l' : 'r'}`; let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(it); }
+      for (const it of list) { const reach = f === 'grass_dry' ? 13 : f === 'shrub_green' ? 24 : 34, near = it.z < reach && it.z > -reach && Math.abs(it.x) < reach * 1.2, key = `${it.variant}|${near ? 'n' : Math.floor((it.z + 60) / 85)}|${near ? 0 : it.x < 0 ? 'l' : 'r'}`; let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(it); }
       for (const [key, c] of cells) {
         const near = key.includes('|n|'), v = this.models.get(f)?.[c[0]!.variant]; if (!v) continue;
-        const cliff = f.startsWith('cliff'), src = v.lods[(near || cliff) && q.highModels ? 0 : f === 'tree' && q.name !== 'low' && c[0]!.z < 120 ? 0 : 1]!;
+        const cliff = f.startsWith('cliff'), src = v.lods[(near || cliff) && q.highModels ? 0 : f === 'tree' && q.highModels && c[0]!.z < 80 ? 0 : 1]!;
         const buf = new Float32Array(c.length * 16); c.forEach((it, i) => it.m.copyToArray(buf, i * 16));
         for (const s of src) {
           const g = s.clone(`${f}:${key}`, null, true)!; g.makeGeometryUnique(); g.setEnabled(true); g.isPickable = false; g.receiveShadows = f !== 'grass_dry' || near;
