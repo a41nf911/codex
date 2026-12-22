@@ -47,7 +47,6 @@ export { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 export { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 export { MeshoptCompression } from '@babylonjs/core/Meshes/Compression/meshoptCompression';
 export { Tools } from '@babylonjs/core/Misc/tools';
-export { CreateScreenshotUsingRenderTargetAsync } from '@babylonjs/core/Misc/screenshotTools';
 export { Logger } from '@babylonjs/core/Misc/logger';
 
 import '@babylonjs/core/Meshes/thinInstanceMesh';

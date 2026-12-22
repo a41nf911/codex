@@ -1,4 +1,4 @@
-import { Color3, FreeCamera, Matrix, Mesh, PBRBaseMaterial, MeshBuilder, Quaternion, Scene, StandardMaterial, Vector2, Vector3, CreateScreenshotUsingRenderTargetAsync } from './babylon';
+import { Color3, FreeCamera, Matrix, Mesh, PBRBaseMaterial, MeshBuilder, Quaternion, Scene, StandardMaterial, Vector2, Vector3 } from './babylon';
 import type { EngineHandle } from './EngineManager';
 import { MaterialLibrary } from './materials';
 import { log } from '../core/log';
@@ -117,7 +117,11 @@ export class Game {
   setZoom(v: number) { this.zoomLevel = clamp(v, 0, 1); const [a, b] = this.gear.spec.zoom; this.scope.zoom = a * Math.pow(b / a, this.zoomLevel); this.audio.mechanism('zoom'); } get zoomFraction() { return this.zoomLevel; }
   setStance(s: 0 | 1 | 2) { this.stance = s; game.set({ stance: s }); this.audio.mechanism('raise'); }
   replayTo(i: number) { this.replay.start(i); game.set({ replayIndex: this.replay.index }); } replayView(v: number) { this.replay.view = v; game.set({ replayView: v }); } replaySlow(v: boolean) { this.replay.slow = v; game.set({ replaySlow: v }); }
-  async capture(): Promise<string> { const e = this.handle.engine, w = e.getRenderWidth(), h = e.getRenderHeight(), k = Math.min(3, 2560 / w); return CreateScreenshotUsingRenderTargetAsync(e, this.camera, { width: Math.round(w * k), height: Math.round(h * k) }, 'image/png', 4, true); }
+  /** Draws one large frame with full processing and returns it as a PNG data address. */
+  capture(): Promise<string> {
+    const e = this.handle.engine, before = e.getHardwareScalingLevel(), k = Math.min(1, Math.max(0.4, e.getRenderWidth() / 2560)); e.setHardwareScalingLevel(before * k);
+    try { for (let i = 0; i < 2; i++) { e.beginFrame(); this.frame(0); e.endFrame(); } return Promise.resolve(this.canvas.toDataURL('image/png')); } finally { e.setHardwareScalingLevel(before); }
+  }
   drag(x: number, y: number) { const g = game.get(); if (g.screen === 'showroom') { this.gear.autoSpin = false; this.gear.yaw -= x * 0.008; this.gear.pitch = clamp(this.gear.pitch - y * 0.006, -1.2, 1.2); } else if (g.device) this.tools.drag(x, y); else if (g.screen === 'photo') { this.yaw += x * 0.003; this.pitch = clamp(this.pitch + y * 0.003, -1.4, 1.4); } }
   pinch(ratio: number) { const g = game.get(); if (g.screen === 'showroom') this.gear.dist = clamp(this.gear.dist / ratio, 0.45, 1.6); else this.setZoom(this.zoomLevel + Math.log2(ratio) * 0.55); }
 

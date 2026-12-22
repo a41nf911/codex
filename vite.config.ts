@@ -23,13 +23,22 @@ function serviceWorker(): Plugin {
     const sw = readFileSync('src/pwa/sw.js', 'utf8').replace('__VERSION__', h.digest('hex').slice(0, 12)).replace("['__SHELL__']", JSON.stringify(shell)).replace("['__ASSETS__']", JSON.stringify(heavy)); writeFileSync(path.join(root, 'sw.js'), sw);
   } };
 }
+/** Strict content policy for released builds. Styles stay inline-capable because React sets style attributes. */
+function contentPolicy(): Plugin {
+  const csp = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; worker-src 'self' blob:; manifest-src 'self'; base-uri 'none'; form-action 'none'";
+  return { name: 'prx-csp', apply: 'build', transformIndexHtml: (html) => (process.env.PRX_PREVIEW === '1' ? html : html.replace('<meta charset="utf-8" />', `<meta charset="utf-8" />\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`)) };
+}
 export default defineConfig({
   base: './',
-  plugins: [react(), vendor(), serviceWorker()],
+  plugins: [react(), contentPolicy(), vendor(), serviceWorker()],
   define: { __PREVIEW__: JSON.stringify(process.env.PRX_PREVIEW === '1'), __BUILD__: JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? 'dev') },
   build: { target: 'es2022', assetsDir: 'app', chunkSizeWarningLimit: 6000,
     // The engine ships each shader as its own module; two bundles load far faster than two hundred files.
-    rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'shaders-webgpu', test: /[\\/]Shaders(WGSL)[\\/]/ }, { name: 'shaders-webgl', test: /[\\/]Shaders[\\/]/ }, { name: 'webgpu', test: /[\\/](webgpuEngine|WebGPU)/ }, { name: 'engine', test: /@babylonjs[\\/](core|loaders)/ }] } } } },
+    rolldownOptions: { output: { codeSplitting: { groups: [
+      // Browsers without WebGPU should not download its shaders, so only the preview build, which limits file count, packs them.
+      ...(process.env.PRX_PREVIEW === '1' ? [{ name: 'shaders-webgpu', test: /[\\/]ShadersWGSL[\\/]/ }] : []),
+      { name: 'shaders-webgl', test: /[\\/]Shaders[\\/]/ }, { name: 'engine', test: (id: string) => /@babylonjs[\\/](core|loaders)/.test(id) && !/webgpu|ShadersWGSL/i.test(id) },
+    ] } } } },
   server: { host: true },
   test: { include: ['tests/unit/**/*.test.ts'] },
 } as Parameters<typeof defineConfig>[0]);

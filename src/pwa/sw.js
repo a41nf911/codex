@@ -15,7 +15,7 @@ self.addEventListener('activate', (e) => {
 });
 async function cacheAll(report) {
   const c = await caches.open(CACHE); let n = 0;
-  for (const f of ASSETS) { if (!(await c.match(f))) await c.add(f); report?.(++n / ASSETS.length); }
+  for (const f of ASSETS) { if (!(await c.match(f, { ignoreVary: true }))) await c.add(f); report?.(++n / ASSETS.length); }
 }
 self.addEventListener('message', (e) => {
   const port = e.ports[0], d = e.data;
@@ -25,6 +25,6 @@ self.addEventListener('message', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  if (e.request.mode === 'navigate') { e.respondWith(fetch(e.request).catch(() => caches.match('./'))); return; }
-  e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r ?? fetch(e.request)));
+  if (e.request.mode === 'navigate') { e.respondWith(fetch(e.request).catch(() => caches.match('./', { ignoreVary: true }))); return; }
+  e.respondWith(caches.match(e.request, { ignoreSearch: true, ignoreVary: true }).then((r) => r ?? fetch(e.request)));
 });
