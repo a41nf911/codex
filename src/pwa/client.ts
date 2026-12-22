@@ -2,7 +2,7 @@ import { game } from '../core/state';
 import { log } from '../core/log';
 
 let reg: ServiceWorkerRegistration | null = null;
-export const offlineSupported = () => 'serviceWorker' in navigator && window.isSecureContext && import.meta.env.PROD;
+export const offlineSupported = () => 'serviceWorker' in navigator && window.isSecureContext && import.meta.env.PROD && !__PREVIEW__;
 /** Registers the worker and reports waiting updates. Quietly does nothing where the browser refuses it. */
 export async function startPwa(): Promise<boolean> {
   if (!offlineSupported()) return false;

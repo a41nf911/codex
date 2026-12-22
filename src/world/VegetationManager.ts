@@ -40,7 +40,9 @@ export class VegetationManager {
   static readonly FILES = ['boulder_a', 'boulder_b', 'boulder_c', 'cliff_a', 'cliff_b', 'stones', 'bush_low', 'grass_dry', 'shrub_green', 'tree'] as const;
 
   async load(file: (typeof VegetationManager.FILES)[number]): Promise<void> {
-    const c = await LoadAssetContainerAsync(`assets/models/${file}.glb`, this.scene);
+    const url = `assets/models/${file}.glb`; let source = url;
+    if (__PREVIEW__) { const r = await fetch(`${url}.json`); if (!r.ok) throw new Error(`${file}: ${r.status}`); source = `data:;base64,${((await r.json()) as { glb: string }).glb}`; }
+    const c = await LoadAssetContainerAsync(source, this.scene, { pluginExtension: '.glb' });
     c.addAllToScene();
     const byNode = new Map<string, Mesh[]>();
     for (const m of c.meshes) {
