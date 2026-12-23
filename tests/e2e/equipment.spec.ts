@@ -25,13 +25,14 @@ test('a target that was hit stays down until the next round', async ({ page }) =
   });
   expect(r.hit).toHaveLength(10); expect(r.later).toEqual(r.hit); expect(r.left).toBe(r.all - 11); expect(r.back).toEqual([]); expect(r.again).toBe(r.all); expect(r.pot).toBe(true); expect(r.kept).toBe(true);
 });
-test('clearing everything ends a challenge early and gives practice a new round', async ({ page }) => {
+test('clearing everything ends a challenge early, and practice waits for the player', async ({ page }) => {
   await open(page); const r = await page.evaluate(() => {
     const fell = () => { for (const l of g.targets.live) g.targets.fling(l, new g.camera.position.constructor(0, 0, 1), 1, { x: 0, y: 1 }); for (const p of g.props.props) p.alive = false; for (const b of g.blocks.blocks) b.hit = true; }, out: any = {};
     for (const id of ['precision', 'environment', 'timed', 'gallery', 'siege']) { g.play(id); step(70); g.act('fire'); step(30); const t = store.get().timeLeft; fell(); step(300); out[id] = [store.get().screen, store.get().result?.cleared, store.get().score > 0, t]; }
-    g.play('free'); step(60); const all = g.targetsLeft(); fell(); step(30); const empty = [g.targetsLeft(), store.get().notice]; step(60 * 5); return { out, all, empty, after: g.targetsLeft(), screen: store.get().screen };
+    g.play('free'); step(60); const all = g.targetsLeft(); fell(); step(30); store.set({ hits: 1 }); step(60 * 60 * 15); return { out, all, empty: g.targetsLeft(), screen: store.get().screen };
   });
-  for (const [id, v] of Object.entries(r.out) as [string, any[]][]) expect(v.slice(0, 3), id).toEqual(['results', true, true]); expect(r.empty).toEqual([0, 'cleared']); expect(r.after).toBe(r.all); expect(r.screen).toBe('play');
+  for (const [id, v] of Object.entries(r.out) as [string, any[]][]) expect(v.slice(0, 3), id).toEqual(['results', true, true]); expect(r.empty).toBe(0); expect(r.screen).toBe('play'); await expect(page.locator('.timer')).toHaveCount(0);
+  await page.locator('.notice.again button').click(); const next = await page.evaluate(() => { step(20); return { left: g.targetsLeft(), screen: store.get().screen }; }); expect(next.left).toBeGreaterThanOrEqual(r.all); expect(next.screen).toBe('play'); await expect(page.locator('.notice.again')).toHaveCount(0);
 });
 test('the controls survive a burst that knocks over every kind of target', async ({ page }) => {
   const errors = await open(page); for (const id of ['p25a', 'e100', 's100a', 'g75a', 'r0', 'm122']) { await page.evaluate((k) => { const p = g.targets.position(k).clone(); for (const h of g.targets.blast(p, 0.3, 1)) g.award(h); }, id); await expect(page.locator('.last')).toBeVisible(); await page.waitForTimeout(60); }

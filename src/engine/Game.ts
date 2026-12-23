@@ -51,8 +51,6 @@ interface Beam { t: number; d: Vector3; eye: Vector3; dir: Vector3; spec: Equipm
 
 /** How far energy beams reach, metres. */
 const REACH = 3200;
-/** Seconds between clearing the practice range and the next set of targets. */
-const FRESH = 4;
 /** Longest flight of a launched round, seconds. */
 const LIFE = 14;
 /** Application Manager: owns every system and runs the frame. */
@@ -152,19 +150,17 @@ export class Game {
     this.pos.set(0, 0, -0.15); this.yaw = 0; this.pitch = 0.01; this.vel = { x: 0, z: 0 }; this.stance = 0; this.breath = 1; this.gear.ammo = this.gear.spec.capacity; this.gear.reloading = 0; this.gear.heat = 0; this.gear.hot = false; this.newRecord(id);
     game.set({ mode: id, score: 0, shots: 0, hits: 0, streak: 0, result: null, lastHit: null, notice: '', left: this.targetsLeft(), stance: 0, device: null, timeLeft: d.seconds, shotsLeft: d.shots }); this.setScreen('play');
   }
-  private standUp() { this.props.reset(); this.targets.reset(); this.blocks.reset(); this.freshT = 0; }
-  private freshT = 0;
+  private standUp() { this.props.reset(); this.targets.reset(); this.blocks.reset(); }
   /** Whole range standing again without leaving practice. Score and position are kept. */
   freshRound() { const g = game.get(); if (g.screen !== 'play' || !this.open) return; this.clearFlying(); this.fuses = []; this.standUp(); game.set({ notice: 'fresh', left: this.targetsLeft() }); }
   /** Practice and sandbox have no end of their own. */
   private get open() { return !this.run.def.stars; }
   /** Targets of this round that nobody has hit yet. Flying clays are not counted: they keep coming. */
   targetsLeft() { const c = (k: TargetKind) => this.run.counts(k); return this.targets.standing(c) + this.props.standing(c) + (c('block') ? this.blocks.standing() : 0); }
-  /** When nothing is left, a challenge ends early with a bonus and practice sets up a new round. */
-  private cleared(dt: number) {
-    if (this.freshT > 0) { if ((this.freshT -= dt) <= 0) this.freshRound(); return; }
-    if (this.run.done || !this.run.started || this.flying.length || this.fuses.length || this.waiting.length || this.targetsLeft()) return;
-    if (this.open) { this.freshT = FRESH; game.set({ notice: 'cleared' }); } else if (this.run.def.clayRate === 0) { this.run.clear(); game.set({ score: this.run.score, notice: 'cleared' }); }
+  /** When nothing is left, a challenge ends early with a bonus. Practice has no clock: it waits until the player asks for a new round. */
+  private cleared() {
+    if (this.open || this.run.done || !this.run.started || this.flying.length || this.fuses.length || this.waiting.length || this.targetsLeft()) return;
+    if (this.run.def.clayRate === 0) { this.run.clear(); game.set({ score: this.run.score, notice: 'cleared' }); }
   }
   private newRecord(mode: ModeId) { const w = this.weather.state; this.record = { id: `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`, start: Date.now(), seconds: 0, mode, equipment: this.gear.spec.id, score: 0, stars: 0, completed: false, shots: [], env: { wind: w.windNow, temp: w.temp, humidity: w.humidity, pressure: w.pressure, time: w.time } }; }
   /** Stores the session if anything was fired. */
@@ -272,7 +268,7 @@ export class Game {
       const d = b.subtract(f.prev), l = Math.max(0.5, d.length()), mine = this.cine?.f === f; f.trace.setEnabled(show && !mine && f.age > 0.015); f.trace.position.copyFrom(b); f.trace.lookAt(b.add(d)); const w = (f.group ? 0.5 : 1) * (1 + Vector3.Distance(b, this.camera.position) * 0.018 * (this.gear.aim > 0.5 ? 0.35 : 1)); f.trace.scaling.set(w, w, Math.min(2.4, l)); f.prev.copyFrom(b);
       if (f.slug) { f.slug.position.copyFrom(b); f.slug.lookAt(b.add(new Vector3(f.vel.x, f.vel.y, f.vel.z))); f.slug.rotate(Vector3.Forward(), f.age * 40); if (sp.launcher && (f.smoke -= dt) <= 0) { f.smoke = 0.02; this.fx.smoke(b); } }
     }
-    this.flying = this.flying.filter((f) => f.age !== Infinity); this.flying.push(...born); if (!this.flying.length && !this.fuses.length && !this.waiting.length && this.gear.cycle < 0.3) { this.cleared(0); this.run.settle(); }
+    this.flying = this.flying.filter((f) => f.age !== Infinity); this.flying.push(...born); if (!this.flying.length && !this.fuses.length && !this.waiting.length && this.gear.cycle < 0.3) { this.cleared(); this.run.settle(); }
     for (const q of this.fuses) if ((q.t -= dt) <= 0) this.breakProp(q.id, q.dir); this.fuses = this.fuses.filter((q) => q.t > 0);
   }
   private fuses: { id: string; t: number; dir: Vector3 }[] = []; private shake = 0; private cine: Cine | null = null; private nextCine = 0;
@@ -357,7 +353,7 @@ export class Game {
     // The hall is closed: weather changes stay outside.
     if (currentLand() === 4) Object.assign(this.weather.target, { wind: 0, gust: 0, rain: 0, fog: 0, dust: 0 });
     this.weather.update(simDt); const w = this.weather.state; windUniform.x = w.windX; windUniform.z = w.windZ; windUniform.time += dt;
-    if (live) { this.run.tick(simDt); this.targets.update(simDt, this.weather.windAt(60)); this.props.update(simDt); if (this.charging > 0) { const c = this.gear.spec.laser?.charge ?? 1; this.gear.charge = 1 - Math.max(0, (this.charging -= simDt)) / c; if (this.charging <= 0) { this.gear.charge = 0; this.shoot(true); } } if (this.freshT > 0) this.cleared(simDt); this.release(simDt); this.flight(simDt); this.inspecting = Math.max(0, this.inspecting - dt); if (this.record) this.record.seconds += simDt; } else if (g.screen === 'menu') this.targets.update(dt, this.weather.windAt(60));
+    if (live) { this.run.tick(simDt); this.targets.update(simDt, this.weather.windAt(60)); this.props.update(simDt); if (this.charging > 0) { const c = this.gear.spec.laser?.charge ?? 1; this.gear.charge = 1 - Math.max(0, (this.charging -= simDt)) / c; if (this.charging <= 0) { this.gear.charge = 0; this.shoot(true); } } this.release(simDt); this.flight(simDt); this.inspecting = Math.max(0, this.inspecting - dt); if (this.record) this.record.seconds += simDt; } else if (g.screen === 'menu') this.targets.update(dt, this.weather.windAt(60));
 
     const ray = this.gear.spec.laser; this.beams.charge(this.charging > 0 && ray && this.gear.aim < 0.6 && live ? this.gear.muzzle() : null, this.gear.charge, ray?.tints[0] ?? [1, 1, 1]); this.beams.update(this.paused ? 0 : dt * this.pace(), this.camera);
     this.debris.update(this.paused ? 0 : dt * this.pace(), (x, z) => (onSlab(x, z) ? SLAB_TOP : terrainHeight(x, z)));

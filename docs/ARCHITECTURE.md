@@ -18,7 +18,7 @@
 
 **Energy beams.** `Game.beam` walks the sight line in short steps against the same targets, rocks and ground as a projectile, then bursts where it stops. `BeamManager` draws the beam, flash and rings and has no effect on play.
 
-**Rounds.** A target that was hit stays down until `standUp` runs, which only a new round does. When `targetsLeft` reaches zero, a challenge ends early with a bonus for unused shots or seconds, and practice sets up a new round after four seconds. Clay discs are launched continuously and are not counted.
+**Rounds.** A target that was hit stays down until `standUp` runs, which only a new round does. When `targetsLeft` reaches zero, a challenge ends early with a bonus for unused shots or seconds, and practice, which has no clock, waits for the New round button. Clay discs are launched continuously and are not counted.
 
 **Renderers.** WebGPU is tried first on desktop and WebGL 2 is used otherwise. Phones start on WebGL 2. Custom shaders are written in GLSL and translated for WebGPU in the browser by self-hosted compilers in `vendor/`.
 
