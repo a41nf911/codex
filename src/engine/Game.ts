@@ -9,7 +9,7 @@ import { Rng, Noise2 } from '../core/rng';
 import { settings } from '../core/settings';
 import { game, type Device, type Screen } from '../core/state';
 import { TIME_PRESETS, WeatherSim, type WeatherPreset, type WeatherTargets } from '../sim/weather';
-import { airThickness, MAX_AGE, STEP, stepProjectile, type ProjectileState, type ShotTuning } from '../sim/projectile';
+import { airThickness, highLift, MAX_AGE, STEP, stepProjectile, type ProjectileState, type ShotTuning } from '../sim/projectile';
 import { solveAim } from '../sim/aim';
 import { FORT, fortBase, fortFloor, fortTest } from '../sim/castle';
 import { currentLand, gravelMask, LAND, setLand, solidHeight, terrainHeight, terrainNormal, type PlaceId } from '../sim/terrain';
@@ -215,8 +215,8 @@ export class Game {
   }
   private inspecting = 0;
   /** Distance along the sight line to the first target, breakable, rock or ground. Changes nothing. */
-  private sightline(): { dist: number; target: string | null } | null {
-    const o = this.camera.position.clone(), d = this.camera.getDirection(Vector3.Forward()), end = o.add(d.scale(REACH)), hit = this.meet(o, end, 0, true), max = hit ? hit.t * REACH : REACH, a = new Vector3(), b = o.clone();
+  private sightline(o = this.camera.position.clone(), d = this.camera.getDirection(Vector3.Forward())): { dist: number; target: string | null } | null {
+    const end = o.add(d.scale(REACH)), hit = this.meet(o, end, 0, true), max = hit ? hit.t * REACH : REACH, a = new Vector3(), b = o.clone();
     for (let s = 0; s < max; ) {
       const from = s; s = Math.min(max, s + (s < 420 ? 1.2 : 4)); a.copyFrom(b); d.scaleToRef(s, b); b.addInPlace(o); const rock = s < 440 ? this.stone(a, b) : null; if (rock) return { dist: Vector3.Distance(o, rock.at), target: null };
       if (b.y < solidHeight(b.x, b.z)) { let lo = from, hi = s; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (o.y + d.y * m < solidHeight(o.x + d.x * m, o.z + d.z * m)) hi = m; else lo = m; } return { dist: lo, target: null }; }
@@ -257,11 +257,11 @@ export class Game {
   private launch(o: Vector3, d: Vector3, speed: number, eye: Vector3, dir: Vector3, spec: EquipmentSpec): Flying { return { pos: { x: o.x, y: o.y, z: o.z }, vel: { x: d.x * speed, y: d.y * speed, z: d.z * speed }, age: 0, prev: o.clone(), path: [o.x, o.y, o.z], ticks: 0, eye, dir, speed0: speed, windAt0: this.weather.state.windNow, trace: this.trace(), spec, group: null, ghost: false, slug: spec.launcher ? this.slug(spec.launcher.size, spec.launcher.shape) : null, leafed: false, smoke: 0, sung: false }; }
   /** Launcher sight: finds the arc that reaches whatever is under the crosshair if there were no wind. Wind is left to the player. */
   private arc(eye: Vector3, dir: Vector3, up: Vector3, sp: EquipmentSpec, known = 0): number {
-    const ray = known || (this.targets.rayDistance(eye, dir, 1700)?.dist ?? 1500), wall = known ? null : fortTest(eye, eye.add(dir.scale(ray)), currentLand()), p = known ? Infinity : this.props.sighted(eye, dir), far = wall ? ray * wall.t : ray, dist = p < far + 40 ? p : far;
+    const seen = known ? null : this.sightline(eye, dir), far = known || Math.min(1700, seen?.dist ?? 1500), p = known || seen?.target ? Infinity : this.props.sighted(eye, dir), dist = p < far + 40 ? p : far;
     const off = (a: number) => { const v = dir.scale(Math.cos(a)).add(up.scale(Math.sin(a))).scale(sp.shot.speed), q: ProjectileState = { pos: { x: 0, y: 0, z: 0 }, vel: { x: v.x, y: v.y, z: v.z }, age: 0 }; const shot = this.tune(sp); while (q.age < LIFE && q.pos.x * dir.x + q.pos.y * dir.y + q.pos.z * dir.z < dist) stepProjectile(q, shot, { x: 0, z: 0 }); return q.pos.x * up.x + q.pos.y * up.y + q.pos.z * up.z - SCOPE.y; };
     if (sp.launcher?.high && currentLand() !== 4) {
-      // High road: up steeply and down on top. Exact for the game's constant pull, then trued up against a stepped flight.
-      const X = Math.max(4, Math.hypot(dir.x, dir.z) * dist), Y = dir.y * dist + SCOPE.y, g = sp.shot.pull, v2 = sp.shot.speed ** 2, rise = Math.atan2(dir.y, Math.hypot(dir.x, dir.z)), up2 = Math.atan((v2 + Math.sqrt(Math.max(0, v2 * v2 - g * (g * X * X + 2 * Y * v2)))) / (g * X)); return up2 - rise;
+      // High road: up steeply and down on top.
+return highLift(sp.shot, Math.max(4, Math.hypot(dir.x, dir.z) * dist), dir.y * dist + SCOPE.y) - Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
     }
     let a = 0, b = (sp.shot.pull * dist) / (2 * sp.shot.speed ** 2), fa = off(a), fb = off(b); for (let i = 0; i < 6 && Math.abs(fb) > 0.03 && fb !== fa; i++) { const c = clamp(b - (fb * (b - a)) / (fb - fa), -0.1, 0.75); a = b; fa = fb; b = c; fb = off(b); } return b;
   }
@@ -287,7 +287,7 @@ export class Game {
         const hit = this.meet(a, b, sp.push, false), rock = this.stone(a, b);
         if (rock && (!hit || rock.t < hit.t)) { this.chip(rock, sp); this.land(f, null, rock.at, rock.wood ? 'block' : 'rock'); if (!rock.wood) this.glance(f, rock.at, rock.normal, born); over = true; }
         else if (hit) { this.land(f, hit, new Vector3(hit.at.x, hit.at.y, hit.at.z), hit.kind); over = true; }
-        else if (sp.launcher && this.props.fuse(b)) { this.land(f, null, b.clone(), 'ground'); over = true; }
+        else if (sp.launcher && (this.props.fuse(b) || this.beasts.close(b))) { this.land(f, null, b.clone(), 'ground'); over = true; }
         else if (b.y < g) { const ga = terrainHeight(a.x, a.z), t = clamp((a.y - ga) / (a.y - ga - (b.y - g) || 1), 0, 1), at = Vector3.Lerp(a, b, t), n = terrainNormal(at.x, at.z), steep = n.y < 0.86; this.land(f, null, at, steep ? 'rock' : 'ground'); if (steep) this.glance(f, at, new Vector3(n.x, n.y, n.z), born); over = true; }
         else if (f.age > life) { this.land(f, null, b.clone(), null); over = true; }
         else if (!f.leafed) for (const c of this.plants.crowns) if ((b.x - c.x) ** 2 + (b.y - c.y) ** 2 + (b.z - c.z) ** 2 < c.r * c.r) { f.leafed = true; this.fx.rustle(b, c.r); this.audio.rustle(b); break; }
@@ -344,6 +344,15 @@ export class Game {
   private guide: { id: string; dx: number; dy: number; at: Vector3; move: Vector3; seen: number; time: number } | null = null; private guideT = 0;
   /** Receives the aiming point every frame: place on the screen in percent, and whether the crosshair is on it. */
   onGuide: ((p: { x: number; y: number; tx: number; ty: number; on: boolean } | null) => void) | null = null;
+  /** Receives, every frame, where the animals in view appear on the screen, in percent. */
+  onSpots: ((p: { x: number; y: number }[]) => void) | null = null; private shownSpots = 0;
+  /** Small marks over animals in clear view, like a spotter pointing them out. Practice and the predator challenge only. */
+  private spotter() {
+    if (!this.onSpots) return; const out: { x: number; y: number }[] = [], id = this.run.def.id; if (settings.get().spotter && game.get().screen === 'play' && !this.cine && !game.get().device && (this.open || id === 'hunt')) {
+      const aim = this.gear.aim, wide = this.handle.engine.getAspectRatio(this.camera), lens = (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * 47; if (aim < 0.15 || aim > 0.85) for (const b of this.beasts.visible()) { if (!b.clear) continue; const c = this.beasts.centre(b); c.y += b.shape.toes.height * 0.75; const s = this.onScreen(c); if (!s || s.x < 1 || s.x > 99 || s.y < 2 || s.y > 98 || (aim > 0.6 && Math.hypot((s.x - 50) * wide, s.y - 50) > lens)) continue; out.push(s); }
+    }
+    if (out.length || this.shownSpots) this.onSpots(out); this.shownSpots = out.length;
+  }
   /** Everything that can be hit now, with its size. */
   private *marksInView(): Generator<{ id: string; at: Vector3; r: number }> {
     for (const t of this.targets.upright()) yield t; for (const p of this.props.props) if (p.alive) yield { id: p.id, at: new Vector3(p.mesh.position.x, p.mesh.position.y + p.h / 2, p.mesh.position.z), r: Math.min(p.r, p.h / 2) }; for (const b of this.crew.visible()) yield { id: b.post.id, at: this.crew.centre(b), r: 0.2 }; for (const b of this.beasts.visible()) yield { id: b.id, at: this.beasts.centre(b), r: 0.16 };
@@ -384,7 +393,7 @@ export class Game {
   /** Looks ahead along the same rules the shot will follow. An outstanding hit far away earns the slow camera. */
   private follow(f: Flying) {
     const q: ProjectileState = { pos: { ...f.pos }, vel: { ...f.vel }, age: 0 }, a = new Vector3(), b = new Vector3(), life = f.spec.launcher ? LIFE : MAX_AGE, shot = this.tune(f.spec); let hit: TargetHit | null = null;
-    while (q.age < life) { a.set(q.pos.x, q.pos.y, q.pos.z); stepProjectile(q, shot, this.weather.windAt(q.pos.z)); b.set(q.pos.x, q.pos.y, q.pos.z); hit = this.meet(a, b, 0, true); if (hit || (f.spec.launcher && this.props.fuse(b)) || b.y < solidHeight(b.x, b.z) || this.stone(a, b)) break; }
+    while (q.age < life) { a.set(q.pos.x, q.pos.y, q.pos.z); stepProjectile(q, shot, this.weather.windAt(q.pos.z)); b.set(q.pos.x, q.pos.y, q.pos.z); hit = this.meet(a, b, 0, true); if (hit || (f.spec.launcher && (this.props.fuse(b) || this.beasts.close(b))) || b.y < solidHeight(b.x, b.z) || this.stone(a, b)) break; }
     const near = f.spec.launcher ? this.props.near(b, f.spec.launcher.radius).some((p) => p.home.z > 90) || this.beasts.near(b, f.spec.launcher.radius).length > 0 : false; if (!near && !(hit && hit.dist >= 95 && (hit.kind === 'far' || hit.kind === 'barrel' || (hit.kind === 'thief' && hit.inner) || (hit.kind === 'beast' && this.beasts.calm(hit.id)) || this.targets.precise(hit)))) return;
     this.nextCine = this.t + 14; if (!f.slug) f.slug = this.slug(0.42); const size = hit?.kind === 'far' || b.z > 380 ? 5 + b.z / 90 : f.spec.launcher ? 2.6 : 1; this.cine = { f, pace: clamp(q.age / (f.spec.launcher ? 2.6 : 1.9), 0.06, 2.4), phase: 'fly', t: 0, end: b.clone(), dir: f.dir.clone(), size, look: b.clone() }; game.set({ cine: true });
   }
@@ -436,7 +445,7 @@ export class Game {
     this.gear.update(this.cine ? 0 : dt, pose, swing, this.speed, s.reducedMotion); const seen = !this.cine && !(pose === 'hidden' && this.gear.rig.position.y < -0.7); if (this.gear.model.root.isEnabled() !== seen) this.gear.model.root.setEnabled(seen); if (this.cine) this.gear.model.stand?.setEnabled(false);
     if (g.screen === 'menu') this.menuCamera(dt); else if (g.screen === 'photo') this.photoCamera(dt, look); else if (g.screen === 'replay') this.replay.update(dt, this.camera); else if (g.screen === 'showroom') { this.camera.position.set(-1.7, 1.5, -1.7); Quaternion.RotationYawPitchRollToRef(0.5, 0.04, 0, this.camera.rotationQuaternion!); this.camera.fov = 0.72; } else if (this.cine && live) this.cineCamera(dt); else this.placeCamera(dt);
     this.camera.computeWorldMatrix(); this.lighting.update(w, this.paused && g.screen !== 'photo' ? 0.016 : dt); this.terrain.update(this.lighting.sunDir, w.wetness, this.lighting.moonlit, currentLand() === 4 ? NO_AIR : this.lighting.air); this.lighting.localShade = this.terrain.shadeAt(this.camera.position.x, this.camera.position.z + 12); this.facility.update(dt, this.weather, this.lighting.night); this.venue.update(currentLand(), this.lighting.night); this.castle.update(this.paused ? 0 : dt, w.windNow, this.lighting.night); this.targets.setNight(this.lighting.night); this.lib.setWetness(w.wetness * 0.6); this.fx.update(this.paused && g.screen !== 'replay' ? 0 : dt, this.camera, w, this.lighting.sunStrength + 0.3 * (1 - this.lighting.night), underRoof(this.camera.position.x, this.camera.position.z));
-    this.assist(simDt);
+    this.assist(simDt); this.spotter();
     const aim = this.cine ? 0 : this.gear.aim, lensH = (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * this.handle.engine.getRenderHeight(), heat = clamp((w.temp - 18) / 16, 0, 1) * this.lighting.sunStrength * (1 - w.rain); const subj = aim > 0.3 ? this.subject() : 100;
     this.scope.focus = this.autoFocus ? subj : this.focusSet; this.scope.update(dt, smoothstep(0.55, 0.98, aim), this.camera.position, this.camera.rotationQuaternion!, new Vector2(swing.x / Math.max(dt, 0.004), swing.y / Math.max(dt, 0.004)), this.gear.kick * this.gear.spec.kick, heat, subj, lensH, s.reducedMotion);
     this.tools.update(dt, this.rangeUp > 0.35, { x: Math.cos(this.stride * 0.5) * 0.004 * this.speed, y: Math.sin(this.stride) * 0.004 * this.speed }); this.post.update(this.lighting.exposure, smoothstep(0.4, 1, aim) * (live || g.screen === 'pause' ? 1 : 0), 0.5 * (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * 1.12, this.lighting.night);

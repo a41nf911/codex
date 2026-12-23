@@ -16,7 +16,7 @@ describe('fictional projectile', () => {
   it('repeats exactly for the same input', () => expect(fly({ x: 3, z: 1 })).toEqual(fly({ x: 3, z: 1 })));
   it('falls, slows and drifts with the wind', () => { const a = fly(), b = fly({ x: 5, z: 0 }); expect(a.pos.y).toBeLessThan(1.6); expect(a.vel.z).toBeLessThan(shot.speed); expect(a.pos.x).toBe(0); expect(b.pos.x).toBeGreaterThan(0.05); });
   it('drops more with distance and has a finite life', () => { expect(dropAt(shot, 200)).toBeGreaterThan(dropAt(shot, 100)); expect(MAX_AGE).toBeLessThan(10); });
-  it('gives every item a small upward launch angle', () => { for (const e of EQUIPMENT) { const l = launchLift(e.shot, e.homeDistance, 0.05); expect(l).toBeGreaterThan(0); expect(l).toBeLessThan(0.05); } });
+  it('gives every item a small upward launch angle', () => { for (const e of EQUIPMENT.filter((q) => !q.launcher?.high)) { const l = launchLift(e.shot, e.homeDistance, 0.05); expect(l).toBeGreaterThan(0); expect(l).toBeLessThan(0.05); } });
 });
 describe('target shapes', () => {
   it('scores rings from ten to zero', () => { expect(ringScore(0, 0.2)).toBe(10); expect(ringScore(0.199, 0.2)).toBe(1); expect(ringScore(0.21, 0.2)).toBe(0); expect(isInnerTen(0, 0.2)).toBe(true); });

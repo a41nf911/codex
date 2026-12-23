@@ -53,3 +53,8 @@ export function dropAt(t: ShotTuning, distance: number): number {
 export function launchLift(t: ShotTuning, homeDistance: number, sightHeight: number): number {
   return Math.atan((dropAt(t, homeDistance) + sightHeight) / homeDistance);
 }
+
+/** Steep launch angle for the game's mortar: the higher of the two arcs through a point `ahead` and `above`, from this file's own constant pull. Out of reach gives the longest throw. */
+export function highLift(t: ShotTuning, ahead: number, above: number): number {
+  const v2 = t.speed * t.speed, left = v2 * v2 - t.pull * (t.pull * ahead * ahead + 2 * above * v2); return Math.atan((v2 + Math.sqrt(Math.max(0, left))) / (t.pull * ahead));
+}

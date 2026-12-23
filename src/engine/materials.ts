@@ -31,7 +31,7 @@ export class MaterialLibrary {
   }
   /** Oiled walnut with a thin clear finish. */
   stockWood(): PBRMaterial {
-    const m = this.scanned('walnut', 1, '#ffffff', 'stock');
+    const m = this.scanned('walnut', 1, '#c08450', 'stock');
     m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.45; m.clearCoat.roughness = 0.28; m.roughness = 0.8; return m;
   }
   setWetness(w: number) {

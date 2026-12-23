@@ -15,7 +15,7 @@ import { SettingsPanel } from './SettingsPanel';
 import { challengeIds } from './Hud';
 
 /** Energy equipment is listed first, then the rest in catalogue order. */
-const RACK = EQUIPMENT.map((_, i) => i).sort((a, b) => Number(!!EQUIPMENT[b]!.laser) - Number(!!EQUIPMENT[a]!.laser) || a - b);
+const RACK = EQUIPMENT.map((_, i) => i).sort((a, b) => Number(!!EQUIPMENT[b]!.laser) - Number(!!EQUIPMENT[a]!.laser) || Number(!!EQUIPMENT[b]!.launcher) - Number(!!EQUIPMENT[a]!.launcher) || a - b);
 export const Stars = ({ n }: { n: number }) => { const t = useT(); return <span className="stars" role="img" aria-label={`${n} ${t('stars_of')}`}>{[0, 1, 2].map((i) => <Icon key={i} n="star" fill={i < n} />)}</span>; };
 export function Panels({ onEditLayout }: { onEditLayout: () => void }) {
   const p = useStore(game, (g) => g.panel), close = () => game.set({ panel: null }); if (p === 'settings') return <SettingsPanel onClose={close} onEditLayout={onEditLayout} />; if (p === 'stats') return <StatsPanel onClose={close} />; if (p === 'challenges') return <Challenges onClose={close} />; if (p === 'practice') return <Practice onClose={close} />; if (p === 'sandbox') return <Sandbox onClose={close} />; if (p === 'environment') return <Environment onClose={close} />; if (p === 'profile') return <Profile onClose={close} />; if (p === 'gear') return <Gear onClose={close} />; if (p === 'about') return <About onClose={close} />; return null;

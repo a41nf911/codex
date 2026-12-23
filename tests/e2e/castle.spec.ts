@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-/* The fort, its painted wooden boards, far-flying pieces and the practice aim helper. `?test` stops the automatic loop. */
+/* The fort, its bandits, far-flying pieces and the practice aim helper. `?test` stops the automatic loop. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 declare const g: any, store: any, settings: any, step: any, turn: any, raise: any;
 async function open(page: Page) {
@@ -11,23 +11,23 @@ async function open(page: Page) {
     w.raise = () => { for (const b of g.crew.boards) { b.up = true; b.wait = 999; if (b.post.move === 'cross') b.phase = 0; } step(60); };
   }); return errors;
 }
-test('every thief board can be seen from the firing line, breaks once and stays down', async ({ page }) => {
+test('every bandit can be seen from the firing line, falls once and stays down', async ({ page }) => {
   const errors = await open(page); const r = await page.evaluate(() => {
     g.play('free'); step(60); raise(); const all = g.crew.standing(), left = g.targetsLeft(), missed: string[] = [];
     // One fast, straight shot from the eye to each medallion.
     for (const b of g.crew.boards) { b.wait = 999; if (b.post.move === 'cross') b.phase = 0; step(1); const h = store.get().score, e = g.camera.position.clone(), d = g.crew.centre(b).subtract(e).normalize(); g.flying.push(g.launch(e, d, 6000, e, d, g.gear.spec)); step(6); if (!b.down || store.get().score < h + b.post.points) missed.push(b.post.id); }
     const pieces = g.debris.bits.length; step(60 * 30); return { all, missed, pieces, later: g.crew.standing(), left, now: g.targetsLeft(), fresh: (g.freshRound(), g.crew.standing()) };
   });
-  expect(r.all).toBe(16); expect(r.missed).toEqual([]); expect(r.pieces).toBeGreaterThan(30); expect(r.later).toBe(0); expect(r.now).toBeLessThanOrEqual(r.left - 16); expect(r.fresh).toBe(16); expect(errors).toEqual([]);
+  expect(r.all).toBe(16); expect(r.missed).toEqual([]); expect(r.pieces).toBeGreaterThan(30); /* coins */ expect(r.later).toBe(0); expect(r.now).toBeLessThanOrEqual(r.left - 16); expect(r.fresh).toBe(16); expect(errors).toEqual([]);
 });
-test('walls stop a shot, and a powder drum breaks the boards beside it', async ({ page }) => {
+test('walls stop a shot, and a powder drum fells the bandits beside it', async ({ page }) => {
   const errors = await open(page); const r = await page.evaluate(() => {
     g.play('free'); step(30); raise(); const down = () => g.crew.boards.filter((b: any) => b.down).map((b: any) => b.post.id), V = g.camera.position.constructor, c = g.crew.centre(g.crew.boards[0]), from = new V(-20, 9, 60), aim = new V(c.x, c.y - 1.05, c.z).subtract(from).normalize(); g.flying.push(g.launch(from, aim, 300, from, aim, g.gear.spec)); step(60); const walled = down();
     const drum = g.props.props.find((p: any) => p.id === 'fd0'); g.breakProp('fd0', new V(0, 0, 1)); let far = 0; const at = drum.home; for (let i = 0; i < 240; i++) { step(1); for (const b of g.debris.bits) far = Math.max(far, Math.hypot(b.m.position.x - at.x, b.m.position.z - at.z)); } return { walled, after: down(), far, burns: g.marks.burns.filter((m: any) => m.isEnabled()).length, pits: g.marks.holes.isEnabled() };
   });
   expect(r.walled).toEqual([]); expect(r.pits).toBe(true); expect(r.after.length).toBeGreaterThan(1); expect(r.far).toBeGreaterThan(18); expect(r.burns).toBeGreaterThan(0); expect(errors).toEqual([]);
 });
-test('the castle challenge plays, ends early when all boards are down, and moves outdoors', async ({ page }) => {
+test('the castle challenge plays, ends early when all bandits are down, and moves outdoors', async ({ page }) => {
   await open(page); const r = await page.evaluate(() => { g.setPlace('indoor'); const hidden = g.crew.standing(); g.play('castle'); step(60); const place = settings.get().place, n = g.targetsLeft(); g.act('fire'); step(60); for (const b of g.crew.boards) g.breakBoard(g.crew.hit(b, g.crew.centre(b), 0, 0.5), new g.camera.position.constructor(0, 0, 1), g.gear.spec); step(200); return { hidden, place, n, screen: store.get().screen, res: store.get().result }; });
   expect(r.hidden).toBe(0); expect(r.place).toBe('mountain'); expect(r.n).toBe(16); expect(r.screen).toBe('results'); expect(r.res).toMatchObject({ mode: 'castle', cleared: true, stars: 3 });
 });

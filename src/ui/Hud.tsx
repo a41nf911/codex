@@ -24,6 +24,12 @@ function Guide() {
   useEffect(() => { if (!g) return; g.onGuide = (p) => { const b = box.current; if (!b) return; b.hidden = !p; if (!p) return; b.classList.toggle('on', p.on); ring.current!.style.left = `${p.x}%`; ring.current!.style.top = `${p.y}%`; const l = line.current!; l.setAttribute('x1', `${p.x}%`); l.setAttribute('y1', `${p.y}%`); l.setAttribute('x2', `${p.tx}%`); l.setAttribute('y2', `${p.ty}%`); }; return () => { g.onGuide = null; }; }, [g]);
   return <div className="guide" ref={box} hidden dir="ltr" aria-hidden><svg><line ref={line} /></svg><div ref={ring}><b dir="auto">{t('aim_now')}</b></div></div>;
 }
+/** Marks over far animals, moved directly for the same reason. */
+function Spots() {
+  const g = useGame(), box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!g) return; g.onSpots = (l) => { const c = box.current?.children; if (c) for (let i = 0; i < c.length; i++) { const e = c[i] as HTMLElement, p = l[i]; e.hidden = !p; if (p) { e.style.left = `${p.x}%`; e.style.top = `${p.y}%`; } } }; return () => { g.onSpots = null; }; }, [g]);
+  return <div className="spots" ref={box} dir="ltr" aria-hidden>{Array.from({ length: 9 }, (_, i) => <i key={i} hidden />)}</div>;
+}
 /** Name of the equipment in hand; opens the rack. */
 function Rack() { const g = useGame(), t = useT(), i = useStore(game, (s) => s.equipment); return <button type="button" className="rack" onClick={() => g?.act('swap')} aria-label={`${t('change_gear')}: ${t(EQUIPMENT[i]!.id)}`}>{t(EQUIPMENT[i]!.id)}<Icon n="swap" /></button>; }
 function Last() {
@@ -54,7 +60,7 @@ export function Hud() {
       {h.aiming && <div className="aimbar" dir="ltr"><span>{num(h.zoom, 1)}×</span><i style={{ '--v': h.breath } as React.CSSProperties} /></div>}
       {h.aiming && !h.device && s.aimRange && <div className={`sight${h.sightOn ? ' on' : ''}`} dir="ltr" role="img" aria-label={`${t('sight_range')} ${h.sight || '-'}`} style={{ '--l': `${h.lens * 100}vh`, '--s': s.leftHanded ? 0.4 : -0.4 } as React.CSSProperties}>{h.sight ? num(h.sight) : '---'}<small>m</small></div>}
       {!h.device && !h.aiming && <div className="dot" aria-hidden />}
-      {!h.device && <Rack />}{open && s.aimHelp && <Guide />}<Pops />
+      {!h.device && <Rack />}{open && s.aimHelp && <Guide />}<Spots /><Pops />
       <Last />{s.hints && <Hints />}
     </>}
     {note && h.notice.startsWith('weather:') && <div className="notice" role="status">{t('notice_weather')}: {t(`w_${h.notice.slice(8)}` as Key)}</div>}

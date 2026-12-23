@@ -126,7 +126,7 @@ export const EQUIPMENT: EquipmentSpec[] = [
     id: 'sahm', shot: { speed: 235, slowdown: 0.01, pull: 1.4, drift: 0.08 }, homeDistance: 200, spread: 0.0006, capacity: 1, cycle: 0.7, reload: 3.2,
     zoom: [2, 20], kick: 1.2, sway: 1, sound: 'rocket', compact: true, pace: 0.62, push: 3, flash: 1.3, launcher: { radius: 10.5, size: 2, shape: 'rocket' }, stats: { rate: 5, reach: 100, steadiness: 60, handling: 26, quietness: 3 },
     finishes: [
-      { id: 'heritage', stock: 'walnut', stockColor: '#ffffff', metal: '#3a4038', accent: '#5b6244' },
+      { id: 'heritage', stock: 'walnut', stockColor: '#b98a5c', metal: '#3a4038', accent: '#5b6244' },
       { id: 'slate', stock: 'polymer', stockColor: '#363b3f', metal: '#1e2022', accent: '#c4502c' },
       { id: 'sandstone', stock: 'polymer', stockColor: '#7a6d5a', metal: '#292b2c', accent: '#6d6455' },
     ],

@@ -63,7 +63,7 @@ export class EquipmentManager {
     if (pose === 'lowered') { p = [0.17, -0.34, 0.28]; r = [0.55, -0.5, 0.1]; }
     if (pose === 'hidden') { p = [0.1, -0.9, 0.1]; r = [0.9, 0, 0]; }
     if (pose === 'inspect') { p = [0.02, -0.03, 0.56]; r = [0.16 + 0.05 * Math.sin(this.t * 0.8), -1.05 + 0.3 * Math.sin(this.t * 0.55), 0.22 * Math.sin(this.t * 0.45)]; }
-    if (pose === 'showroom') { if (this.autoSpin && !reduced) this.yaw += dt * 0.22; p = [0, 0.02, this.dist]; r = [0, 0, 0]; }
+    if (pose === 'showroom') { if (this.autoSpin && !reduced) this.yaw += dt * 0.22; p = s.id === 'nayzak' ? [0, 0.24, this.dist + 0.35] : [0, 0.02, this.dist]; r = [0, 0, 0]; }
     if (this.reloading > 0 && pose !== 'showroom') { const w = Math.sin(Math.PI * clamp(g, 0, 1)); p[1] += 0.035 * w; p[0] -= 0.03 * w; r[2] += 0.5 * w; r[0] -= 0.12 * w; }
     const rate = pose === 'showroom' ? 6 : 8; this.pos.x = damp(this.pos.x, p[0], rate, dt); this.pos.y = damp(this.pos.y, p[1] - (1 - this.swap) * 0.3, rate, dt); this.pos.z = damp(this.pos.z, p[2], rate, dt); this.rot.x = damp(this.rot.x, r[0], rate, dt); this.rot.y = damp(this.rot.y, r[1], rate, dt); this.rot.z = damp(this.rot.z, r[2], rate, dt);
     const a = smoothstep(0, 1, this.aim), k = s.kick, br = this.t; const hx = this.pos.x + Math.cos(this.bob) * 0.006 * bw + this.lag.x * 0.25, hy = this.pos.y + Math.abs(Math.sin(this.bob)) * 0.008 * bw + 0.0022 * Math.sin(br * 1.5) + this.lag.y * 0.2, hz = this.pos.z;

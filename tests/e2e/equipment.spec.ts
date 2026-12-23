@@ -27,7 +27,7 @@ test('a target that was hit stays down until the next round', async ({ page }) =
 });
 test('clearing everything ends a challenge early, and practice waits for the player', async ({ page }) => {
   await open(page); const r = await page.evaluate(() => {
-    const fell = () => { for (const l of g.targets.live) g.targets.fling(l, new g.camera.position.constructor(0, 0, 1), 1, { x: 0, y: 1 }); for (const p of g.props.props) p.alive = false; for (const b of g.blocks.blocks) b.hit = true; for (const b of g.crew.boards) b.down = true; }, out: any = {};
+    const fell = () => { for (const l of g.targets.live) g.targets.fling(l, new g.camera.position.constructor(0, 0, 1), 1, { x: 0, y: 1 }); for (const p of g.props.props) p.alive = false; for (const b of g.blocks.blocks) b.hit = true; for (const b of [...g.crew.boards, ...g.beasts.beasts]) b.down = true; }, out: any = {};
     for (const id of ['precision', 'environment', 'timed', 'gallery', 'siege']) { g.play(id); step(70); g.act('fire'); step(30); const t = store.get().timeLeft; fell(); step(300); out[id] = [store.get().screen, store.get().result?.cleared, store.get().score > 0, t]; }
     g.play('free'); step(60); const all = g.targetsLeft(); fell(); step(30); store.set({ hits: 1 }); step(60 * 60 * 15); return { out, all, empty: g.targetsLeft(), screen: store.get().screen };
   });
@@ -48,9 +48,9 @@ test('the scope shows the distance to whatever is under the reticle', async ({ p
 });
 test('energy beams reach the farthest drum at once and burst', async ({ page }) => {
   const errors = await open(page); const r = await page.evaluate(() => {
-    const out: any = {}; settings.set({ bulletCam: false }); for (const [i, id] of [[11, 'shuaa'], [12, 'wamid'], [13, 'saiqa'], [14, 'tayf']] as const) {
+    const out: any = {}; settings.set({ bulletCam: false }); for (const [i, id] of [[13, 'shuaa'], [14, 'wamid'], [15, 'saiqa'], [16, 'tayf']] as const) {
       g.play('free'); g.equip(i, 0); g.input.touchAim = true; step(90); const p = g.props.props.filter((x: any) => x.kind === 'far').sort((a: any, b: any) => b.home.z - a.home.z)[0], booms = heard.length; face({ x: p.home.x, y: p.home.y + p.h / 2, z: p.home.z }); g.act('fire'); step(1); const early = p.alive; step(90); out[id] = { id: g.gear.spec.id, early, alive: p.alive, dist: Math.hypot(p.home.x, p.home.z), booms: heard.slice(booms).filter((h: string) => h === 'boom').length, shots: store.get().shots, score: store.get().score };
-    } g.equip(13, 0); return out;
+    } g.equip(15, 0); return out;
   });
   for (const id of ['shuaa', 'wamid', 'saiqa', 'tayf']) { expect(r[id]).toMatchObject({ id, alive: false, shots: 1 }); expect(r[id].dist).toBeGreaterThan(900); expect(r[id].booms).toBeGreaterThan(0); expect(r[id].score).toBeGreaterThan(60); } expect(r.shuaa.early).toBe(false); expect(r.saiqa.early).toBe(true); expect(r.tayf.booms).toBeGreaterThanOrEqual(5); expect(errors).toEqual([]);
 });
@@ -69,7 +69,7 @@ test('a launcher reaches a far drum and the camera follows', async ({ page }) =>
   expect(r.dist).toBeGreaterThan(400); expect(r.alive).toBe(false); expect(r.cine).toBe(true); expect(r.still).toBe(false); expect(r.hud).toBe(false); expect(r.score).toBeGreaterThan(20);
 });
 test('equipment can be changed on the range', async ({ page }) => {
-  await open(page); await page.keyboard.press('KeyG'); await expect(page.locator('.sheet')).toContainText('Change equipment'); await expect(page.locator('.gear li')).toHaveCount(15); await expect(page.locator('.gear li').first()).toContainText('Laser'); await page.locator('.gear button').nth(11).click(); await expect(page.locator('.rack')).toContainText('Nathr');
+  await open(page); await page.keyboard.press('KeyG'); await expect(page.locator('.sheet')).toContainText('Change equipment'); await expect(page.locator('.gear li')).toHaveCount(17); await expect(page.locator('.gear li').first()).toContainText('Laser'); await page.locator('.gear button').nth(15).click(); await expect(page.locator('.rack')).toContainText('Nathr');
   const r = await page.evaluate(() => { step(60); g.act('fire'); step(200); return { shots: store.get().shots, id: g.gear.spec.id }; }); expect(r).toEqual({ shots: 1, id: 'nathr' });
 });
 test('the new challenges start with their own equipment and finish', async ({ page }) => {

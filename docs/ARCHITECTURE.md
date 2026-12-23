@@ -6,7 +6,7 @@
 |---|---|
 | `sim` | Pure rules with no rendering: projectile, target shapes, weather, terrain height. Unit tested. |
 | `world` | Terrain, plants and rocks (instanced), shelter and flags, sky and light, rain and dust. `ShadePlugin` gives every prop the same baked mountain shade as the ground. The mountain surface blends the scanned rock at three sizes with bedding ledges, scree and haze; `noiseTexture` is the one small map behind its variation, the rock tint and the wear on equipment (`equipment/finishPlugin`). |
-| `equipment`, `optics` | Fifteen procedural pieces of equipment, poses, heat and mechanics. `ScopeRenderer` draws the scene again from a second camera into a texture shown on the eyepiece. |
+| `equipment`, `optics` | Seventeen procedural pieces of equipment, poses, heat and mechanics. `ScopeRenderer` draws the scene again from a second camera into a texture shown on the eyepiece. |
 | `instruments` | Weather meter, rangefinder and chronograph: 3D bodies, drawn LCDs, pressable keys. |
 | `targets`, `modes` | Targets that react and fly off, breakable props, clay thrower, Havok wooden blocks, challenge rules, replay from stored flight paths. |
 | `graphics` | Quality presets, post-processing (edge smoothing and sharpening share one pass), automatic resolution and preset reduction. |
@@ -20,7 +20,11 @@
 
 **Rounds.** A target that was hit stays down until `standUp` runs, which only a new round does. When `targetsLeft` reaches zero, a challenge ends early with a bonus for unused shots or seconds, and practice, which has no clock, waits for the New round button. Clay discs are launched continuously and are not counted.
 
-**Fort.** `sim/castle.ts` is one plan used by the ground height, the shot test, the drawing (`CastleManager`) and the painted wooden thief cutouts (`ThiefCrew`), so what is seen is what stops a shot. The cutouts are boards, never people.
+**Fort.** `sim/castle.ts` is one plan used by the ground height, the shot test, the drawing (`CastleManager`) and the bandits (`ThiefCrew`), so what is seen is what stops a shot. The bandits are invented characters. A hit makes one fall loose; there is no blood and nothing comes off.
+
+**Living targets.** `tools/creatures` sculpts the animals from distance fields and dresses a public-domain body for the bandits, then packs them into `public/assets/models/beasts.json` and `people.json`. `sim/pose.ts` works out every joint from speed, stride and mood with plain numbers, so feet can be tested without drawing. `world/Puppet.ts` writes the result into bones and adds the coat in the shader without new textures. `sim/beasts.ts` finds ground that is level enough, in clear sight and out of the lane; `targets/BeastPack.ts` makes the animals roam, flee, fall and, with the setting on, come apart. Far things stand on `shownHeight`, the surface actually drawn, because distant triangles are wide.
+
+**Launchers.** The rocket flies almost flat. The mortar takes the higher of the two arcs (`highLift`) under the game's own invented pull. Rounds go off when they pass close to a drum or an animal.
 
 **Aim helper.** Practice only. `sim/aim.ts` flies the current equipment's own fictional path again and again until it meets the target, then the HUD draws a ring there. It reads the simulated wind and weather and has no meaning outside the game.
 

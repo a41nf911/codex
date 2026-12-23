@@ -34,7 +34,7 @@ export function spots(): Spot[] {
 }
 /** Whether a straight walk between two places stays on good ground. */
 export function passable(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
-  const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 6); for (let i = 1; i < n; i++) { const x = a.x + ((b.x - a.x) * i) / n, z = a.z + ((b.z - a.z) * i) / n; if ((z < 340 && Math.abs(x) < 18) || shownNormal(x, z, 1.5).y < 0.7) return false; if (fortBase(currentLand())) { const p = fortLocal(x, z); if (Math.abs(p.x) < FORT.half + 3 && p.z > FORT.front - 4 && p.z < FORT.back + 10) return false; } } return true;
+  const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 6); for (let i = 1; i < n; i++) { const x = a.x + ((b.x - a.x) * i) / n, z = a.z + ((b.z - a.z) * i) / n; if ((z < 340 && Math.abs(x) < 18) || shownNormal(x, z, 1.5).y < 0.77) return false; if (fortBase(currentLand())) { const p = fortLocal(x, z); if (Math.abs(p.x) < FORT.half + 3 && p.z > FORT.front - 4 && p.z < FORT.back + 10) return false; } } return true;
 }
 /** Distance from a segment a-b to a segment c-d, with how far along a-b the closest point lies. */
 export function gap(a: [number, number, number], b: [number, number, number], c: [number, number, number], d: [number, number, number]): { s: number; t: number; d: number } {
