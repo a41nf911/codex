@@ -2,7 +2,7 @@ import type { WeatherPreset } from '../sim/weather';
 import type { EquipmentSpec } from '../equipment/catalog';
 import type { TargetKind } from '../targets/layout';
 
-export type ModeId = 'free' | 'precision' | 'moving' | 'environment' | 'timed' | 'sandbox' | 'storm' | 'siege' | 'gallery' | 'castle';
+export type ModeId = 'free' | 'precision' | 'moving' | 'environment' | 'timed' | 'sandbox' | 'storm' | 'siege' | 'gallery' | 'castle' | 'hunt';
 export interface ModeDef {
   id: ModeId; shots: number; seconds: number; kinds: TargetKind[] | null; clayRate: number; moverSpeed: number;
   /** Score needed for one, two and three stars. */
@@ -24,6 +24,7 @@ export const MODES: Record<ModeId, ModeDef> = {
   siege:       { id: 'siege', shots: 10, seconds: 0, kinds: ['barrel', 'far'], clayRate: 0, moverSpeed: 0, stars: [150, 320, 520], time: 9.6, weather: 'clear', shift: 0, seed: 606, gear: 'burkan' },
   gallery:     { id: 'gallery', shots: 0, seconds: 40, kinds: ['pot', 'bottle', 'plate', 'paper'], clayRate: 0, moverSpeed: 0, stars: [90, 170, 260], time: 10, weather: 'clear', shift: 0, seed: 707, gear: 'khanjar' },
   castle:      { id: 'castle', shots: 0, seconds: 75, kinds: ['thief'], clayRate: 0, moverSpeed: 0, stars: [110, 230, 380], time: 15.6, weather: 'clear', shift: 0, seed: 808 },
+  hunt:        { id: 'hunt', shots: 0, seconds: 90, kinds: ['beast'], clayRate: 0, moverSpeed: 0, stars: [120, 230, 340], time: 16.2, weather: 'clear', shift: 0, seed: 919, gear: 'hajar' },
 };
 const SHIFTS: WeatherPreset[] = ['windy', 'cloudy', 'dusty', 'rainy', 'foggy'];
 
@@ -50,7 +51,7 @@ export class ModeRun {
     // Automatic equipment earns full points on one target once a second; the rest of the burst earns one each.
     if (auto) { if (this.elapsed - (this.last.get(id) ?? -9) < 1) { this.score++; return 1; } this.last.set(id, this.elapsed); }
     this.streak++;
-    const bonus = ['timed', 'moving', 'storm', 'gallery', 'castle'].includes(this.def.id) ? Math.min(5, this.streak - 1) : 0;
+    const bonus = ['timed', 'moving', 'storm', 'gallery', 'castle', 'hunt'].includes(this.def.id) ? Math.min(5, this.streak - 1) : 0;
     this.score += points + bonus; return points + bonus;
   }
   /** Nothing is left to hit: the round ends early and unused shots or seconds turn into points. Returns the bonus. */

@@ -91,7 +91,13 @@ export function terrainHeight(x: number, z: number): number {
 }
 
 /** What a projectile meets: the ground, or the walls of the indoor hall, whose drawn ground stops short of them. */
-export function solidHeight(x: number, z: number): number { return land === 4 && (Math.abs(x) > HALL.half || z > HALL.back || z < HALL.front) ? 15 : terrainHeight(x, z); }
+export function solidHeight(x: number, z: number): number { return land === 4 && (Math.abs(x) > HALL.half || z > HALL.back || z < HALL.front) ? 15 : shownHeight(x, z); }
+let drawn: ((x: number, z: number) => number) | null = null;
+/** The terrain hands over the surface it really draws: far away its triangles are wide and cut across small bumps. */
+export function setDrawn(f: ((x: number, z: number) => number) | null) { drawn = f; }
+/** Height of the ground as seen. Far things stand on this and shots stop at it, so nothing floats or hides. */
+export function shownHeight(x: number, z: number): number { return drawn && z > 165 ? drawn(x, z) : terrainHeight(x, z); }
+export function shownNormal(x: number, z: number, e = 1.5): { x: number; y: number; z: number } { const dx = (shownHeight(x + e, z) - shownHeight(x - e, z)) / (2 * e), dz = (shownHeight(x, z + e) - shownHeight(x, z - e)) / (2 * e), l = Math.hypot(dx, 1, dz); return { x: -dx / l, y: 1 / l, z: -dz / l }; }
 
 export function terrainNormal(x: number, z: number, e = 0.5): { x: number; y: number; z: number } {
   const dx = (terrainHeight(x + e, z) - terrainHeight(x - e, z)) / (2 * e);

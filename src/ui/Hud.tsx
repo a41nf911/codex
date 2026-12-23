@@ -64,4 +64,4 @@ export function Hud() {
   </div>;
 }
 
-export const challengeIds = ['precision', 'moving', 'environment', 'timed', 'castle', 'gallery', 'storm', 'siege'] as const;
+export const challengeIds = ['precision', 'moving', 'environment', 'timed', 'hunt', 'castle', 'gallery', 'storm', 'siege'] as const;

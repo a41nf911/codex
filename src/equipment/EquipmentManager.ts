@@ -39,7 +39,7 @@ export class EquipmentManager {
     if (a) { this.heat += a.heat; if (this.heat >= 1) { this.heat = 1; this.hot = true; } } if (this.spec.flash > 0) this.flashT = 0.045;
   }
   /** Muzzle position in the world, or a point beside it. */
-  muzzle(side = 0): Vector3 { return Vector3.TransformCoordinates(new Vector3(side, 0, this.model.muzzleZ), this.model.root.computeWorldMatrix(true)); }
+  muzzle(side = 0): Vector3 { return Vector3.TransformCoordinates(side || !this.spec.launcher?.mouth ? new Vector3(side, 0, this.model.muzzleZ) : new Vector3(...this.spec.launcher.mouth), this.model.root.computeWorldMatrix(true)); }
   /** Where spent cases leave, and which way. */
   port(): { at: Vector3; dir: Vector3 } { const w = this.model.root.computeWorldMatrix(true); return { at: Vector3.TransformCoordinates(new Vector3(0.025, 0.006, 0.05), w), dir: Vector3.TransformNormal(new Vector3(1, 0.7, -0.25), w) }; }
   reload(): boolean { if (this.reloading > 0 || this.ammo >= this.spec.capacity) return false; this.reloading = this.spec.reload; this.audio.mechanism('magOut'); return true; }
@@ -52,14 +52,14 @@ export class EquipmentManager {
 
     // Bolt, magazine and trigger parts.
     let b = this.cycle > 0 ? smoothstep(0.28, 0.46, f) * (1 - smoothstep(0.6, 0.78, f)) : 0, lift = this.cycle > 0 && manual ? smoothstep(0.18, 0.3, f) * (1 - smoothstep(0.78, 0.9, f)) : 0; if (this.reloading > 0) { b = smoothstep(0.02, 0.1, g) * (1 - smoothstep(0.82, 0.9, g)); lift = manual ? b : 0; }
-    const pump = s.id === 'nathr', far = s.id === 'hajar' ? 0.11 : pump ? 0.085 : manual ? 0.072 : 0.028; if (s.auto && this.cycle > 0) b = Math.sin(Math.PI * clamp(f, 0, 1)); m.bolt.position.z = -b * far; m.bolt.rotation.z = pump ? 0 : lift * 0.95; const out = this.reloading > 0 ? smoothstep(0.08, 0.26, g) * (1 - smoothstep(0.44, 0.62, g)) : 0; m.magazine.position.y = -out * 0.22; m.magazine.position.z = -out * 0.03; m.magazine.rotation.x = out * 0.5; if (s.id === 'burkan') { m.magazine.setEnabled(this.ammo > 0 || (this.reloading > 0 && g > 0.44)); m.magazine.position.y = 0; m.magazine.rotation.x = 0; m.magazine.position.z = this.reloading > 0 ? 0.3 * (1 - smoothstep(0.5, 0.82, g)) : 0; }
+    const pump = s.id === 'nathr', far = s.id === 'hajar' ? 0.11 : pump ? 0.085 : manual ? 0.072 : 0.028; if (s.auto && this.cycle > 0) b = Math.sin(Math.PI * clamp(f, 0, 1)); m.bolt.position.z = -b * far; m.bolt.rotation.z = pump ? 0 : lift * 0.95; const out = this.reloading > 0 ? smoothstep(0.08, 0.26, g) * (1 - smoothstep(0.44, 0.62, g)) : 0; m.magazine.position.y = -out * 0.22; m.magazine.position.z = -out * 0.03; m.magazine.rotation.x = out * 0.5; if (s.id === 'nayzak') { const k = 0.3 * (1 - smoothstep(0.42, 0.7, g)); m.magazine.setEnabled(this.reloading > 0 && g > 0.18 && g < 0.72); m.magazine.rotation.x = 0; m.magazine.position.set(0, k * 0.87 - 0.06, k * 0.49 - 0.03); } if (s.id === 'burkan' || s.id === 'sahm') { m.magazine.setEnabled(this.ammo > 0 || (this.reloading > 0 && g > 0.44)); m.magazine.position.y = 0; m.magazine.rotation.x = 0; m.magazine.position.z = this.reloading > 0 ? 0.3 * (1 - smoothstep(0.5, 0.82, g)) : 0; }
     if (s.id === 'zilzal') { this.spun = damp(this.spun, (this.turn * Math.PI) / 3, 16, dt); m.magazine.position.y = -0.026 - out * 0.12; m.magazine.rotation.x = out * 0.4; m.magazine.rotation.z = this.spun; }
     this.trig = damp(this.trig, 0, 9, dt); m.trigger.rotation.x = -this.trig * 0.28;
 
     this.aim = damp(this.aim, pose === 'aim' && this.reloading <= 0 ? 1 : 0, pose === 'aim' ? 9 : 12, dt); this.back = damp(this.back, 0, 13, dt); this.rise = damp(this.rise, 0, 7, dt); this.kick = damp(this.kick, 0, 8, dt);
     const L = reduced ? 0 : 1; this.lag.x = damp(this.lag.x, clamp(look.x * 1.1, -0.09, 0.09) * L, 9, dt); this.lag.y = damp(this.lag.y, clamp(look.y * 1.1, -0.07, 0.07) * L, 9, dt); this.bob += speed * dt * 4; const bw = Math.min(1, speed) * L;
     let p: [number, number, number] = [0.105, -0.13, 0.23], r: [number, number, number] = [0.02, -0.035, 0.02];
-    if (s.compact) { p = s.id === 'khanjar' ? [0.085, -0.135, 0.36] : s.mounted ? [0.06, -0.17, 0.33] : s.id === 'burkan' ? [0.12, -0.13, 0.27] : s.id === 'saiqa' ? [0.125, -0.135, 0.3] : [0.11, -0.145, 0.27]; r = [0.015, s.mounted ? -0.02 : -0.075, 0.03]; }
+    if (s.compact) { p = s.id === 'khanjar' ? [0.085, -0.135, 0.36] : s.id === 'nayzak' ? [0.16, -0.16, 0.42] : s.mounted ? [0.06, -0.17, 0.33] : s.id === 'burkan' || s.id === 'sahm' ? [0.12, -0.13, 0.27] : s.id === 'saiqa' ? [0.125, -0.135, 0.3] : [0.11, -0.145, 0.27]; r = [0.015, s.mounted ? -0.02 : -0.075, 0.03]; }
     if (pose === 'lowered') { p = [0.17, -0.34, 0.28]; r = [0.55, -0.5, 0.1]; }
     if (pose === 'hidden') { p = [0.1, -0.9, 0.1]; r = [0.9, 0, 0]; }
     if (pose === 'inspect') { p = [0.02, -0.03, 0.56]; r = [0.16 + 0.05 * Math.sin(this.t * 0.8), -1.05 + 0.3 * Math.sin(this.t * 0.55), 0.22 * Math.sin(this.t * 0.45)]; }
@@ -78,7 +78,7 @@ export class EquipmentManager {
   /** Things that follow the pose: muzzle light, barrel glow and the tripod. */
   private after(dt: number, pose: Pose, aim: number, reduced: boolean) {
     const s = this.spec, m = this.model; if (s.compact) m.lens.isVisible = aim > 0.45; if (s.laser) m.setEnergy(this.ammo > 0 && this.reloading <= 0 ? 0.9 + 0.12 * Math.sin(this.t * 3) + this.kick * 2.2 + this.charge * 3 : 0.25); this.flashT -= dt; const on = this.flashT > 0 && !reduced && pose !== 'showroom'; if (this.flash.isEnabled() !== on) this.flash.setEnabled(on);
-    if (on) { this.flash.parent = m.root; this.flash.position.set(0, 0, m.muzzleZ + 0.04); this.flash.rotation.z = Math.random() * 6; const k = s.flash * (0.75 + Math.random() * 0.5) * (1 - 0.4 * aim); this.flash.scaling.set(k, k, k); }
+    if (on) { this.flash.parent = m.root; if (s.launcher?.mouth) this.flash.position.set(...s.launcher.mouth); else this.flash.position.set(0, 0, m.muzzleZ + 0.04); this.flash.rotation.z = Math.random() * 6; const k = s.flash * (0.75 + Math.random() * 0.5) * (1 - 0.4 * aim); this.flash.scaling.set(k, k, k); }
     if (s.auto) { const k = this.heat * this.heat; this.hue.set(0.55 * k, 0.09 * k * k, 0.01 * k); if (Math.abs(this.hue.r - this.glow.r) > 0.004) { this.glow.copyFrom(this.hue); m.setGlow(this.hue); } }
     if (m.stand) {
       const cam = this.rig.parent as FreeCamera, show = pose !== 'hidden' && pose !== 'showroom' && pose !== 'lowered'; m.stand.setEnabled(show); if (!show) return; const p = Vector3.TransformCoordinates(new Vector3(0, -0.115, 0.13), m.root.computeWorldMatrix(true)), f = cam.getDirection(Vector3.Forward()), ground = Math.max(terrainHeight(p.x, p.z), this.floor);

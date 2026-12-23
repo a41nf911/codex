@@ -8,7 +8,7 @@ const lerpN = (a: number, b: number, k: number) => a + (b - a) * Math.min(1, k);
 /** Rain, blowing dust and short impact puffs. */
 export class EffectsManager {
   private rain: ParticleSystem; private splash: ParticleSystem; private dust: ParticleSystem; private puff: ParticleSystem; private chips: ParticleSystem; private vapour: ParticleSystem;
-  private fire: ParticleSystem; private cloud: ParticleSystem; private leaves: ParticleSystem; private trail: ParticleSystem; private column: ParticleSystem; private skirt: ParticleSystem; private ball: Mesh; private ballT = 0; private ballSize = 1;
+  private fire: ParticleSystem; private cloud: ParticleSystem; private leaves: ParticleSystem; private trail: ParticleSystem; private column: ParticleSystem; private skirt: ParticleSystem; private mist: ParticleSystem; private drops: ParticleSystem; private tail = new Vector3(); private ball: Mesh; private ballT = 0; private ballSize = 1;
   private origin = new Vector3(); private q: QualitySettings;
   constructor(scene: Scene, q: QualitySettings) {
     this.q = q; scene.useConstantAnimationDeltaTime = true;
@@ -33,13 +33,17 @@ export class EffectsManager {
     // A dark column that climbs and drifts off with the wind, and a ring of dust that runs out along the ground.
     this.column = make('column', 150, billow); this.column.addSizeGradient(0, 0.45); this.column.addSizeGradient(0.25, 1.1); this.column.addSizeGradient(1, 2.4); this.column.minLifeTime = 2.6; this.column.maxLifeTime = 6.5; this.column.minInitialRotation = 0; this.column.maxInitialRotation = 6.28; this.column.minAngularSpeed = -0.35; this.column.maxAngularSpeed = 0.35; this.column.limitVelocityDamping = 0.1; this.column.addLimitVelocityGradient(0, 14); this.column.addLimitVelocityGradient(0.2, 2.6); this.column.addLimitVelocityGradient(1, 1);
     this.skirt = make('skirt', 160, billow); this.skirt.addSizeGradient(0, 0.3); this.skirt.addSizeGradient(1, 2.1); this.skirt.minLifeTime = 1.2; this.skirt.maxLifeTime = 3.4; this.skirt.minInitialRotation = 0; this.skirt.maxInitialRotation = 6.28; this.skirt.limitVelocityDamping = 0.14; this.skirt.addLimitVelocityGradient(0, 26); this.skirt.addLimitVelocityGradient(0.3, 2); this.skirt.addLimitVelocityGradient(1, 0.3); this.skirt.startDirectionFunction = (_m, d) => { const a = Math.random() * 6.283, u = Math.random() * 0.22; d.set(Math.cos(a), u, Math.sin(a)); };
+    // Blood of the far animals: a short dark mist and heavier drops.
+    this.mist = make('mist', 260, billow); this.mist.addSizeGradient(0, 0.16); this.mist.addSizeGradient(0.3, 0.5); this.mist.addSizeGradient(1, 0.95); this.mist.gravity = new Vector3(0, -1.6, 0); this.mist.minLifeTime = 0.35; this.mist.maxLifeTime = 1.1; this.mist.minInitialRotation = 0; this.mist.maxInitialRotation = 6.28; this.mist.limitVelocityDamping = 0.12; this.mist.addLimitVelocityGradient(0, 9); this.mist.addLimitVelocityGradient(1, 0.5);
+    this.drops = make('drops', 300, soft); this.drops.gravity = new Vector3(0, -9.8, 0); this.drops.minSize = 0.03; this.drops.maxSize = 0.085; this.drops.minLifeTime = 0.5; this.drops.maxLifeTime = 1.3;
+    this.trail.startPositionFunction = (m, p) => { const t = m.getTranslation(), k = Math.random(); p.set(t.x - this.tail.x * k, t.y - this.tail.y * k, t.z - this.tail.z * k); };
     const bm = new StandardMaterial('burst', scene); bm.disableLighting = true; bm.emissiveColor = new Color3(1, 0.86, 0.6); bm.alphaMode = Constants.ALPHA_ADD; bm.opacityTexture = soft; bm.emissiveTexture = soft; bm.backFaceCulling = false; bm.fogEnabled = false; this.ball = MeshBuilder.CreatePlane('burst', { size: 1 }, scene); this.ball.billboardMode = Mesh.BILLBOARDMODE_ALL; this.ball.material = bm; this.ball.isPickable = false; this.ball.setEnabled(false);
-    for (const p of [this.puff, this.chips, this.vapour, this.cloud, this.fire, this.leaves, this.trail, this.column, this.skirt]) { p.emitRate = 0; p.start(); }
+    for (const p of [this.puff, this.chips, this.vapour, this.cloud, this.fire, this.leaves, this.trail, this.column, this.skirt, this.mist, this.drops]) { p.emitRate = 0; p.start(); }
   }
   applyQuality(q: QualitySettings) { this.q = q; }
   update(dt: number, cam: FreeCamera, w: WeatherState, light: number, under: boolean) {
     // Particle lifetimes are in seconds: a constant scene ratio leaves the step length to us.
-    for (const p of [this.rain, this.splash, this.dust, this.puff, this.chips, this.vapour, this.cloud, this.fire, this.leaves, this.trail, this.column, this.skirt]) p.updateSpeed = dt;
+    for (const p of [this.rain, this.splash, this.dust, this.puff, this.chips, this.vapour, this.cloud, this.fire, this.leaves, this.trail, this.column, this.skirt, this.mist, this.drops]) p.updateSpeed = dt;
     if (this.ballT > 0) { this.ballT -= dt; const k = Math.max(0, this.ballT / 0.16); this.ball.scaling.setAll(this.ballSize * (1.5 - 0.7 * k)); this.ball.visibility = k; if (this.ballT <= 0) this.ball.setEnabled(false); }
     this.origin.copyFrom(cam.position); const k = this.q.particles, sw = (p: ParticleSystem, r: number) => { p.emitRate = r; if (r > 0 && !p.isStarted()) p.start(); else if (r <= 0 && p.isStarted()) p.stop(); };
     // Under the roof the rain box starts in front of the eaves.
@@ -65,6 +69,12 @@ export class EffectsManager {
     const d = this.chips; d.emitter = at.clone(); d.color1 = d.color2 = new Color4(t[0] * 0.5, t[1] * 0.5, t[2] * 0.5, 1); d.colorDead = new Color4(t[0] * 0.4, t[1] * 0.4, t[2] * 0.4, 0); d.minLifeTime = 0.6; d.maxLifeTime = 1.7; d.direction1 = new Vector3(-1, 0.4, -1); d.direction2 = new Vector3(1, 2.4, 1); d.minEmitPower = s; d.maxEmitPower = s * 2.6; d.manualEmitCount = 34;
   }
   rustle(at: Vector3, r: number) { const l = this.leaves; l.emitter = at.clone(); l.minEmitBox = new Vector3(-r * 0.3, -r * 0.2, -r * 0.3); l.maxEmitBox = new Vector3(r * 0.3, r * 0.2, r * 0.3); l.direction1 = new Vector3(-1, -0.3, -1); l.direction2 = new Vector3(1, 0.8, 1); l.manualEmitCount = 22; }
-  smoke(at: Vector3) { this.trail.emitter = at.clone(); this.trail.direction1 = new Vector3(-0.3, -0.1, -0.3); this.trail.direction2 = new Vector3(0.3, 0.5, 0.3); this.trail.manualEmitCount = 3; }
-  clear() { for (const p of [this.cloud, this.column, this.skirt, this.fire, this.leaves, this.trail, this.puff, this.chips, this.vapour]) p.reset(); }
+  /** Dark red puff along the shot, with drops that fall. */
+  blood(at: Vector3, dir: Vector3, size: number) {
+    const l = 0.2 + 0.8 * this.lit, m = this.mist, d = this.drops, s = Math.sqrt(size); m.emitter = at.clone(); m.color1 = new Color4(0.42 * l, 0.025 * l, 0.02 * l, 0.8); m.color2 = new Color4(0.3 * l, 0.015 * l, 0.012 * l, 0.6); m.colorDead = new Color4(0.26 * l, 0.02 * l, 0.015 * l, 0); m.minScaleX = m.minScaleY = 0.6 * s; m.maxScaleX = m.maxScaleY = 1.5 * s; m.direction1 = dir.scale(0.6).add(new Vector3(-0.7, -0.1, -0.7)); m.direction2 = dir.scale(2.2).add(new Vector3(0.7, 1, 0.7)); m.minEmitPower = 0.5 * s; m.maxEmitPower = 2.6 * s; m.manualEmitCount = Math.max(1, Math.round(20 * size));
+    d.emitter = m.emitter; d.color1 = d.color2 = new Color4(0.3 * l, 0.012 * l, 0.01 * l, 1); d.colorDead = new Color4(0.22 * l, 0.01 * l, 0.01 * l, 0.7); d.direction1 = dir.scale(0.8).add(new Vector3(-0.9, 0.2, -0.9)); d.direction2 = dir.scale(2.4).add(new Vector3(0.9, 2, 0.9)); d.minEmitPower = 0.8 * s; d.maxEmitPower = 3 * s; d.manualEmitCount = Math.max(1, Math.round(26 * size));
+  }
+  /** Trail behind something flying. `gone` is how far it moved since the last puff, so fast rounds leave an unbroken line. */
+  smoke(at: Vector3, size = 1, gone?: Vector3) { if (gone) this.tail.copyFrom(gone); else this.tail.setAll(0); this.trail.minScaleX = this.trail.minScaleY = this.trail.maxScaleX = this.trail.maxScaleY = size; this.trail.emitter = at.clone(); this.trail.direction1 = new Vector3(-0.3, -0.1, -0.3); this.trail.direction2 = new Vector3(0.3, 0.5, 0.3); this.trail.manualEmitCount = gone ? Math.min(14, 3 + Math.round(gone.length() * 1.6)) : 3; }
+  clear() { for (const p of [this.cloud, this.column, this.skirt, this.fire, this.leaves, this.trail, this.puff, this.chips, this.vapour, this.mist, this.drops]) p.reset(); }
 }

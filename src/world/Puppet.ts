@@ -1,0 +1,72 @@
+import { Bone, BoundingInfo, Color3, Material, MaterialPluginBase, Matrix, Mesh, PBRMaterial, Quaternion, Scene, ShaderLanguage, Skeleton, Vector3, VertexData, type BaseTexture, type MaterialDefines, type UniformBuffer } from '../engine/babylon';
+import type { BonePose, P3 } from '../sim/pose';
+import { noiseTexture } from './noiseTexture';
+
+/** A sculpted body as stored in public/assets/models/beasts.json and people.json. */
+export interface PackedBody { n: number; lo: P3; hi: P3; v: string; i: string; joints: P3[] }
+interface Raw { pos: Float32Array; nor: Float32Array; col: Float32Array; uv: Float32Array; bi: Float32Array; bw: Float32Array; tri: Uint32Array }
+const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export function unpack(b: PackedBody): Raw {
+  const d = new DataView(bytes(b.v).buffer), n = b.n, r: Raw = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), col: new Float32Array(n * 4), uv: new Float32Array(n * 2), bi: new Float32Array(n * 4), bw: new Float32Array(n * 4), tri: Uint32Array.from(new Uint16Array(bytes(b.i).buffer)) };
+  for (let i = 0, o = 0; i < n; i++, o += 26) { for (let k = 0; k < 3; k++) { r.pos[i * 3 + k] = b.lo[k]! + (d.getUint16(o + k * 2, true) / 65535) * (b.hi[k]! - b.lo[k]!); r.nor[i * 3 + k] = d.getInt8(o + 6 + k) / 127; } for (let k = 0; k < 4; k++) { r.col[i * 4 + k] = d.getUint8(o + 10 + k) / 255; r.bi[i * 4 + k] = d.getUint8(o + 18 + k); r.bw[i * 4 + k] = d.getUint8(o + 22 + k) / 255; } for (let k = 0; k < 2; k++) r.uv[i * 2 + k] = d.getInt16(o + 14 + k * 2, true) / 4096; }
+  return r;
+}
+/** The same skin cut into closed loose parts, each moved only by its own bones. Cut faces are plain dark red. */
+export function loosen(m: Raw, parts: readonly (readonly number[])[]): Raw {
+  const n = m.pos.length / 3, own = new Uint8Array(n), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], bi: number[] = [], bw: number[] = [], tri: number[] = [];
+  for (let i = 0; i < n; i++) { let best = -1; parts.forEach((l, p) => { let w = 0; for (let k = 0; k < 4; k++) if (l.includes(m.bi[i * 4 + k]!)) w += m.bw[i * 4 + k]!; if (w > best) { best = w; own[i] = p; } }); }
+  parts.forEach((bones, part) => {
+    const map = new Map<number, number>(), rim = new Map<string, [number, number]>(), centre = [0, 0, 0]; let count = 0;
+    const put = (i: number, at?: number[], face?: number[], dark = 1) => { for (let k = 0; k < 3; k++) { pos.push(at ? at[k]! : m.pos[i * 3 + k]!); nor.push(face ? face[k]! : m.nor[i * 3 + k]!); } if (face) col.push(0.45 * dark, 0.07 * dark, 0.055 * dark, 0); else col.push(...m.col.subarray(i * 4, i * 4 + 4)); uv.push(m.uv[i * 2]!, m.uv[i * 2 + 1]!); let t = 0; const w = [0, 0, 0, 0], b = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) if (bones.includes(m.bi[i * 4 + k]!)) { b[k] = m.bi[i * 4 + k]!; w[k] = m.bw[i * 4 + k]!; t += w[k]!; } if (t < 1e-4) { b[0] = bones[0]!; w[0] = t = 1; } for (let k = 0; k < 4; k++) { bi.push(b[k]!); bw.push(w[k]! / t); } return pos.length / 3 - 1; };
+    for (let t = 0; t < m.tri.length; t += 3) { const T = [m.tri[t]!, m.tri[t + 1]!, m.tri[t + 2]!], c = T.map((i) => own[i]!); if ((c[1] === c[2] ? c[1] : c[0]) !== part) continue; for (const i of T) { if (!map.has(i)) { map.set(i, put(i)); for (let k = 0; k < 3; k++) centre[k]! += m.pos[i * 3 + k]!; count++; } tri.push(map.get(i)!); } for (let e = 0; e < 3; e++) { const a = T[e]!, b = T[(e + 1) % 3]!, back = `${b}:${a}`; if (!rim.delete(back)) rim.set(`${a}:${b}`, [a, b]); } }
+    // Each open edge loop is closed with a fan around its middle.
+    const next = new Map<number, number[]>(); for (const [a, b] of rim.values()) { for (const [x, y] of [[a, b], [b, a]] as const) { let l = next.get(x); if (!l) next.set(x, (l = [])); l.push(y); } } const left = new Set(next.keys());
+    while (left.size) {
+      const loop = [left.values().next().value!]; left.delete(loop[0]!); for (let q = 0; q < loop.length; q++) for (const y of next.get(loop[q]!)!) if (left.delete(y)) loop.push(y); const c = [0, 1, 2].map((k) => loop.reduce((a, i) => a + m.pos[i * 3 + k]!, 0) / loop.length), d = c.map((x, k) => x - centre[k]! / count), l = Math.hypot(...d) || 1, face = d.map((x) => x / l), hub = put(loop[0]!, c.map((x, k) => x + face[k]! * 0.015), face), edge = new Map(loop.map((i) => [i, put(i, undefined, face, 0.7)]));
+      for (const [a, b] of rim.values()) if (edge.has(a) && edge.has(b)) tri.push(edge.get(b)!, edge.get(a)!, hub);
+    }
+  });
+  return { pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), uv: new Float32Array(uv), bi: new Float32Array(bi), bw: new Float32Array(bw), tri: new Uint32Array(tri) };
+}
+export function bodyMesh(name: string, scene: Scene, r: Raw, m: Material): Mesh {
+  const x = new Mesh(name, scene), v = new VertexData(); v.positions = r.pos; v.normals = r.nor; v.colors = r.col; v.uvs = r.uv; v.indices = r.tri.map((_, i) => r.tri[i - (i % 3) + [0, 2, 1][i % 3]!]!); v.matricesIndices = r.bi; v.matricesWeights = r.bw; v.applyToMesh(x); x.material = m; x.hasVertexAlpha = false; x.numBoneInfluencers = 4; x.isPickable = false; x.isVisible = false; return x;
+}
+
+export type CoatKind = 'fur' | 'spots' | 'dots' | 'cloth';
+/** Painted colour from the sculpture, with strands of hair, rosettes or a weave worked out on top. */
+class Coat extends MaterialPluginBase {
+  constructor(m: PBRMaterial, private kind: CoatKind, private noise: BaseTexture) { super(m, 'Coat', 208, { COAT_FUR: false, COAT_SPOTS: false, COAT_DOTS: false, COAT_CLOTH: false }); this._enable(true); }
+  override isCompatible(l: ShaderLanguage) { return l === ShaderLanguage.GLSL; }
+  override getClassName() { return 'Coat'; }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines) { d._needUVs = true; }
+  override prepareDefines(d: MaterialDefines) { /* Compiled shaders are shared by their defines, so each kind of coat needs its own. */ (d as unknown as Record<string, boolean>)[`COAT_${this.kind.toUpperCase()}`] = true; }
+  override isReadyForSubMesh() { return this.noise.isReady(); }
+  override getSamplers(s: string[]) { s.push('tCoat'); }
+  override bindForSubMesh(u: UniformBuffer) { u.setTexture('tCoat', this.noise); }
+  override getCustomCode(type: string): Record<string, string> | null {
+    if (type === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 vCoat;', CUSTOM_VERTEX_MAIN_END: '#ifdef UV1\nvCoat=vec3(uv,color.a);\n#endif' };
+    const cells = this.kind === 'spots' || this.kind === 'dots' ? `vec2 coatHash(vec2 p){ vec2 q=fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); return q; }
+float coatSpots(vec2 p){ vec2 c=floor(p); vec2 f=p-c; float d=9.0; float a=0.0; vec2 k=vec2(0.0); for(int j=-1;j<=1;j++){ for(int i=-1;i<=1;i++){ vec2 g=vec2(float(i),float(j)); vec2 h=coatHash(c+g); vec2 r=g+0.5+(h-0.5)*0.62-f; float e=dot(r,r); if(e<d){ d=e; k=h; a=atan(r.y,r.x); } } } d=sqrt(d);
+${this.kind === 'spots' ? 'float ring=0.33+0.05*k.x+0.035*sin(a*3.0+k.y*20.0); float w=1.0-smoothstep(0.075,0.13,abs(d-ring)); w*=smoothstep(-0.75,-0.45,sin(a*2.0+k.x*17.0)+0.35*sin(a*5.0)); return clamp(w+0.22*(1.0-smoothstep(ring-0.08,ring,d)),0.0,1.0);' : 'float ring=0.2+0.12*k.x; return (1.0-smoothstep(ring-0.06,ring+0.06,d*(1.0+0.12*sin(a*2.0+k.y*9.0))))*step(0.18,k.y);'} }` : '';
+    return { CUSTOM_FRAGMENT_DEFINITIONS: `varying vec3 vCoat;\nuniform sampler2D tCoat;\n${cells}`, CUSTOM_FRAGMENT_BEFORE_LIGHTS: `{ surfaceAlbedo*=vColor.rgb; surfaceAlbedo=mix(vec3(dot(surfaceAlbedo,vec3(0.3,0.55,0.15))),surfaceAlbedo,${this.kind === 'cloth' ? '0.8' : '0.78'}); vec2 at=vCoat.xy; ${this.kind === 'cloth'
+      ? 'float thread=texture2D(tCoat,at*2.6).b; float weave=texture2D(tCoat,at*vec2(9.0,1.4)).r; float worn=texture2D(tCoat,at*0.5+0.3).b; float cloth=vCoat.z; surfaceAlbedo*=mix(1.0,(0.74+0.34*thread+0.18*weave)*(0.78+0.42*worn),0.35+0.65*cloth);'
+      : `float strand=texture2D(tCoat,vec2(at.x*0.8,at.y*3.4)).a; float tuft=texture2D(tCoat,vec2(at.x*0.55,at.y*1.3)).b; float patches=texture2D(tCoat,at*0.22).b; surfaceAlbedo*=(0.66+0.5*tuft)*(0.86+0.26*strand)*(0.84+0.32*patches);${cells ? ` vec2 sp=at*${this.kind === 'spots' ? 'vec2(19.0,11.5)' : 'vec2(17.0,10.0)'}; sp+=(texture2D(tCoat,at*0.6).rb-0.5)*0.9; float mark=coatSpots(sp)*vCoat.z; surfaceAlbedo=mix(surfaceAlbedo,vec3(0.022,0.014,0.009),mark*${this.kind === 'spots' ? '0.9' : '0.62'});` : ''}`} }` };
+  }
+}
+export function coatMaterial(name: string, scene: Scene, kind: CoatKind): PBRMaterial {
+  const m = new PBRMaterial(name, scene); m.albedoColor = Color3.White(); m.metallic = 0; m.roughness = kind === 'cloth' ? 0.86 : 0.78; m.specularIntensity = kind === 'cloth' ? 0.35 : 0.5; new Coat(m, kind, noiseTexture(scene)); return m;
+}
+
+const T = new Matrix(), ZERO = Matrix.Scaling(1e-4, 1e-4, 1e-4), Qt = new Quaternion(), Vt = new Vector3(), ONE = Vector3.One();
+/** One jointed body in the scene. Poses are written straight into its bones. */
+export class Puppet {
+  readonly mesh: Mesh; private sk: Skeleton; private bones: Bone[]; /** Bones drawn shrunk to nothing: parts that have come off. */ readonly gone = new Set<number>();
+  constructor(name: string, scene: Scene, src: Mesh, joints: P3[], reach: number) {
+    this.mesh = src.clone(name); this.mesh.isVisible = true; this.mesh.rotationQuaternion = Quaternion.Identity(); this.sk = new Skeleton(name, name, scene); this.bones = joints.map((j, i) => new Bone(`${name}${i}`, this.sk, null, Matrix.Translation(j[0], j[1], j[2]))); this.mesh.skeleton = this.sk; this.mesh.setEnabled(false);
+    // Movement may take the skin outside its rest shape, so the culling box is generous.
+    this.mesh.setBoundingInfo(new BoundingInfo(new Vector3(-reach, -reach * 0.6, -reach), new Vector3(reach, reach, reach)));
+  }
+  apply(pose: readonly BonePose[]) {
+    for (let i = 0; i < this.bones.length; i++) { const p = pose[i]!; Qt.set(p.q[0], p.q[1], p.q[2], p.q[3]); Vt.set(p.p[0], p.p[1], p.p[2]); Matrix.ComposeToRef(ONE, Qt, Vt, T); if (this.gone.has(i)) ZERO.multiplyToRef(T, T); this.bones[i]!.updateMatrix(T, false, true); }
+  }
+}

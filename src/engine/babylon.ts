@@ -64,3 +64,6 @@ import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_mesh_quantization';
 import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_texture_transform';
 import '@babylonjs/loaders/glTF/glTFFileLoader';
 export { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';
+export { Skeleton } from '@babylonjs/core/Bones/skeleton';
+export { Bone } from '@babylonjs/core/Bones/bone';
+export { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';

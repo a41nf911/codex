@@ -2,7 +2,7 @@ import {
   Constants, MaterialPluginBase, Mesh, PBRMaterial, RawTexture, Scene, ShaderLanguage, Texture, VertexData, Color3, Vector4,
   type MaterialDefines, type UniformBuffer, type BaseTexture,
 } from '../engine/babylon';
-import { currentLand, gravelMask, terrainHeight } from '../sim/terrain';
+import { currentLand, gravelMask, setDrawn, terrainHeight } from '../sim/terrain';
 import { clamp, smoothstep } from '../core/math';
 import type { QualitySettings } from '../graphics/quality';
 
@@ -222,6 +222,10 @@ export class TerrainManager {
       pos[v * 3] = xs[i]!; pos[v * 3 + 2] = zs[j]!; pos[v * 3 + 1] = terrainHeight(xs[i]!, zs[j]!);
       splat[v * 2] = Math.abs(xs[i]!) < 40 && zs[j]! > -30 && zs[j]! < 330 ? gravelMask(xs[i]!, zs[j]!) : 0;
     }
+    const tops = Float32Array.from({ length: count }, (_, v) => pos[v * 3 + 1]!); setDrawn((x, z) => {
+      const i = Math.min(nx - 1, Math.max(0, Math.floor(((Math.asinh(x / ax) / kx + 1) / 2) * nx))), j = Math.min(nz - 1, Math.max(0, Math.floor(((Math.asinh((z - z0) / az) - ka) / (kb - ka)) * nz))), u = Math.min(1, Math.max(0, (x - xs[i]!) / (xs[i + 1]! - xs[i]!))), v = Math.min(1, Math.max(0, (z - zs[j]!) / (zs[j + 1]! - zs[j]!))), a = tops[j * w + i]!, b = tops[j * w + i + 1]!, c = tops[(j + 1) * w + i]!, d = tops[(j + 1) * w + i + 1]!;
+      if ((i + j) & 1) return u + v < 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v); return u > v ? a + (b - a) * u + (d - b) * v : a + (c - a) * v + (d - c) * u;
+    });
     for (let j = 0, k = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const a = j * w + i, b = a + 1, c = a + w, d = c + 1;
       if ((i + j) & 1) { idx.set([a, b, c, b, d, c], k); } else { idx.set([a, b, d, a, d, c], k); }

@@ -1,9 +1,9 @@
 import type { ShotTuning } from '../sim/projectile';
 
-export type SoundProfile = 'crack' | 'air' | 'gas' | 'heavy' | 'mounted' | 'rapid' | 'hush' | 'scatter' | 'sidearm' | 'thump' | 'lob' | 'beam' | 'pulse' | 'nova' | 'prism';
+export type SoundProfile = 'crack' | 'air' | 'gas' | 'heavy' | 'mounted' | 'rapid' | 'hush' | 'scatter' | 'sidearm' | 'thump' | 'lob' | 'rocket' | 'mortar' | 'beam' | 'pulse' | 'nova' | 'prism';
 export interface Finish { id: string; stock: 'walnut' | 'polymer'; stockColor: string; metal: string; accent: string }
 export interface EquipmentSpec {
-  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf';
+  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'sahm' | 'nayzak' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf';
   /** Fictional tuning; see sim/projectile.ts. */
   shot: ShotTuning; homeDistance: number; spread: number;
   capacity: number; cycle: number; reload: number;
@@ -15,7 +15,7 @@ export interface EquipmentSpec {
   /** Several small projectiles from one shot, and how far they spread. */
   pellets?: { n: number; cone: number };
   /** Throws a round that bursts on landing: burst radius, and the size of the visible round. The sight sets the arc for whatever it points at. */
-  launcher?: { radius: number; size: number };
+  launcher?: { radius: number; size: number; shape?: 'rocket' | 'shell'; /** Goes up steeply and drops on the mark from above. */ high?: boolean; /** Mouth of the tube, when it is not on the sight's axis. */ mouth?: [number, number, number] };
   /**
    * Fictional energy beam: reaches whatever is under the crosshair at once, however far, and bursts there.
    * Burst radius, beam colours, beam width, seconds of build-up before it fires, and the angle between neighbouring beams.
@@ -120,6 +120,24 @@ export const EQUIPMENT: EquipmentSpec[] = [
       { id: 'sandstone', stock: 'polymer', stockColor: '#5f6350', metal: '#292b2c', accent: '#17181a' },
       { id: 'slate', stock: 'polymer', stockColor: '#363b3f', metal: '#1e2022', accent: '#c4502c' },
       { id: 'sage', stock: 'polymer', stockColor: '#4d5a4b', metal: '#222426', accent: '#141516' },
+    ],
+  },
+  {
+    id: 'sahm', shot: { speed: 235, slowdown: 0.01, pull: 1.4, drift: 0.08 }, homeDistance: 200, spread: 0.0006, capacity: 1, cycle: 0.7, reload: 3.2,
+    zoom: [2, 20], kick: 1.2, sway: 1, sound: 'rocket', compact: true, pace: 0.62, push: 3, flash: 1.3, launcher: { radius: 10.5, size: 2, shape: 'rocket' }, stats: { rate: 5, reach: 100, steadiness: 60, handling: 26, quietness: 3 },
+    finishes: [
+      { id: 'heritage', stock: 'walnut', stockColor: '#ffffff', metal: '#3a4038', accent: '#5b6244' },
+      { id: 'slate', stock: 'polymer', stockColor: '#363b3f', metal: '#1e2022', accent: '#c4502c' },
+      { id: 'sandstone', stock: 'polymer', stockColor: '#7a6d5a', metal: '#292b2c', accent: '#6d6455' },
+    ],
+  },
+  {
+    id: 'nayzak', shot: { speed: 240, slowdown: 0, pull: 78, drift: 0.05 }, homeDistance: 300, spread: 0.0018, capacity: 1, cycle: 0.8, reload: 2.9,
+    zoom: [2, 16], kick: 1.8, sway: 0.25, sound: 'mortar', compact: true, mounted: true, pace: 0.35, push: 3, flash: 1.2, launcher: { radius: 13, size: 2.6, shape: 'shell', high: true, mouth: [-0.12, 0.012, 0.62] }, stats: { rate: 5, reach: 94, steadiness: 92, handling: 10, quietness: 5 },
+    finishes: [
+      { id: 'sage', stock: 'polymer', stockColor: '#4d5a4b', metal: '#2b2f2c', accent: '#1b1d1c' },
+      { id: 'sandstone', stock: 'polymer', stockColor: '#7a6d5a', metal: '#3a3832', accent: '#17181a' },
+      { id: 'slate', stock: 'polymer', stockColor: '#363b3f', metal: '#1e2022', accent: '#c99a22' },
     ],
   },
   {

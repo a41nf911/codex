@@ -31,6 +31,7 @@ import { VenueManager } from '../world/VenueManager';
 import { PropField } from '../targets/PropField';
 import type { TargetKind } from '../targets/layout';
 import { ThiefCrew } from '../targets/ThiefCrew';
+import { BeastPack } from '../targets/BeastPack';
 import { CastleManager } from '../world/CastleManager';
 import { MarkManager } from '../world/MarkManager';
 import { cloudShade, driftClouds } from '../world/ShadePlugin';
@@ -48,7 +49,7 @@ interface Flying extends ProjectileState { prev: Vector3; path: number[]; ticks:
   /** Pellets of one shot share a tally, so a shot counts once. */
   group: { left: number; hit: boolean } | null;
   /** A deflected fragment: seen and heard, never scored. */
-  ghost: boolean; slug: Mesh | null; leafed: boolean; smoke: number }
+  ghost: boolean; slug: Mesh | null; leafed: boolean; smoke: number; /** The falling whistle has been heard. */ sung: boolean }
 /** Slow follow camera for one outstanding shot. */
 interface Cine { f: Flying; pace: number; phase: 'fly' | 'hit'; t: number; end: Vector3; dir: Vector3; size: number; look: Vector3 }
 
@@ -67,7 +68,7 @@ export class Game {
   readonly scene: Scene; readonly camera: FreeCamera; readonly weather = new WeatherSim(); readonly audio = new AudioManager(); readonly input: InputManager;
   quality!: QualitySettings; private autoPreset: PresetName;
   lighting!: LightingManager; terrain!: TerrainManager; plants!: VegetationManager; facility!: FacilityManager; fx!: EffectsManager; post!: PostManager; perf: PerformanceManager;
-  gear!: EquipmentManager; scope!: ScopeRenderer; targets!: TargetManager; blocks!: BlockStack; tools!: InstrumentManager; replay!: ReplayManager; venue!: VenueManager; lib!: MaterialLibrary; props!: PropField; debris!: Debris; castle!: CastleManager; crew!: ThiefCrew; marks!: MarkManager; beams!: BeamManager;
+  gear!: EquipmentManager; scope!: ScopeRenderer; targets!: TargetManager; blocks!: BlockStack; tools!: InstrumentManager; replay!: ReplayManager; venue!: VenueManager; lib!: MaterialLibrary; props!: PropField; debris!: Debris; castle!: CastleManager; crew!: ThiefCrew; beasts!: BeastPack; marks!: MarkManager; beams!: BeamManager;
   private run = new ModeRun(MODES.free); private flying: Flying[] = []; private traces: Mesh[] = []; private rng = new Rng(1); private swayNoise = new Noise2(77);
   pos = new Vector3(0, 0, -0.15); yaw = 0; pitch = 0.01; private eye = STANCES[0] as number; private stance = 0; private speed = 0; private vel = { x: 0, z: 0 };
   private breath = 1; private hold = 0; private t = 0; private hudT = 0; private zoomLevel = 0.45; private rangeZoom = 6; private rangeUp = 0; private hitId = 0; private record: SessionRecord | null = null; private missPending = 0;
@@ -86,10 +87,11 @@ export class Game {
 
   private async build() {
     const s = this.scene, q = this.quality, step = (n: number, k: string) => { game.set({ load: n, loadStep: k }); return new Promise((r) => setTimeout(r, 0)); };
-    await step(0.06, 'terrain'); setLand(LAND[settings.get().place] ?? 0); installRidgeShade(); if (this.handle.backend === 'WebGPU') PBRBaseMaterial.ForceGLSL = true; this.lib = new MaterialLibrary(s); this.lighting = new LightingManager(s, q); this.terrain = new TerrainManager(s, q);
+    const living = [fetchJson('beasts'), fetchJson('people')]; await step(0.06, 'terrain'); setLand(LAND[settings.get().place] ?? 0); installRidgeShade(); if (this.handle.backend === 'WebGPU') PBRBaseMaterial.ForceGLSL = true; this.lib = new MaterialLibrary(s); this.lighting = new LightingManager(s, q); this.terrain = new TerrainManager(s, q);
     await step(0.2, 'plants'); this.plants = new VegetationManager(s); let done = 0; const files = VegetationManager.FILES; await Promise.all(files.map(async (f) => { try { await this.plants.load(f); } catch (e) { log.error(`model ${f} skipped`, e); } done++; game.set({ load: 0.2 + 0.35 * (done / files.length) }); }));
-    this.plants.scatter(q); await step(0.6, 'range'); this.facility = new FacilityManager(s, this.lib); this.venue = new VenueManager(s, this.lib); this.castle = new CastleManager(s, this.lib); this.venue.show(currentLand()); this.debris = new Debris(s, this.lib); this.debris.onSmoke = (p) => this.fx.smoke(p); this.marks = new MarkManager(s); this.crew = new ThiefCrew(s, this.lib, this.debris); this.crew.settle(fortBase(currentLand())); this.crew.onBreak = (at) => this.audio.splinter(at, this.camera.position); this.debris.onDrop = (p) => this.audio.tink(p, onSlab(p.x, p.z)); this.targets = new TargetManager(s, this.lib, this.debris); this.targets.onFling = (at, k) => { if (k !== 'paper') this.audio.fling(at); }; this.props = new PropField(s, this.lib, this.debris);
+    this.plants.scatter(q); await step(0.6, 'range'); this.facility = new FacilityManager(s, this.lib); this.venue = new VenueManager(s, this.lib); this.castle = new CastleManager(s, this.lib); this.venue.show(currentLand()); this.debris = new Debris(s, this.lib); this.debris.onSmoke = (p) => this.fx.smoke(p); this.marks = new MarkManager(s); this.crew = new ThiefCrew(s, this.lib, this.debris); this.crew.settle(fortBase(currentLand())); this.crew.onThud = (at) => this.audio.thud(at, this.camera.position, false); this.beasts = new BeastPack(s); this.beasts.onCry = (k, at, hurt) => this.audio.cry(k, at, this.camera.position, hurt); this.beasts.onThud = (at, heavy) => { this.audio.thud(at, this.camera.position, heavy); this.fx.impact('ground', at, { x: 0, z: 0 }, this.weather.state.wetness); }; this.beasts.onBleed = (at, dir, size) => this.fx.blood(at, dir, size); this.beasts.onStain = (x, z, r) => { if (settings.get().blood) this.marks.stain(x, z, r); }; this.debris.onDrop = (p) => this.audio.tink(p, onSlab(p.x, p.z)); this.targets = new TargetManager(s, this.lib, this.debris); this.targets.onFling = (at, k) => { if (k !== 'paper') this.audio.fling(at); }; this.props = new PropField(s, this.lib, this.debris);
     this.props.onBreak = (b) => { if (b.kind === 'pot' || b.kind === 'bottle') this.audio.smash(b.kind, b.at); else this.burst(b.at, b.size * (1.2 + Vector3.Distance(b.at, this.camera.position) / 260), b.kind === 'barrel' ? 4.6 : 0, 1.5, b.tint); }; this.blocks = new BlockStack(s, this.lib);
+    await Promise.all([living[0]!.then((d) => this.beasts.load(d as never)), living[1]!.then((d) => this.crew.load(d as never))].map((p) => p.catch((e) => log.error('living targets skipped', e))));
     await step(0.7, 'equipment'); this.gear = new EquipmentManager(s, this.lib, this.camera, this.audio); this.scope = new ScopeRenderer(s, q); this.gear.onLens = (m) => { this.scope.attach(m.lens); this.scope.zoom = lerp(this.gear.spec.zoom[0], this.gear.spec.zoom[1], this.zoomLevel); }; this.gear.select(0, 0);
     this.tools = new InstrumentManager(s, this.lib, this.camera, this.weather); this.tools.onPress = () => { this.audio.mechanism('button'); this.input.haptic(8); }; this.fx = new EffectsManager(s, q); this.beams = new BeamManager(s); this.replay = new ReplayManager(s); this.replay.onImpact = (t) => { if (t.surface) { this.fx.impact(t.surface, t.end, { x: 0, z: 0 }, 0); this.audio.impact(t.surface, t.end, this.camera.position, 0.25); } }; this.replay.onLaunch = (t) => this.audio.shot(t.sound);
     const cast = () => this.lighting.addCaster(...this.plants.casters, ...this.facility.casters, ...this.castle.casters, ...this.crew.casters, ...this.targets.casters, ...this.props.casters, ...this.tools.casters); this.lighting.applyQuality(q); cast(); this.post = new PostManager(s, this.camera, q);
@@ -151,7 +153,7 @@ export class Game {
   }
   /** Moves the range to another place. The lane and targets are the same everywhere; the land, plants, light and air change. */
   setPlace(p: PlaceId) {
-    if (settings.get().place === p) return; settings.set({ place: p }); if (LAND[p] !== currentLand()) { setLand(LAND[p]); this.terrain.reshape(this.quality); this.plants.scatter(this.quality); this.castle.settle(); this.crew.settle(fortBase(currentLand())); this.marks.clear(); this.venue.show(currentLand()); this.audio.setHall(currentLand() === 4); this.echoes(); this.props.place(); this.lighting.addCaster(...this.plants.casters); } this.weather.setPreset('clear', true); this.climate(null); this.lighting.update(this.weather.state, 0); log.info(`place ${p}`);
+    if (settings.get().place === p) return; settings.set({ place: p }); if (LAND[p] !== currentLand()) { setLand(LAND[p]); this.terrain.reshape(this.quality); this.plants.scatter(this.quality); this.castle.settle(); this.crew.settle(fortBase(currentLand())); this.beasts.settle(); this.marks.clear(); this.venue.show(currentLand()); this.audio.setHall(currentLand() === 4); this.echoes(); this.props.place(); this.lighting.addCaster(...this.plants.casters); } this.weather.setPreset('clear', true); this.climate(null); this.lighting.update(this.weather.state, 0); log.info(`place ${p}`);
   }
   /** Slopes and walls that answer a loud sound in this place. */
   private echoes() {
@@ -166,19 +168,19 @@ export class Game {
     const r = this.plants.rocks.test(a, b), f = fortTest(a, b, currentLand()); if (!f || (r && r.t <= f.t)) return r ? { ...r, wall: false, wood: false } : null; return { at: new Vector3(f.at.x, f.at.y, f.at.z), t: f.t, normal: new Vector3(f.normal.x, f.normal.y, f.normal.z), wall: true, wood: f.wood };
   }
   play(id: ModeId) {
-    if (id === 'castle' && !fortBase(currentLand())) this.setPlace('mountain'); this.crew.brisk = id === 'castle';
-    this.audio.unlock(); this.finishRecord(false); const d = MODES[id], held = this.gear.spec; if (d.gear && !(id === 'storm' && held.auto) && !(id === 'siege' && (held.launcher || held.laser))) this.equip(EQUIPMENT.findIndex((e) => e.id === d.gear), 0); this.run = new ModeRun(d); this.rng = new Rng(d.seed || 1 + Math.floor(Math.random() * 1e6)); this.endCine(); this.fuses = []; this.shake = 0; this.debris.clear(); this.marks.clear(); this.standUp(); this.guide = null; this.targets.seed(d.seed || this.rng.int(1e6)); this.crew.seed(d.seed || this.rng.int(1e6)); this.targets.clayRate = d.clayRate; this.targets.speed = d.moverSpeed || 1; this.targets.moverOn = d.moverSpeed > 0; this.replay.clear(); this.clearFlying(); this.tools.close(); this.tools.resetSession();
+    if (id === 'castle' && !fortBase(currentLand())) this.setPlace('mountain'); if (id === 'hunt' && !this.beasts.on) this.setPlace('mountain'); this.crew.brisk = id === 'castle'; this.beasts.brisk = id === 'hunt';
+    this.audio.unlock(); this.finishRecord(false); const d = MODES[id], held = this.gear.spec; if (d.gear && !(id === 'storm' && held.auto) && !(id === 'siege' && (held.launcher || held.laser)) && !(id === 'hunt' && (held.launcher || held.laser || held.homeDistance >= 100))) this.equip(EQUIPMENT.findIndex((e) => e.id === d.gear), 0); this.run = new ModeRun(d); this.rng = new Rng(d.seed || 1 + Math.floor(Math.random() * 1e6)); this.endCine(); this.fuses = []; this.shake = 0; this.debris.clear(); this.marks.clear(); this.beasts.seed(d.seed || this.rng.int(1e6)); this.standUp(); this.guide = null; this.targets.seed(d.seed || this.rng.int(1e6)); this.crew.seed(d.seed || this.rng.int(1e6)); this.targets.clayRate = d.clayRate; this.targets.speed = d.moverSpeed || 1; this.targets.moverOn = d.moverSpeed > 0; this.replay.clear(); this.clearFlying(); this.tools.close(); this.tools.resetSession();
     if (d.weather) { this.weather.reseed(d.seed); this.weather.setPreset(d.weather, true); } if (d.time !== null) this.weather.state.time = d.time; if (d.weather || d.time !== null) this.weather.timeRate = 0; this.climate(id); this.weather.resetStats();
     this.pos.set(0, 0, -0.15); this.yaw = 0; this.pitch = 0.01; this.vel = { x: 0, z: 0 }; this.stance = 0; this.breath = 1; this.gear.ammo = this.gear.spec.capacity; this.gear.reloading = 0; this.gear.heat = 0; this.gear.hot = false; this.newRecord(id);
     game.set({ mode: id, score: 0, shots: 0, hits: 0, streak: 0, result: null, lastHit: null, notice: '', left: this.targetsLeft(), stance: 0, device: null, timeLeft: d.seconds, shotsLeft: d.shots }); this.setScreen('play');
   }
-  private standUp() { this.props.reset(); this.targets.reset(); this.blocks.reset(); this.crew.reset(); }
+  private standUp() { this.props.reset(); this.targets.reset(); this.blocks.reset(); this.crew.reset(); this.beasts.reset(); }
   /** Whole range standing again without leaving practice. Score and position are kept. */
   freshRound() { const g = game.get(); if (g.screen !== 'play' || !this.open) return; this.clearFlying(); this.fuses = []; this.standUp(); game.set({ notice: 'fresh', left: this.targetsLeft() }); }
   /** Practice and sandbox have no end of their own. */
   private get open() { return !this.run.def.stars; }
   /** Targets of this round that nobody has hit yet. Flying clays are not counted: they keep coming. */
-  targetsLeft() { const c = (k: TargetKind) => this.run.counts(k); return this.targets.standing(c) + this.props.standing(c) + (c('block') ? this.blocks.standing() : 0) + (c('thief') ? this.crew.standing() : 0); }
+  targetsLeft() { const c = (k: TargetKind) => this.run.counts(k); return this.targets.standing(c) + this.props.standing(c) + (c('block') ? this.blocks.standing() : 0) + (c('thief') ? this.crew.standing() : 0) + (c('beast') ? this.beasts.standing() : 0); }
   /** When nothing is left, a challenge ends early with a bonus. Practice has no clock: it waits until the player asks for a new round. */
   private cleared() {
     if (this.open || this.run.done || !this.run.started || this.flying.length || this.fuses.length || this.waiting.length || this.targetsLeft()) return;
@@ -229,7 +231,7 @@ export class Game {
     const eye = this.camera.position.clone(), o = eye.add(up.scale(-SCOPE.y)).add(dir.scale(0.35)), lift = sp.launcher ? this.arc(eye, dir, up, sp) : g.lift, n = sp.pellets?.n ?? 1, group = sp.pellets ? { left: n, hit: false } : null; let first: Flying | null = null, speed0 = 0;
     if (ray) for (let i = 0; i < n; i++) { const d = dir.add(right.scale((i - (n - 1) / 2) * (ray.fan ?? 0) + this.rng.gauss() * loose)).add(up.scale(this.rng.gauss() * loose)).normalize(); this.waiting.push({ t: i * 0.045, d, eye, dir, spec: sp, group, tint: ray.tints[i % ray.tints.length]!, lens: (i - (n - 1) / 2) * 0.0285, aimed }); }
     else for (let i = 0; i < n; i++) {
-      const cone = i ? (sp.pellets?.cone ?? 0) * Math.sqrt(this.rng.next()) : 0, turn = this.rng.next() * 6.283, d = dir.add(up.scale(Math.tan(lift) + this.rng.gauss() * loose + Math.sin(turn) * cone)).add(right.scale(this.rng.gauss() * loose + Math.cos(turn) * cone)).normalize(), speed = sp.shot.speed * (1 + this.rng.gauss() * 0.0035);
+      const cone = i ? (sp.pellets?.cone ?? 0) * Math.sqrt(this.rng.next()) : 0, turn = this.rng.next() * 6.283, d = dir.scale(Math.cos(lift)).add(up.scale(Math.sin(lift) + this.rng.gauss() * loose + Math.sin(turn) * cone)).add(right.scale(this.rng.gauss() * loose + Math.cos(turn) * cone)).normalize(), speed = sp.shot.speed * (1 + this.rng.gauss() * 0.0035);
       const f = this.launch(o, d, speed, eye, dir, sp); f.group = group; this.flying.push(f); if (!first) { first = f; speed0 = speed; }
     }
     g.fire(); this.audio.shot(sp.sound); this.audio.answer(sp.sound, eye); this.input.haptic(sp.kick > 1.2 ? 60 : sp.kick > 0.5 ? 35 : 18); if (!ray) this.fx.muzzle(g.muzzle(), dir, sp.auto ? 0.4 : Math.min(2.2, sp.kick * 0.8 + 0.12)); if (!ray) this.tools.record(speed0);
@@ -245,24 +247,28 @@ export class Game {
   private beam(q: Beam) {
     const sp = q.spec, ray = sp.laser!, f = this.launch(q.eye.add(q.d.scale(0.4)), q.d, sp.shot.speed, q.eye, q.dir, sp), a = new Vector3(), b = q.eye.add(q.d.scale(0.4)); f.trace.setEnabled(false); f.group = q.group; let at: Vector3 | null = null, hit: TargetHit | null = null, surface: ShotTape['surface'] = null;
     for (let s = 0.4; s < REACH && !at; ) {
-      s += s < 420 ? 1.2 : 4; a.copyFrom(b); q.d.scaleToRef(s, b); b.addInPlace(q.eye); hit = a.z < 312 ? this.meet(a, b, sp.push, false) : this.props.test(a, b); const rock = this.stone(a, b);
+      s += s < 420 ? 1.2 : 4; a.copyFrom(b); q.d.scaleToRef(s, b); b.addInPlace(q.eye); hit = a.z < 312 ? this.meet(a, b, sp.push, false) : this.afar(a, b); const rock = this.stone(a, b);
       if (rock && (!hit || rock.t < hit.t)) { at = rock.at; hit = null; surface = rock.wood ? 'block' : 'rock'; this.chip(rock, sp); } else if (hit) { at = new Vector3(hit.at.x, hit.at.y, hit.at.z); surface = hit.kind; }
       else if (b.y < solidHeight(b.x, b.z)) { const lo = a.clone(), hi = b.clone(); for (let i = 0; i < 7; i++) { const m = Vector3.Center(lo, hi); if (m.y < solidHeight(m.x, m.z)) hi.copyFrom(m); else lo.copyFrom(m); } at = lo; surface = terrainNormal(at.x, at.z).y < 0.86 ? 'rock' : 'ground'; }
     }
     const end = at ?? b, tip = this.gear.muzzle(q.lens), before = this.run.score; for (let i = 1; i < 14; i++) f.path.push(...Vector3.Lerp(q.eye, end, i / 14).asArray()); f.ticks = 60; this.beams.fire(tip, end, q.tint, ray.width, sp.auto ? 0.16 : ray.charge ? 0.6 : 0.34); this.beams.flash(tip, q.tint, ray.charge ? 0.3 : 0.1); this.land(f, hit, end, surface, q.tint);
     const s = settings.get(), far = Vector3.Distance(end, q.eye); if (q.aimed && surface && far > 95 && !sp.auto && !q.group && s.bulletCam && !s.reducedMotion && this.t > this.nextCine && (this.run.score > before || this.fuses.length)) { this.nextCine = this.t + 14; this.cine = { f, pace: 1, phase: 'hit', t: 0, end: end.clone(), dir: q.d.clone(), size: Math.max(ray.radius * 0.7, far > 380 ? 5 + far / 90 : 2.6), look: end.clone() }; game.set({ cine: true }); }
   }
-  private launch(o: Vector3, d: Vector3, speed: number, eye: Vector3, dir: Vector3, spec: EquipmentSpec): Flying { return { pos: { x: o.x, y: o.y, z: o.z }, vel: { x: d.x * speed, y: d.y * speed, z: d.z * speed }, age: 0, prev: o.clone(), path: [o.x, o.y, o.z], ticks: 0, eye, dir, speed0: speed, windAt0: this.weather.state.windNow, trace: this.trace(), spec, group: null, ghost: false, slug: spec.launcher ? this.slug(spec.launcher.size) : null, leafed: false, smoke: 0 }; }
+  private launch(o: Vector3, d: Vector3, speed: number, eye: Vector3, dir: Vector3, spec: EquipmentSpec): Flying { return { pos: { x: o.x, y: o.y, z: o.z }, vel: { x: d.x * speed, y: d.y * speed, z: d.z * speed }, age: 0, prev: o.clone(), path: [o.x, o.y, o.z], ticks: 0, eye, dir, speed0: speed, windAt0: this.weather.state.windNow, trace: this.trace(), spec, group: null, ghost: false, slug: spec.launcher ? this.slug(spec.launcher.size, spec.launcher.shape) : null, leafed: false, smoke: 0, sung: false }; }
   /** Launcher sight: finds the arc that reaches whatever is under the crosshair if there were no wind. Wind is left to the player. */
   private arc(eye: Vector3, dir: Vector3, up: Vector3, sp: EquipmentSpec, known = 0): number {
     const ray = known || (this.targets.rayDistance(eye, dir, 1700)?.dist ?? 1500), wall = known ? null : fortTest(eye, eye.add(dir.scale(ray)), currentLand()), p = known ? Infinity : this.props.sighted(eye, dir), far = wall ? ray * wall.t : ray, dist = p < far + 40 ? p : far;
     const off = (a: number) => { const v = dir.scale(Math.cos(a)).add(up.scale(Math.sin(a))).scale(sp.shot.speed), q: ProjectileState = { pos: { x: 0, y: 0, z: 0 }, vel: { x: v.x, y: v.y, z: v.z }, age: 0 }; const shot = this.tune(sp); while (q.age < LIFE && q.pos.x * dir.x + q.pos.y * dir.y + q.pos.z * dir.z < dist) stepProjectile(q, shot, { x: 0, z: 0 }); return q.pos.x * up.x + q.pos.y * up.y + q.pos.z * up.z - SCOPE.y; };
+    if (sp.launcher?.high && currentLand() !== 4) {
+      // High road: up steeply and down on top. Exact for the game's constant pull, then trued up against a stepped flight.
+      const X = Math.max(4, Math.hypot(dir.x, dir.z) * dist), Y = dir.y * dist + SCOPE.y, g = sp.shot.pull, v2 = sp.shot.speed ** 2, rise = Math.atan2(dir.y, Math.hypot(dir.x, dir.z)), up2 = Math.atan((v2 + Math.sqrt(Math.max(0, v2 * v2 - g * (g * X * X + 2 * Y * v2)))) / (g * X)); return up2 - rise;
+    }
     let a = 0, b = (sp.shot.pull * dist) / (2 * sp.shot.speed ** 2), fa = off(a), fb = off(b); for (let i = 0; i < 6 && Math.abs(fb) > 0.03 && fb !== fa; i++) { const c = clamp(b - (fb * (b - a)) / (fb - fa), -0.1, 0.75); a = b; fa = fb; b = c; fb = off(b); } return b;
   }
   private slugs: Mesh[] = [];
   /** The visible round: used by launchers and by the follow camera. */
-  private slug(size: number): Mesh {
-    let m = this.slugs.find((x) => !x.isEnabled()); if (!m) { m = new Geo(6, 30).lathe([[-0.05, 0], [-0.05, 0.026], [-0.04, 0.03], [0.02, 0.03], [0.055, 0.017], [0.07, 0]], 22).mesh('slug', this.scene, this.lib.metal('slug', '#c08a4a', 0.3)); m.isPickable = false; m.alwaysSelectAsActiveMesh = true; this.slugs.push(m); } m.scaling.setAll(size); m.setEnabled(true); return m;
+  private slug(size: number, shape: 'round' | 'rocket' | 'shell' = 'round'): Mesh {
+    let m = this.slugs.find((x) => !x.isEnabled() && x.name === shape); if (!m) { const g = new Geo(6, 30); if (shape === 'round') g.lathe([[-0.05, 0], [-0.05, 0.026], [-0.04, 0.03], [0.02, 0.03], [0.055, 0.017], [0.07, 0]], 22); else { if (shape === 'rocket') g.lathe([[-0.26, 0], [-0.26, 0.014], [-0.24, 0.011], [-0.02, 0.011], [0.01, 0.03], [0.05, 0.036], [0.15, 0.012], [0.165, 0]], 22); else g.lathe([[-0.13, 0], [-0.13, 0.013], [-0.05, 0.013], [-0.01, 0.034], [0.05, 0.036], [0.1, 0.02], [0.125, 0]], 22); for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2, z = shape === 'rocket' ? -0.22 : -0.11; g.at(Math.cos(a) * 0.03, Math.sin(a) * 0.03, z, 0, 0, a).box(0.044, 0.003, 0.05, 0.001).pop(); } } m = g.mesh(shape, this.scene, shape === 'round' ? this.lib.metal('slug', '#c08a4a', 0.3) : this.lib.metal('warhead', '#5d6345', 0.5)); m.isPickable = false; m.alwaysSelectAsActiveMesh = true; this.slugs.push(m); } m.scaling.setAll(size); m.setEnabled(true); return m;
   }
   private trace(): Mesh {
     const free = this.traces.find((m) => !m.isEnabled()); if (free) { free.setEnabled(true); return free; }
@@ -288,16 +294,18 @@ export class Game {
       }
       if (over) { f.trace.setEnabled(false); f.slug?.setEnabled(false); f.age = Infinity; continue; }
       const d = b.subtract(f.prev), l = Math.max(0.5, d.length()), mine = this.cine?.f === f; f.trace.setEnabled(show && !mine && f.age > 0.015); f.trace.position.copyFrom(b); f.trace.lookAt(b.add(d)); const w = (f.group ? 0.5 : 1) * (1 + Vector3.Distance(b, this.camera.position) * 0.018 * (this.gear.aim > 0.5 ? 0.35 : 1)); f.trace.scaling.set(w, w, Math.min(2.4, l)); f.prev.copyFrom(b);
-      if (f.slug) { f.slug.position.copyFrom(b); f.slug.lookAt(b.add(new Vector3(f.vel.x, f.vel.y, f.vel.z))); f.slug.rotate(Vector3.Forward(), f.age * 40); if (sp.launcher && (f.smoke -= dt) <= 0) { f.smoke = 0.02; this.fx.smoke(b); } }
+      if (f.slug) { f.slug.position.copyFrom(b); f.slug.lookAt(b.add(new Vector3(f.vel.x, f.vel.y, f.vel.z))); f.slug.rotate(Vector3.Forward(), f.age * 40); if (sp.launcher && (f.smoke -= dt) <= 0) { f.smoke = 0.02; this.fx.smoke(b, sp.launcher.shape === 'rocket' ? 2.2 : 1, d); } if (sp.launcher?.high && !f.sung && f.vel.y < 0 && (b.y - solidHeight(b.x, b.z)) < -f.vel.y * 1.5) { f.sung = true; this.audio.whistle(b, { x: f.vel.x, y: f.vel.y, z: f.vel.z }, this.camera.position); } }
     }
     this.flying = this.flying.filter((f) => f.age !== Infinity); this.flying.push(...born); if (!this.flying.length && !this.fuses.length && !this.waiting.length && this.gear.cycle < 0.3) { this.cleared(); this.run.settle(); }
     for (const q of this.fuses) if ((q.t -= dt) <= 0) this.breakProp(q.id, q.dir); this.fuses = this.fuses.filter((q) => q.t > 0);
   }
   private fuses: { id: string; t: number; dir: Vector3 }[] = []; private shake = 0; private cine: Cine | null = null; private nextCine = 0;
+  /** Past the range only the drums and the animals can be hit. */
+  private afar(a: Vector3, b: Vector3): TargetHit | null { const p = this.props.test(a, b), w = this.beasts.test(a, b); return w && (!p || w.t < p.t) ? w : p; }
   /** Nearest target, block or breakable touched between two points. A dry check changes nothing. */
   private meet(a: Vector3, b: Vector3, push: number, dry: boolean): TargetHit | null {
-    const prop = this.props.test(a, b), bl = this.blocks.test(a, b, dry ? 0 : push), limit = Math.min(prop?.t ?? 2, bl?.t ?? 2); const th = this.crew.test(a, b), near = Math.min(limit, th?.t ?? 2), wall = near < 2 ? fortTest(a, b, currentLand()) : null; if (th && th.t < limit && !(wall && wall.t < th.t)) return th; let hit = this.targets.test(a, limit < 1 ? Vector3.Lerp(a, b, limit) : b, push, dry);
-    if (!hit && prop && (!bl || prop.t <= bl.t)) hit = prop; if (!hit && bl) hit = { id: 'block', kind: 'block', points: 4, ring: 0, inner: false, x: 0, y: 0, radius: 0, dist: bl.at.z, at: bl.at, t: bl.t }; return hit;
+    const prop = this.props.test(a, b), bl = this.blocks.test(a, b, dry ? 0 : push), wild = this.beasts.test(a, b), limit = Math.min(prop?.t ?? 2, bl?.t ?? 2, wild?.t ?? 2); const th = this.crew.test(a, b), near = Math.min(limit, th?.t ?? 2), wall = near < 2 ? fortTest(a, b, currentLand()) : null; if (th && th.t < limit && !(wall && wall.t < th.t)) return th; let hit = this.targets.test(a, limit < 1 ? Vector3.Lerp(a, b, limit) : b, push, dry);
+    if (!hit && wild && wild.t <= limit) hit = wild; if (!hit && prop && (!bl || prop.t <= bl.t)) hit = prop; if (!hit && bl) hit = { id: 'block', kind: 'block', points: 4, ring: 0, inner: false, x: 0, y: 0, radius: 0, dist: bl.at.z, at: bl.at, t: bl.t }; return hit;
   }
   /** A pit in stone, some splinters off a crate, and boards nearby that duck. */
   private chip(h: { at: Vector3; normal: Vector3; wall: boolean; wood: boolean }, sp: EquipmentSpec) {
@@ -310,16 +318,18 @@ export class Game {
     this.audio.ricochet(at, d, this.camera.position); this.debris.burst('stone', at, 5, 3, n.scale(2), 0.8, 0.03); const g = this.launch(at.add(n.scale(0.05)), d, Math.min(130, s * 0.4), f.eye, f.dir, f.spec); g.ghost = true; born.push(g);
   }
   private breakBoard(hit: TargetHit, dir: Vector3, spec: EquipmentSpec, force = 1) { this.award(hit, spec); this.crew.smash(hit.id, dir, force); }
+  /** Brings an animal down. Launchers, strong beams and bursts take it apart. */
+  private fell(hit: TargetHit, dir: Vector3, spec: EquipmentSpec, burst = false) { this.award(hit, spec); this.beasts.fell(hit.id, { dir, force: burst ? 2.4 : Math.min(3, spec.push), apart: burst || !!spec.launcher || (spec.laser?.radius ?? 0) >= 5, gore: settings.get().blood }, new Vector3(hit.at.x, hit.at.y, hit.at.z)); }
   private breakProp(id: string, dir: Vector3): boolean { const p = this.props.props.find((q) => q.id === id); if (!p?.alive) return false; this.award({ id, kind: p.kind, points: p.points, ring: 0, inner: false, x: 0, y: 0, radius: 0, dist: Math.hypot(p.home.x, p.home.z), at: { x: p.home.x, y: p.home.y + p.h / 2, z: p.home.z }, t: 0 }); this.props.smash(id, dir); return true; }
   /** Boom, light, colour and a push on everything near. A reach of zero is for show only. */
   private burst(at: Vector3, size: number, reach: number, energy: number, tint: readonly [number, number, number] | null, hot: readonly [number, number, number] | null = null, share = 1) {
     const s = settings.get(), d = Vector3.Distance(at, this.camera.position); this.fx.blast(at, size, tint, this.weather.windAt(at.z), s.reducedMotion, hot, share); if (hot) this.beams.boom(at, size, hot, s.reducedMotion); this.audio.boom(at, this.camera.position, size); if (!s.reducedMotion) this.shake = Math.min(1.6, this.shake + clamp((size * 9) / Math.max(d, 8), 0, 1.3)); if (d < 60) this.input.haptic(60);
     const ground = terrainHeight(at.x, at.z), wide = Math.min(size, 14); if (currentLand() !== 4 && at.y - ground < 2.2) { this.marks.scorch(at.x, at.z, wide * 0.55 + 0.6); this.debris.blow(new Vector3(at.x, ground + 0.15, at.z), share < 1 ? 8 : 18, 14 + wide * 5, 0.8 + wide * 0.22, ['stone'], true); }
-    if (!reach) return; for (const b of this.crew.near(at, reach * 1.25)) this.breakBoard(b.hit, b.dir, this.gear.spec, 1.6); for (const h of this.targets.blast(at, reach, energy)) this.award(h); this.blocks.blast(at, reach * 1.2, 9 * energy); for (const p of this.props.near(at, reach)) if (!this.fuses.some((q) => q.id === p.id)) { const v = p.home.subtract(at).normalize(); this.fuses.push({ id: p.id, t: 0.05 + Vector3.Distance(p.home, at) * 0.03, dir: v }); }
+    this.beasts.scare(at, 60 + size * 9); if (!reach) return; for (const b of this.crew.near(at, reach * 1.25)) this.breakBoard(b.hit, b.dir, this.gear.spec, 1.6); for (const b of this.beasts.near(at, reach * 1.1)) this.fell(b.hit, b.dir, this.gear.spec, true); for (const h of this.targets.blast(at, reach, energy)) this.award(h); this.blocks.blast(at, reach * 1.2, 9 * energy); for (const p of this.props.near(at, reach)) if (!this.fuses.some((q) => q.id === p.id)) { const v = p.home.subtract(at).normalize(); this.fuses.push({ id: p.id, t: 0.05 + Vector3.Distance(p.home, at) * 0.03, dir: v }); }
   }
   /** Adds the points for one thing hit and shows them where it happened. */
   private award(hit: TargetHit, spec = this.gear.spec): number {
-    const pts = this.run.hit(hit.kind, hit.points, hit.id, !!spec.auto); if (pts) this.pop(hit.at, pts); game.set({ lastHit: { text: hit.kind !== 'thief' && this.targets.precise(hit) && !hit.ring ? 'flung' : hit.inner && hit.ring ? 'inner' : hit.ring ? 'ring' : hit.kind, value: hit.ring || pts, id: ++this.hitId }, score: this.run.score, hits: Math.min(this.run.hits, this.run.shots), streak: this.run.streak }); return pts;
+    const pts = this.run.hit(hit.kind, hit.points, hit.id, !!spec.auto); if (pts) this.pop(hit.at, pts); game.set({ lastHit: { text: hit.kind === 'beast' ? this.beasts.kindOf(hit.id) : hit.kind !== 'thief' && this.targets.precise(hit) && !hit.ring ? 'flung' : hit.inner && hit.ring ? 'inner' : hit.ring ? 'ring' : hit.kind, value: hit.ring || pts, id: ++this.hitId }, score: this.run.score, hits: Math.min(this.run.hits, this.run.shots), streak: this.run.streak }); return pts;
   }
   private popId = 0;
   private pop(at: { x: number; y: number; z: number }, pts: number) {
@@ -336,7 +346,7 @@ export class Game {
   onGuide: ((p: { x: number; y: number; tx: number; ty: number; on: boolean } | null) => void) | null = null;
   /** Everything that can be hit now, with its size. */
   private *marksInView(): Generator<{ id: string; at: Vector3; r: number }> {
-    for (const t of this.targets.upright()) yield t; for (const p of this.props.props) if (p.alive) yield { id: p.id, at: new Vector3(p.mesh.position.x, p.mesh.position.y + p.h / 2, p.mesh.position.z), r: Math.min(p.r, p.h / 2) }; for (const b of this.crew.visible()) yield { id: b.post.id, at: this.crew.centre(b), r: 0.2 * b.post.size };
+    for (const t of this.targets.upright()) yield t; for (const p of this.props.props) if (p.alive) yield { id: p.id, at: new Vector3(p.mesh.position.x, p.mesh.position.y + p.h / 2, p.mesh.position.z), r: Math.min(p.r, p.h / 2) }; for (const b of this.crew.visible()) yield { id: b.post.id, at: this.crew.centre(b), r: 0.2 }; for (const b of this.beasts.visible()) yield { id: b.id, at: this.beasts.centre(b), r: 0.16 };
   }
   /** Finds the target nearest the crosshair and works out where to hold, from the game's own flight rules, wind, distance and air. */
   private assist(dt: number) {
@@ -357,10 +367,11 @@ export class Game {
   }
   private land(f: Flying, hit: TargetHit | null, at: Vector3, surface: ShotTape['surface'], tint: Beam['tint'] | null = null) {
     const sp = f.spec, dir = new Vector3(f.vel.x, f.vel.y, f.vel.z).normalize(); if (this.cine?.f === f) { this.cine.phase = 'hit'; this.cine.t = 0; this.cine.end.copyFrom(at); this.cine.dir.copyFrom(dir); }
-    if (surface && !(hit && ['pot', 'bottle', 'barrel', 'far', 'thief'].includes(hit.kind))) { this.fx.impact(surface, at, this.weather.windAt(at.z), this.weather.state.wetness); this.audio.impact(surface, at, this.camera.position, hit && hit.kind === 'steel' ? 0.25 : 0.2); }
+    if (surface && !(hit && ['pot', 'bottle', 'barrel', 'far', 'thief', 'beast'].includes(hit.kind))) { this.fx.impact(surface, at, this.weather.windAt(at.z), this.weather.state.wetness); this.audio.impact(surface, at, this.camera.position, hit && hit.kind === 'steel' ? 0.25 : 0.2); }
+    if (surface && !(sp.launcher || sp.laser)) this.beasts.scare(at, hit?.kind === 'beast' ? 0 : 22);
     const lead = !f.group || f.group.left === f.spec.pellets!.n; f.path.push(at.x, at.y, at.z); if (lead) this.replay.add({ path: f.path, step: STEP * 4, flight: f.ticks * STEP, eye: f.eye, dir: f.dir, hit, end: at, surface, speed: f.speed0, wind: f.windAt0, sound: sp.sound });
     if (f.group) f.group.left--; const before = this.run.score; let pts = 0, any = !!hit;
-    if (hit) { if (hit.kind === 'pot' || hit.kind === 'bottle' || hit.kind === 'barrel' || hit.kind === 'far') this.breakProp(hit.id, dir); else if (hit.kind === 'thief') this.breakBoard(hit, dir, sp); else this.award(hit, sp); }
+    if (hit) { if (hit.kind === 'pot' || hit.kind === 'bottle' || hit.kind === 'barrel' || hit.kind === 'far') this.breakProp(hit.id, dir); else if (hit.kind === 'thief') this.breakBoard(hit, dir, sp, Math.min(1.5, 0.75 + sp.push * 0.3)); else if (hit.kind === 'beast') this.fell(hit, dir, sp); else this.award(hit, sp); }
     const reach = sp.launcher?.radius ?? sp.laser?.radius; if (reach && surface) { const far = Vector3.Distance(at, this.camera.position); this.burst(at.add(new Vector3(0, 0.3, 0)), reach * 0.5 * (1.3 + far / 170), reach, sp.push * 0.7, null, tint, sp.auto ? 0.3 : sp.pellets ? 0.6 : 1); any ||= this.run.score > before || this.fuses.length > 0; }
     pts = this.run.score - before; if (f.group) { if (any) f.group.hit = true; if (f.group.left > 0) { if (!any) return; } else if (!any && f.group.hit) return; } if (!any) { this.run.miss(); this.missPending++; }
     const r: ShotRecord = { hit: any, kind: hit?.kind ?? (any ? 'blast' : 'none'), points: pts, ring: hit?.ring ?? 0, x: hit ? hit.x : 0, y: hit ? hit.y : 0, dist: Math.hypot(at.x - f.eye.x, at.z - f.eye.z), wind: f.windAt0, speed: f.speed0 }; if (hit && (hit.kind === 'paper' || hit.kind === 'electronic')) { const a = Math.atan2(hit.y, hit.x); r.x = Math.cos(a) * hit.radius; r.y = Math.sin(a) * hit.radius; }
@@ -374,7 +385,7 @@ export class Game {
   private follow(f: Flying) {
     const q: ProjectileState = { pos: { ...f.pos }, vel: { ...f.vel }, age: 0 }, a = new Vector3(), b = new Vector3(), life = f.spec.launcher ? LIFE : MAX_AGE, shot = this.tune(f.spec); let hit: TargetHit | null = null;
     while (q.age < life) { a.set(q.pos.x, q.pos.y, q.pos.z); stepProjectile(q, shot, this.weather.windAt(q.pos.z)); b.set(q.pos.x, q.pos.y, q.pos.z); hit = this.meet(a, b, 0, true); if (hit || (f.spec.launcher && this.props.fuse(b)) || b.y < solidHeight(b.x, b.z) || this.stone(a, b)) break; }
-    const near = f.spec.launcher ? this.props.near(b, f.spec.launcher.radius).some((p) => p.home.z > 90) : false; if (!near && !(hit && hit.dist >= 95 && (hit.kind === 'far' || hit.kind === 'barrel' || (hit.kind === 'thief' && hit.inner) || this.targets.precise(hit)))) return;
+    const near = f.spec.launcher ? this.props.near(b, f.spec.launcher.radius).some((p) => p.home.z > 90) || this.beasts.near(b, f.spec.launcher.radius).length > 0 : false; if (!near && !(hit && hit.dist >= 95 && (hit.kind === 'far' || hit.kind === 'barrel' || (hit.kind === 'thief' && hit.inner) || (hit.kind === 'beast' && this.beasts.calm(hit.id)) || this.targets.precise(hit)))) return;
     this.nextCine = this.t + 14; if (!f.slug) f.slug = this.slug(0.42); const size = hit?.kind === 'far' || b.z > 380 ? 5 + b.z / 90 : f.spec.launcher ? 2.6 : 1; this.cine = { f, pace: clamp(q.age / (f.spec.launcher ? 2.6 : 1.9), 0.06, 2.4), phase: 'fly', t: 0, end: b.clone(), dir: f.dir.clone(), size, look: b.clone() }; game.set({ cine: true });
   }
   private endCine() { if (!this.cine) return; if (!this.cine.f.spec.launcher) this.cine.f.slug?.setEnabled(false); this.cine = null; if (game.get().cine) game.set({ cine: false }); this.nextCine = Math.max(this.nextCine, this.t + 9); }
@@ -417,7 +428,7 @@ export class Game {
     // The hall is closed: weather changes stay outside.
     if (currentLand() === 4) Object.assign(this.weather.target, { wind: 0, gust: 0, rain: 0, fog: 0, dust: 0 });
     this.weather.update(simDt); const w = this.weather.state; this.air = airThickness(w); if (currentLand() !== 4) driftClouds(this.paused ? 0 : dt, w, this.lighting.sunStrength); else driftClouds(0, w, 0); windUniform.x = w.windX; windUniform.z = w.windZ; windUniform.time += dt;
-    if (live || g.screen === 'menu') this.crew.update(live ? simDt : dt); if (live) { this.run.tick(simDt); this.targets.update(simDt, this.weather.windAt(60)); this.props.update(simDt); if (this.charging > 0) { const c = this.gear.spec.laser?.charge ?? 1; this.gear.charge = 1 - Math.max(0, (this.charging -= simDt)) / c; if (this.charging <= 0) { this.gear.charge = 0; this.shoot(true); } } this.release(simDt); this.flight(simDt); this.inspecting = Math.max(0, this.inspecting - dt); if (this.record) this.record.seconds += simDt; } else if (g.screen === 'menu') this.targets.update(dt, this.weather.windAt(60));
+    if (live || g.screen === 'menu') { this.crew.update(live ? simDt : dt); this.beasts.update(live ? simDt : dt); } if (live) { this.run.tick(simDt); this.targets.update(simDt, this.weather.windAt(60)); this.props.update(simDt); if (this.charging > 0) { const c = this.gear.spec.laser?.charge ?? 1; this.gear.charge = 1 - Math.max(0, (this.charging -= simDt)) / c; if (this.charging <= 0) { this.gear.charge = 0; this.shoot(true); } } this.release(simDt); this.flight(simDt); this.inspecting = Math.max(0, this.inspecting - dt); if (this.record) this.record.seconds += simDt; } else if (g.screen === 'menu') this.targets.update(dt, this.weather.windAt(60));
 
     const ray = this.gear.spec.laser; this.beams.charge(this.charging > 0 && ray && this.gear.aim < 0.6 && live ? this.gear.muzzle() : null, this.gear.charge, ray?.tints[0] ?? [1, 1, 1]); this.beams.update(this.paused ? 0 : dt * this.pace(), this.camera);
     this.debris.update(this.paused ? 0 : dt * this.pace(), (x, z, y) => (onSlab(x, z) ? SLAB_TOP : Math.max(terrainHeight(x, z), z > 95 && x < 0 ? fortFloor(x, y, z, currentLand()) : -Infinity)));
@@ -453,4 +464,5 @@ export class Game {
   get rangeView() { return this.rangeUp; } get rangePower() { return this.rangeZoom; } get modeRun() { return this.run; }
   dispose() { this.disposed = true; clearInterval(this.guard); window.removeEventListener('pageshow', this.wake); window.removeEventListener('focus', this.wake); window.removeEventListener('pointerdown', this.wake, true); this.input.dispose(); window.removeEventListener('resize', this.resize); document.removeEventListener('visibilitychange', this.visibility); this.scene.dispose(); this.handle.engine.dispose(); }
 }
+const fetchJson = (name: string): Promise<unknown> => { const p = fetch(`assets/models/${name}.json`).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.json() as Promise<unknown>; }); p.catch(() => undefined); return p; };
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

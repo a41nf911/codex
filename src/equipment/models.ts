@@ -92,7 +92,7 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
     emit(new Geo(6).at(0.0195, 0.013, -0.02).rbox(0.007, 0.008, 0.03, 0.003, 0.002).pop().at(0.028, 0.013, -0.028).rbox(0.016, 0.008, 0.01, 0.003, 0.002).pop(), 'steel', bolt);
   } else muzzleZ = (spec.laser ? buildLaser : buildHeavy)(spec.id, { S, K, A, R, D, B, T, G, bolt, magazine, emit });
   // Trigger guard and blade.
-  const gy = { hajar: -0.074, barq: -0.055, shihab: -0.055, nasim: -0.055, khanjar: -0.03, nathr: -0.054, burkan: -0.066, zilzal: -0.056, shuaa: -0.058, wamid: -0.056, saiqa: -0.056, tayf: -0.055 }[spec.id as string] ?? -0.064;
+  const gy = { hajar: -0.074, barq: -0.055, shihab: -0.055, nasim: -0.055, khanjar: -0.03, nathr: -0.054, burkan: -0.066, sahm: -0.064, zilzal: -0.056, shuaa: -0.058, wamid: -0.056, saiqa: -0.056, tayf: -0.055 }[spec.id as string] ?? -0.064;
   if (!spec.mounted) A.tube([[0, gy, 0.034], [0, gy - 0.018, 0.034], [0, gy - 0.0265, 0.027], [0, gy - 0.028, 0.006], [0, gy - 0.026, -0.014], [0, gy - 0.012, -0.026]], 0.0032, 10);
   trigger.position.set(0, gy + 0.004, 0.008);
   if (!spec.mounted) emit(new Geo(6).tube([[0, 0, 0], [0, -0.008, -0.0028], [0, -0.0155, -0.0022], [0, -0.0215, 0.0022]], 0.0027, 8), 'steel', trigger);
@@ -135,7 +135,7 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
   // The front end of automatic models warms up with use.
   let barrel: PBRMaterial | null = null; if (spec.auto && !spec.laser) { barrel = own('barrel', 0.85, 0.42); const g = new Geo(6, 30); g.at(0, 0, muzzleZ - 0.055).lathe(spec.id === 'shihab' ? [[-0.1, 0.0197], [0.03, 0.0197]] : spec.id === 'raad' ? [[-0.42, 0.0299], [-0.14, 0.0282]] : [[-0.115, 0.0099], [-0.003, 0.0097]], 26).pop(); emit(g, 'metal').material = barrel; }
   let stand: TransformNode | null = null;
-  if (spec.mounted) { stand = new TransformNode('stand', scene); const a = new Geo(6, 30), b = new Geo(6, 30); buildStand(a, b); emit(a, 'metal', stand); emit(b, 'dark', stand); }
+  if (spec.mounted && !spec.launcher) { stand = new TransformNode('stand', scene); const a = new Geo(6, 30), b = new Geo(6, 30); buildStand(a, b); emit(a, 'metal', stand); emit(b, 'dark', stand); }
 
   return {
     root, body, bolt, trigger, magazine, stand, lens, objective, muzzleZ, all,
