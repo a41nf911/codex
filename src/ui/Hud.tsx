@@ -36,21 +36,22 @@ function RangeView() {
   if (v.a < 0.45) return null; return <div className="rangeview" style={{ opacity: Math.min(1, (v.a - 0.45) * 3) }}><svg viewBox="-100 -100 200 200" aria-hidden><g fill="none" stroke="#ff6a4d" strokeWidth=".7"><path d="M-9-5v-4h4M9-5v-4h-4M-9 5v4h4M9 5v4h-4" /><circle r="1" /></g></svg><b dir="ltr">{l?.text === 'range' ? num(l.value, 1) : '---.-'} m</b><i dir="ltr">{v.p}×</i></div>;
 }
 export function Hud() {
-  const t = useT(), s = useStore(settings, (x) => x), h = useStore(game, (x) => x); const touch = h.input === 'touch'; const [note, setNote] = useState(false); useEffect(() => { if (!h.notice) return; setNote(true); const x = setTimeout(() => { setNote(false); game.set({ notice: '' }); }, 3500); return () => clearTimeout(x); }, [h.notice]);
+  const t = useT(), g = useGame(), s = useStore(settings, (x) => x), h = useStore(game, (x) => x); const touch = h.input === 'touch'; const [note, setNote] = useState(false); useEffect(() => { if (!h.notice) return; setNote(true); const x = setTimeout(() => { setNote(false); game.set({ notice: '' }); }, 3500); return () => clearTimeout(x); }, [h.notice]);
   return <div className={`hud${h.cine ? ' cine' : ''}`}>
     <RangeView />
     {touch && <TouchControls />}
     {s.hud && <>
-      <div className="hud-tl"><strong className="score" dir="ltr">{num(h.score)}</strong><span>{t(`m_${h.mode}` as Key)}</span><dl><dt>{t('hits')}</dt><dd dir="ltr">{h.hits}/{h.shots}</dd>{h.shotsLeft > 0 && <><dt>{t('left')}</dt><dd>{h.shotsLeft}</dd></>}{h.streak > 2 && <><dt>{t('streak')}</dt><dd>{h.streak}</dd></>}</dl></div>
+      <div className="hud-tl"><strong className="score" dir="ltr">{num(h.score)}</strong><span>{t(`m_${h.mode}` as Key)}</span><dl><dt>{t('hits')}</dt><dd dir="ltr">{h.hits}/{h.shots}</dd>{h.shotsLeft > 0 && <><dt>{t('left')}</dt><dd>{h.shotsLeft}</dd></>}{h.left > 0 && <><dt>{t('standing')}</dt><dd>{h.left}</dd></>}{h.streak > 2 && <><dt>{t('streak')}</dt><dd>{h.streak}</dd></>}</dl>{!h.device && h.hits > 0 && (h.mode === 'free' || h.mode === 'sandbox') && <button type="button" className="fresh" onClick={() => g?.freshRound()}>{t('new_round')}</button>}</div>
       {h.timeLeft > 0 && <div className={`timer${h.timeLeft < 10 ? ' low' : ''}`} dir="ltr">{clock(Math.ceil(h.timeLeft))}{h.shots === 0 && <small dir="auto">{t('clock_wait')}</small>}</div>}
       {s.envHud && !h.device && <div className="hud-tr" dir="ltr"><span className="windrose" style={{ transform: `rotate(${h.windDir}rad)` }}><Icon n="arrow" /></span><b>{num(h.wind, 1)}</b><small>{t('units_ms')}</small><span className="sub">{h.temp}° · {hourText(h.time)}</span></div>}
-      <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr">{h.reloading ? <span dir="auto">{t('reloading')}</span> : <><b>{h.ammo}</b>{EQUIPMENT[h.equipment]!.auto && <i className={`heat${h.hot ? ' hot' : ''}`} style={{ '--v': h.heat } as React.CSSProperties} role="img" aria-label={t(h.hot ? 'too_hot' : 'heat')} />}{h.hot && <span dir="auto">{t('too_hot')}</span>}<span className="pips" aria-hidden hidden={EQUIPMENT[h.equipment]!.capacity > 20}>{Array.from({ length: Math.min(h.ammo, 20) }, (_, i) => <i key={i} />)}</span></>}</div>
+      <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr">{h.reloading ? <span dir="auto">{t('reloading')}</span> : <><b>{h.ammo}</b>{(EQUIPMENT[h.equipment]!.auto || EQUIPMENT[h.equipment]!.laser?.charge) && <i className={`heat${h.hot ? ' hot' : ''}`} style={{ '--v': h.heat } as React.CSSProperties} role="img" aria-label={t(h.hot ? 'too_hot' : 'heat')} />}{h.hot && <span dir="auto">{t('too_hot')}</span>}<span className="pips" aria-hidden hidden={EQUIPMENT[h.equipment]!.capacity > 20}>{Array.from({ length: Math.min(h.ammo, 20) }, (_, i) => <i key={i} />)}</span></>}</div>
       {h.aiming && <div className="aimbar" dir="ltr"><span>{num(h.zoom, 1)}×</span><i style={{ '--v': h.breath } as React.CSSProperties} /></div>}
       {!h.device && !h.aiming && <div className="dot" aria-hidden />}
       {!h.device && <Rack />}<Pops />
       <Last />{s.hints && <Hints />}
     </>}
     {note && h.notice.startsWith('weather:') && <div className="notice" role="status">{t('notice_weather')}: {t(`w_${h.notice.slice(8)}` as Key)}</div>}
+    {note && (h.notice === 'cleared' || h.notice === 'fresh') && <div className="notice" role="status">{t(h.notice === 'fresh' ? 'round_fresh' : h.mode === 'free' || h.mode === 'sandbox' ? 'cleared_free' : 'cleared')}</div>}
     <DeviceBar />
   </div>;
 }

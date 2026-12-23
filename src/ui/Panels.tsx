@@ -14,13 +14,15 @@ import { StatsPanel } from './Stats';
 import { SettingsPanel } from './SettingsPanel';
 import { challengeIds } from './Hud';
 
+/** Energy equipment is listed first, then the rest in catalogue order. */
+const RACK = EQUIPMENT.map((_, i) => i).sort((a, b) => Number(!!EQUIPMENT[b]!.laser) - Number(!!EQUIPMENT[a]!.laser) || a - b);
 export const Stars = ({ n }: { n: number }) => { const t = useT(); return <span className="stars" role="img" aria-label={`${n} ${t('stars_of')}`}>{[0, 1, 2].map((i) => <Icon key={i} n="star" fill={i < n} />)}</span>; };
 export function Panels({ onEditLayout }: { onEditLayout: () => void }) {
   const p = useStore(game, (g) => g.panel), close = () => game.set({ panel: null }); if (p === 'settings') return <SettingsPanel onClose={close} onEditLayout={onEditLayout} />; if (p === 'stats') return <StatsPanel onClose={close} />; if (p === 'challenges') return <Challenges onClose={close} />; if (p === 'sandbox') return <Sandbox onClose={close} />; if (p === 'environment') return <Environment onClose={close} />; if (p === 'profile') return <Profile onClose={close} />; if (p === 'gear') return <Gear onClose={close} />; if (p === 'about') return <About onClose={close} />; return null;
 }
 type P = { onClose: () => void };
 function Gear({ onClose }: P) {
-  const t = useT(), g = useGame(), now = useStore(game, (s) => s.equipment); return <Sheet title={t('change_gear')} onClose={onClose}><ul className="cards gear">{EQUIPMENT.map((e, i) => <li key={e.id}><button type="button" aria-pressed={i === now} onClick={() => { if (i !== now) g?.equip(i, 0); onClose(); }}><b>{t(e.id)}</b>{(e.auto || e.launcher || e.kick > 1.5) && <em>{t(e.auto ? 'auto_tag' : 'heavy_tag')}</em>}<p>{t(`${e.id}_d`)}</p></button></li>)}</ul></Sheet>;
+  const t = useT(), g = useGame(), now = useStore(game, (s) => s.equipment); return <Sheet title={t('change_gear')} onClose={onClose}><ul className="cards gear">{RACK.map((i) => [EQUIPMENT[i]!, i] as const).map(([e, i]) => <li key={e.id}><button type="button" aria-pressed={i === now} onClick={() => { if (i !== now) g?.equip(i, 0); onClose(); }}><b>{t(e.id)}</b>{(e.laser || e.auto || e.launcher || e.kick > 1.5) && <em className={e.laser ? 'laser' : undefined}>{t(e.laser ? 'laser_tag' : e.auto ? 'auto_tag' : 'heavy_tag')}</em>}<p>{t(`${e.id}_d`)}</p></button></li>)}</ul></Sheet>;
 }
 function Challenges({ onClose }: P) {
   const t = useT(), g = useGame(); return <Sheet title={t('challenges')} onClose={onClose}><ul className="cards">{challengeIds.map((id) => { const best = g?.bestScores[id] ?? 0, stars = MODES[id].stars!.filter((s) => best >= s).length; return <li key={id}><button type="button" onClick={() => g?.play(id)}><b>{t(`m_${id}`)}</b><Stars n={stars} /><p>{t(`d_${id}`)}</p><small>{t('best')} <span dir="ltr">{num(best)}</span> · <span dir="ltr">{MODES[id].stars!.join(' / ')}</span></small></button></li>; })}</ul></Sheet>;
@@ -39,7 +41,7 @@ function Sandbox({ onClose }: P) {
     {([['cloud', 'clouds'], ['rain', 'rain'], ['fog', 'fog'], ['dust', 'dust']] as const).map(([k, l]) => <Slider key={k} label={t(l)} value={T[k]} min={0} max={1} text={`${num(T[k] * 100)}%`} onChange={(v) => set({ [k]: v })} />)}
     <Slider label={t('temp')} value={T.temp} min={0} max={48} step={1} text={`${num(T.temp)}°`} onChange={(temp) => set({ temp })} /><Slider label={t('humidity')} value={T.humidity} min={5} max={100} step={1} text={`${num(T.humidity)}%`} onChange={(humidity) => set({ humidity })} /><Slider label={t('pressure')} value={T.pressure} min={960} max={1040} step={1} text={`${num(T.pressure)} ${t('units_hpa')}`} onChange={(pressure) => set({ pressure })} />
     <Choice label={t('season')} value={w.season} options={(['spring', 'summer', 'autumn', 'winter'] as Season[]).map((k) => [k, t(k as Key)])} onChange={(k) => { w.season = k; re(); }} />
-    {inPlay ? <><h3>{t('targets')}</h3><Slider label={t('mover')} value={g.targets.speed} min={0.3} max={3} step={0.1} text={`${num(g.targets.speed, 1)}×`} onChange={(v) => { g.targets.speed = v; re(); }} /><Toggle label={t('clays')} value={g.targets.clayRate > 0} onChange={(v) => { g.targets.clayRate = v ? 0.25 : 0; re(); }} /><Button onClick={() => { g.targets.reset(); g.blocks.reset(); }}>{t('reset_targets')}</Button></> : <Button kind="primary" onClick={() => g.play('sandbox')}>{t('enter_sandbox')}</Button>}<p className="fine">{t('fictional')}</p></Sheet>;
+    {inPlay ? <><h3>{t('targets')}</h3><Slider label={t('mover')} value={g.targets.speed} min={0.3} max={3} step={0.1} text={`${num(g.targets.speed, 1)}×`} onChange={(v) => { g.targets.speed = v; re(); }} /><Toggle label={t('clays')} value={g.targets.clayRate > 0} onChange={(v) => { g.targets.clayRate = v ? 0.25 : 0; re(); }} /><Button onClick={() => { g.freshRound(); game.set({ panel: null }); }}>{t('reset_targets')}</Button></> : <Button kind="primary" onClick={() => g.play('sandbox')}>{t('enter_sandbox')}</Button>}<p className="fine">{t('fictional')}</p></Sheet>;
 }
 const NAME = 'prx.name'; const readName = () => { try { return localStorage.getItem(NAME) ?? ''; } catch { return ''; } };
 function Profile({ onClose }: P) {

@@ -17,9 +17,33 @@ test('holding fire empties an automatic, heats it and reloads', async ({ page })
   const errors = await open(page); const r = await page.evaluate(() => { g.equip(5, 0); step(30); g.input.touchFire(true); step(60); const mid = { ammo: g.gear.ammo, heat: g.gear.heat, shots: store.get().shots }; step(200); g.input.touchFire(false); step(200); const shots = store.get().shots; step(60); return { mid, shots, after: store.get().shots, ammo: g.gear.ammo }; });
   expect(r.mid.shots).toBeGreaterThan(6); expect(r.mid.heat).toBeGreaterThan(0.05); expect(r.shots).toBeGreaterThanOrEqual(30); expect(r.after).toBe(r.shots); expect(r.ammo).toBeGreaterThan(0); expect(errors).toEqual([]);
 });
-test('a precise hit sends the target flying and it returns', async ({ page }) => {
-  await open(page); const r = await page.evaluate(() => { const out: any = {}; for (const id of ['p25a', 's100a']) { const p = g.targets.position(id).clone(), l = g.targets.live.find((x: any) => x.spec.id === id); straight(p); step(20); out[id] = { fly: !!l.fly, moved: g.targets.position(id).subtract(p).length() }; step(900); out[id].back = !l.fly && g.targets.position(id).subtract(p).length() < 0.05; } return out; });
-  for (const id of ['p25a', 's100a']) { expect(r[id].fly, id).toBe(true); expect(r[id].moved, id).toBeGreaterThan(0.3); expect(r[id].back, id).toBe(true); }
+test('a target that was hit stays down until the next round', async ({ page }) => {
+  await open(page); const r = await page.evaluate(() => {
+    const T = g.targets, down = (id: string) => { const l = T.live.find((x: any) => x.spec.id === id); return l.down || !!l.fly; }, all = g.targetsLeft(), ids = ['p25a', 's100a', 'g75a', 'e100', 'm122', 'r0', 'r1', 'r2', 'r3', 'r4']; T.moverOn = false; step(1);
+    for (const id of ids) { const p = T.position(id).clone(); straight({ x: p.x + 0.06, y: p.y, z: p.z }); } const pot = g.props.props.find((p: any) => p.kind === 'pot'); straight({ x: pot.home.x, y: pot.home.y + pot.h / 2, z: pot.home.z });
+    const hit = ids.filter(down); step(60 * 40); const later = ids.filter(down), left = g.targetsLeft(), score = store.get().score; g.freshRound(); step(60); return { all, hit, later, pot: pot.alive, left, back: ids.filter(down), again: g.targetsLeft(), kept: store.get().score === score };
+  });
+  expect(r.hit).toHaveLength(10); expect(r.later).toEqual(r.hit); expect(r.left).toBe(r.all - 11); expect(r.back).toEqual([]); expect(r.again).toBe(r.all); expect(r.pot).toBe(true); expect(r.kept).toBe(true);
+});
+test('clearing everything ends a challenge early and gives practice a new round', async ({ page }) => {
+  await open(page); const r = await page.evaluate(() => {
+    const fell = () => { for (const l of g.targets.live) g.targets.fling(l, new g.camera.position.constructor(0, 0, 1), 1, { x: 0, y: 1 }); for (const p of g.props.props) p.alive = false; for (const b of g.blocks.blocks) b.hit = true; }, out: any = {};
+    for (const id of ['precision', 'environment', 'timed', 'gallery', 'siege']) { g.play(id); step(70); g.act('fire'); step(30); const t = store.get().timeLeft; fell(); step(300); out[id] = [store.get().screen, store.get().result?.cleared, store.get().score > 0, t]; }
+    g.play('free'); step(60); const all = g.targetsLeft(); fell(); step(30); const empty = [g.targetsLeft(), store.get().notice]; step(60 * 5); return { out, all, empty, after: g.targetsLeft(), screen: store.get().screen };
+  });
+  for (const [id, v] of Object.entries(r.out) as [string, any[]][]) expect(v.slice(0, 3), id).toEqual(['results', true, true]); expect(r.empty).toEqual([0, 'cleared']); expect(r.after).toBe(r.all); expect(r.screen).toBe('play');
+});
+test('the controls survive a burst that knocks over every kind of target', async ({ page }) => {
+  const errors = await open(page); for (const id of ['p25a', 'e100', 's100a', 'g75a', 'r0', 'm122']) { await page.evaluate((k) => { const p = g.targets.position(k).clone(); for (const h of g.targets.blast(p, 0.3, 1)) g.award(h); }, id); await expect(page.locator('.last')).toBeVisible(); await page.waitForTimeout(60); }
+  await expect(page.locator('.rack')).toBeVisible(); expect(errors).toEqual([]);
+});
+test('energy beams reach the farthest drum at once and burst', async ({ page }) => {
+  const errors = await open(page); const r = await page.evaluate(() => {
+    const out: any = {}; settings.set({ bulletCam: false }); for (const [i, id] of [[11, 'shuaa'], [12, 'wamid'], [13, 'saiqa'], [14, 'tayf']] as const) {
+      g.play('free'); g.equip(i, 0); g.input.touchAim = true; step(90); const p = g.props.props.filter((x: any) => x.kind === 'far').sort((a: any, b: any) => b.home.z - a.home.z)[0], booms = heard.length; face({ x: p.home.x, y: p.home.y + p.h / 2, z: p.home.z }); g.act('fire'); step(1); const early = p.alive; step(90); out[id] = { id: g.gear.spec.id, early, alive: p.alive, dist: Math.hypot(p.home.x, p.home.z), booms: heard.slice(booms).filter((h: string) => h === 'boom').length, shots: store.get().shots, score: store.get().score };
+    } g.equip(13, 0); return out;
+  });
+  for (const id of ['shuaa', 'wamid', 'saiqa', 'tayf']) { expect(r[id]).toMatchObject({ id, alive: false, shots: 1 }); expect(r[id].dist).toBeGreaterThan(900); expect(r[id].booms).toBeGreaterThan(0); expect(r[id].score).toBeGreaterThan(60); } expect(r.shuaa.early).toBe(false); expect(r.saiqa.early).toBe(true); expect(r.tayf.booms).toBeGreaterThanOrEqual(5); expect(errors).toEqual([]);
 });
 test('rocks ricochet, jars and drums break', async ({ page }) => {
   await open(page); const r = await page.evaluate(() => {
@@ -36,7 +60,7 @@ test('a launcher reaches a far drum and the camera follows', async ({ page }) =>
   expect(r.dist).toBeGreaterThan(400); expect(r.alive).toBe(false); expect(r.cine).toBe(true); expect(r.still).toBe(false); expect(r.hud).toBe(false); expect(r.score).toBeGreaterThan(20);
 });
 test('equipment can be changed on the range', async ({ page }) => {
-  await open(page); await page.keyboard.press('KeyG'); await expect(page.locator('.sheet')).toContainText('Change equipment'); await expect(page.locator('.gear li')).toHaveCount(11); await page.locator('.gear button').nth(7).click(); await expect(page.locator('.rack')).toContainText('Nathr');
+  await open(page); await page.keyboard.press('KeyG'); await expect(page.locator('.sheet')).toContainText('Change equipment'); await expect(page.locator('.gear li')).toHaveCount(15); await expect(page.locator('.gear li').first()).toContainText('Laser'); await page.locator('.gear button').nth(11).click(); await expect(page.locator('.rack')).toContainText('Nathr');
   const r = await page.evaluate(() => { step(60); g.act('fire'); step(200); return { shots: store.get().shots, id: g.gear.spec.id }; }); expect(r).toEqual({ shots: 1, id: 'nathr' });
 });
 test('the new challenges start with their own equipment and finish', async ({ page }) => {

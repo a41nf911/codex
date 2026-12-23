@@ -17,7 +17,7 @@ export class EquipmentManager {
   private models: (EquipmentModel | null)[] = EQUIPMENT.map(() => null);
   private pos = new Vector3(0.12, -0.4, 0.3); private rot = new Vector3(); private lag = { x: 0, y: 0 }; private bob = 0; private back = 0; private rise = 0; private t = 0; private trig = 0; private swap = 1; private studio: HemisphericLight; onLens: ((m: EquipmentModel) => void) | null = null;
   /** 0..1 barrel heat of automatic equipment; at 1 it has to cool before firing again. */
-  heat = 0; hot = false; private carry = 0; private flash: Mesh; private flashT = 0; private turn = 0; private glow = new Color3();
+  heat = 0; hot = false; /** 0..1 build-up of charged equipment. */ charge = 0; private carry = 0; private flash: Mesh; private flashT = 0; private turn = 0; private glow = new Color3();
 
   constructor(private scene: Scene, private lib: MaterialLibrary, camera: FreeCamera, private audio: AudioManager) {
     this.rig = new TransformNode('rig', scene); this.rig.parent = camera; this.rig.rotationQuaternion = new Quaternion();
@@ -31,15 +31,15 @@ export class EquipmentManager {
   select(i: number, finish = 0) {
     this.index = clamp(i, 0, EQUIPMENT.length - 1); this.finish = finish; let m = this.models[this.index]!;
     if (!m) { m = this.models[this.index] = buildEquipment(this.spec, this.scene, this.lib); m.root.parent = this.rig; m.stand?.setEnabled(false); this.studio.includedOnlyMeshes.push(...m.all); }
-    this.models.forEach((x, k) => { x?.root.setEnabled(k === this.index); x?.stand?.setEnabled(false); }); this.heat = 0; this.hot = false; this.flash.setEnabled(false); this.turn = 0; m.setFinish(this.spec.finishes[finish] ?? this.spec.finishes[0]!); this.ammo = this.spec.capacity; this.reloading = 0; this.cycle = 0; this.swap = 0; this.lift = launchLift(this.spec.shot, this.spec.homeDistance, SCOPE.y); this.onLens?.(m);
+    this.models.forEach((x, k) => { x?.root.setEnabled(k === this.index); x?.stand?.setEnabled(false); }); this.heat = 0; this.hot = false; this.charge = 0; this.flash.setEnabled(false); this.turn = 0; m.setFinish(this.spec.finishes[finish] ?? this.spec.finishes[0]!); this.ammo = this.spec.capacity; this.reloading = 0; this.cycle = 0; this.swap = 0; this.lift = launchLift(this.spec.shot, this.spec.homeDistance, SCOPE.y); this.onLens?.(m);
   }
   get ready() { return this.cycle <= 0 && this.reloading <= 0 && this.ammo > 0 && this.swap > 0.9 && !this.hot; }
   fire() {
     const a = this.spec.auto; this.ammo--; this.cycle = Math.max(0.01, this.spec.cycle - this.carry); this.carry = 0; this.trig = 1; this.back = 1; this.rise = a ? Math.min(1.6, this.rise + 0.55) : 1; this.kick = 1; this.turn++;
     if (a) { this.heat += a.heat; if (this.heat >= 1) { this.heat = 1; this.hot = true; } } if (this.spec.flash > 0) this.flashT = 0.045;
   }
-  /** Muzzle position in the world. */
-  muzzle(): Vector3 { return Vector3.TransformCoordinates(new Vector3(0, 0, this.model.muzzleZ), this.model.root.computeWorldMatrix(true)); }
+  /** Muzzle position in the world, or a point beside it. */
+  muzzle(side = 0): Vector3 { return Vector3.TransformCoordinates(new Vector3(side, 0, this.model.muzzleZ), this.model.root.computeWorldMatrix(true)); }
   /** Where spent cases leave, and which way. */
   port(): { at: Vector3; dir: Vector3 } { const w = this.model.root.computeWorldMatrix(true); return { at: Vector3.TransformCoordinates(new Vector3(0.025, 0.006, 0.05), w), dir: Vector3.TransformNormal(new Vector3(1, 0.7, -0.25), w) }; }
   reload(): boolean { if (this.reloading > 0 || this.ammo >= this.spec.capacity) return false; this.reloading = this.spec.reload; this.audio.mechanism('magOut'); return true; }
@@ -47,7 +47,7 @@ export class EquipmentManager {
   update(dt: number, pose: Pose, look: { x: number; y: number }, speed: number, reduced: boolean): void {
     this.t += dt; const s = this.spec, m = this.model, prevCycle = this.cycle, prevReload = this.reloading; this.carry = this.cycle > 0 && s.auto ? clamp(dt - this.cycle, 0, s.cycle * 0.8) : 0; this.cycle = Math.max(0, this.cycle - dt); this.heat = Math.max(0, this.heat - dt * (this.hot ? 0.34 : this.cycle > 0 ? 0.02 : 0.16)); if (this.hot && this.heat < 0.25) this.hot = false; this.reloading = Math.max(0, this.reloading - dt); this.swap = damp(this.swap, 1, 5, dt);
     const manual = !!s.bolt, f = 1 - this.cycle / s.cycle; const at = (a: number, prev: number, now: number, total: number) => 1 - prev / total < a && 1 - now / total >= a;
-    if (prevCycle > 0 && manual) { if (at(0.3, prevCycle, this.cycle, s.cycle)) this.audio.mechanism('open'); if (at(0.66, prevCycle, this.cycle, s.cycle)) this.audio.mechanism('close'); } else if (!s.auto && prevCycle > 0 && at(0.45, prevCycle, this.cycle, s.cycle)) this.audio.mechanism('close');
+    if (prevCycle > 0 && manual) { if (at(0.3, prevCycle, this.cycle, s.cycle)) this.audio.mechanism('open'); if (at(0.66, prevCycle, this.cycle, s.cycle)) this.audio.mechanism('close'); } else if (!s.auto && !s.laser && prevCycle > 0 && at(0.45, prevCycle, this.cycle, s.cycle)) this.audio.mechanism('close');
     const g = 1 - this.reloading / s.reload; if (prevReload > 0) { if (at(0.62, prevReload, this.reloading, s.reload)) this.audio.mechanism('magIn'); if (at(0.86, prevReload, this.reloading, s.reload)) this.audio.mechanism('close'); if (this.reloading === 0) this.ammo = s.capacity; }
 
     // Bolt, magazine and trigger parts.
@@ -59,7 +59,7 @@ export class EquipmentManager {
     this.aim = damp(this.aim, pose === 'aim' && this.reloading <= 0 ? 1 : 0, pose === 'aim' ? 9 : 12, dt); this.back = damp(this.back, 0, 13, dt); this.rise = damp(this.rise, 0, 7, dt); this.kick = damp(this.kick, 0, 8, dt);
     const L = reduced ? 0 : 1; this.lag.x = damp(this.lag.x, clamp(look.x * 1.1, -0.09, 0.09) * L, 9, dt); this.lag.y = damp(this.lag.y, clamp(look.y * 1.1, -0.07, 0.07) * L, 9, dt); this.bob += speed * dt * 4; const bw = Math.min(1, speed) * L;
     let p: [number, number, number] = [0.105, -0.13, 0.23], r: [number, number, number] = [0.02, -0.035, 0.02];
-    if (s.compact) { p = s.id === 'khanjar' ? [0.085, -0.135, 0.36] : s.mounted ? [0.06, -0.17, 0.33] : s.id === 'burkan' ? [0.12, -0.13, 0.27] : [0.11, -0.145, 0.27]; r = [0.015, s.mounted ? -0.02 : -0.075, 0.03]; }
+    if (s.compact) { p = s.id === 'khanjar' ? [0.085, -0.135, 0.36] : s.mounted ? [0.06, -0.17, 0.33] : s.id === 'burkan' ? [0.12, -0.13, 0.27] : s.id === 'saiqa' ? [0.125, -0.135, 0.3] : [0.11, -0.145, 0.27]; r = [0.015, s.mounted ? -0.02 : -0.075, 0.03]; }
     if (pose === 'lowered') { p = [0.17, -0.34, 0.28]; r = [0.55, -0.5, 0.1]; }
     if (pose === 'hidden') { p = [0.1, -0.9, 0.1]; r = [0.9, 0, 0]; }
     if (pose === 'inspect') { p = [0.02, -0.03, 0.56]; r = [0.16 + 0.05 * Math.sin(this.t * 0.8), -1.05 + 0.3 * Math.sin(this.t * 0.55), 0.22 * Math.sin(this.t * 0.45)]; }
@@ -77,7 +77,7 @@ export class EquipmentManager {
   private spun = 0; private hue = new Color3();
   /** Things that follow the pose: muzzle light, barrel glow and the tripod. */
   private after(dt: number, pose: Pose, aim: number, reduced: boolean) {
-    const s = this.spec, m = this.model; if (s.compact) m.lens.isVisible = aim > 0.45; this.flashT -= dt; const on = this.flashT > 0 && !reduced && pose !== 'showroom'; if (this.flash.isEnabled() !== on) this.flash.setEnabled(on);
+    const s = this.spec, m = this.model; if (s.compact) m.lens.isVisible = aim > 0.45; if (s.laser) m.setEnergy(this.ammo > 0 && this.reloading <= 0 ? 0.9 + 0.12 * Math.sin(this.t * 3) + this.kick * 2.2 + this.charge * 3 : 0.25); this.flashT -= dt; const on = this.flashT > 0 && !reduced && pose !== 'showroom'; if (this.flash.isEnabled() !== on) this.flash.setEnabled(on);
     if (on) { this.flash.parent = m.root; this.flash.position.set(0, 0, m.muzzleZ + 0.04); this.flash.rotation.z = Math.random() * 6; const k = s.flash * (0.75 + Math.random() * 0.5) * (1 - 0.4 * aim); this.flash.scaling.set(k, k, k); }
     if (s.auto) { const k = this.heat * this.heat; this.hue.set(0.55 * k, 0.09 * k * k, 0.01 * k); if (Math.abs(this.hue.r - this.glow.r) > 0.004) { this.glow.copyFrom(this.hue); m.setGlow(this.hue); } }
     if (m.stand) {

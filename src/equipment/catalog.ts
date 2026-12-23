@@ -1,9 +1,9 @@
 import type { ShotTuning } from '../sim/projectile';
 
-export type SoundProfile = 'crack' | 'air' | 'gas' | 'heavy' | 'mounted' | 'rapid' | 'hush' | 'scatter' | 'sidearm' | 'thump' | 'lob';
+export type SoundProfile = 'crack' | 'air' | 'gas' | 'heavy' | 'mounted' | 'rapid' | 'hush' | 'scatter' | 'sidearm' | 'thump' | 'lob' | 'beam' | 'pulse' | 'nova' | 'prism';
 export interface Finish { id: string; stock: 'walnut' | 'polymer'; stockColor: string; metal: string; accent: string }
 export interface EquipmentSpec {
-  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'zilzal';
+  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf';
   /** Fictional tuning; see sim/projectile.ts. */
   shot: ShotTuning; homeDistance: number; spread: number;
   capacity: number; cycle: number; reload: number;
@@ -16,6 +16,11 @@ export interface EquipmentSpec {
   pellets?: { n: number; cone: number };
   /** Throws a round that bursts on landing: burst radius, and the size of the visible round. The sight sets the arc for whatever it points at. */
   launcher?: { radius: number; size: number };
+  /**
+   * Fictional energy beam: reaches whatever is under the crosshair at once, however far, and bursts there.
+   * Burst radius, beam colours, beam width, seconds of build-up before it fires, and the angle between neighbouring beams.
+   */
+  laser?: { radius: number; tints: [number, number, number][]; width: number; charge?: number; fan?: number };
   /** Carries the short open sight instead of the long scope. */
   compact?: boolean;
   /** Stands on a tripod. */
@@ -124,6 +129,42 @@ export const EQUIPMENT: EquipmentSpec[] = [
       { id: 'sandstone', stock: 'polymer', stockColor: '#7a6d5a', metal: '#292b2c', accent: '#17181a' },
       { id: 'slate', stock: 'polymer', stockColor: '#363b3f', metal: '#1e2022', accent: '#c99a22' },
       { id: 'sage', stock: 'polymer', stockColor: '#4d5a4b', metal: '#222426', accent: '#141516' },
+    ],
+  },
+  {
+    id: 'shuaa', shot: { speed: 900, slowdown: 0, pull: 0, drift: 0 }, homeDistance: 300, spread: 0.00002, capacity: 8, cycle: 0.95, reload: 2.2,
+    zoom: [4, 32], kick: 0.45, sway: 0.8, sound: 'beam', pace: 0.95, push: 2.2, flash: 0, laser: { radius: 7.5, tints: [[0.15, 0.85, 1]], width: 0.05 }, stats: { rate: 20, reach: 100, steadiness: 88, handling: 60, quietness: 48 },
+    finishes: [
+      { id: 'pearl', stock: 'polymer', stockColor: '#c9c6bd', metal: '#3a3f44', accent: '#5b6167' },
+      { id: 'slate', stock: 'polymer', stockColor: '#2f3438', metal: '#1c1f21', accent: '#6a7075' },
+      { id: 'sandstone', stock: 'polymer', stockColor: '#9a876b', metal: '#2a2c2e', accent: '#4a4640' },
+    ],
+  },
+  {
+    id: 'wamid', shot: { speed: 900, slowdown: 0, pull: 0, drift: 0 }, homeDistance: 150, spread: 0.0006, capacity: 40, cycle: 0.13, reload: 1.9,
+    zoom: [1.5, 10], kick: 0.24, sway: 0.95, sound: 'pulse', compact: true, auto: { heat: 0.02 }, pace: 1.05, push: 1.2, flash: 0, laser: { radius: 3, tints: [[0.35, 1, 0.3]], width: 0.032 }, stats: { rate: 84, reach: 96, steadiness: 66, handling: 84, quietness: 44 },
+    finishes: [
+      { id: 'slate', stock: 'polymer', stockColor: '#2f3438', metal: '#1c1f21', accent: '#6a7075' },
+      { id: 'pearl', stock: 'polymer', stockColor: '#c9c6bd', metal: '#3a3f44', accent: '#5b6167' },
+      { id: 'sandstone', stock: 'polymer', stockColor: '#9a876b', metal: '#2a2c2e', accent: '#4a4640' },
+    ],
+  },
+  {
+    id: 'saiqa', shot: { speed: 900, slowdown: 0, pull: 0, drift: 0 }, homeDistance: 300, spread: 0.0001, capacity: 3, cycle: 1.3, reload: 3.2,
+    zoom: [2, 18], kick: 2.2, sway: 1, sound: 'nova', compact: true, pace: 0.62, push: 3, flash: 0, laser: { radius: 18, tints: [[0.72, 0.28, 1]], width: 0.16, charge: 0.9 }, stats: { rate: 6, reach: 100, steadiness: 58, handling: 24, quietness: 4 },
+    finishes: [
+      { id: 'slate', stock: 'polymer', stockColor: '#2f3438', metal: '#1c1f21', accent: '#6a7075' },
+      { id: 'pearl', stock: 'polymer', stockColor: '#c9c6bd', metal: '#3a3f44', accent: '#5b6167' },
+      { id: 'sandstone', stock: 'polymer', stockColor: '#9a876b', metal: '#2a2c2e', accent: '#4a4640' },
+    ],
+  },
+  {
+    id: 'tayf', shot: { speed: 900, slowdown: 0, pull: 0, drift: 0 }, homeDistance: 100, spread: 0.0002, capacity: 6, cycle: 0.85, reload: 2.5,
+    zoom: [1.2, 6], kick: 0.9, sway: 0.95, sound: 'prism', compact: true, pellets: { n: 5, cone: 0 }, pace: 0.95, push: 1.8, flash: 0, laser: { radius: 5, tints: [[1, 0.2, 0.2], [1, 0.75, 0.15], [0.3, 1, 0.35], [0.2, 0.6, 1], [0.85, 0.3, 1]], width: 0.045, fan: 0.03 }, stats: { rate: 24, reach: 90, steadiness: 64, handling: 66, quietness: 30 },
+    finishes: [
+      { id: 'pearl', stock: 'polymer', stockColor: '#c9c6bd', metal: '#3a3f44', accent: '#5b6167' },
+      { id: 'slate', stock: 'polymer', stockColor: '#2f3438', metal: '#1c1f21', accent: '#6a7075' },
+      { id: 'sandstone', stock: 'polymer', stockColor: '#9a876b', metal: '#2a2c2e', accent: '#4a4640' },
     ],
   },
 ];

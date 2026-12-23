@@ -19,12 +19,14 @@ describe('settings', () => {
   it('keeps valid values', () => expect(sanitizeSettings({ lang: 'ar', quality: 'low', touchSens: 2 })).toMatchObject({ lang: 'ar', quality: 'low', touchSens: 2 }));
 });
 describe('modes', () => {
-  it('ends on the last shot or when time runs out', () => { const p = new ModeRun(MODES.precision); for (let i = 0; i < 20; i++) p.shot(); expect(p.done).toBe(false); p.settle(); expect(p.done).toBe(true); const t = new ModeRun(MODES.timed); t.tick(100); expect(t.done).toBe(false); t.shot(); t.tick(61); expect(t.done).toBe(true); });
+  it('ends on the last shot or when time runs out', () => { const p = new ModeRun(MODES.precision); for (let i = 0; i < MODES.precision.shots; i++) p.shot(); expect(p.done).toBe(false); p.settle(); expect(p.done).toBe(true); const t = new ModeRun(MODES.timed); t.tick(100); expect(t.done).toBe(false); t.shot(); t.tick(61); expect(t.done).toBe(true); });
   it('rewards streaks only in quick modes', () => { const t = new ModeRun(MODES.timed); t.shot(); expect(t.hit('steel', 8)).toBe(8); expect(t.hit('steel', 8)).toBe(9); t.miss(); expect(t.hit('steel', 8)).toBe(8); const p = new ModeRun(MODES.precision); p.hit('paper', 9); expect(p.hit('paper', 9)).toBe(9); expect(p.hit('steel', 9)).toBe(0); });
+  it('ends early with a bonus once everything is down', () => { const p = new ModeRun(MODES.precision); p.shot(); p.hit('paper', 9); expect(p.clear()).toBe((MODES.precision.shots - 1) * 10); expect(p).toMatchObject({ done: true, cleared: true, score: 9 + (MODES.precision.shots - 1) * 10 }); expect(p.clear()).toBe(0); const t = new ModeRun(MODES.timed); t.shot(); t.tick(20); expect(t.clear()).toBe(200); });
   it('changes weather every five shots', () => { const r = new ModeRun(MODES.environment); const n = Array.from({ length: 25 }, () => r.shot()).filter(Boolean); expect(n).toHaveLength(4); });
 });
 describe('text', () => {
   it('has Arabic for every string', () => { const latin = new Set(['title']); for (const k of allKeys) { const [en, ar] = pair(k); expect(en.length, k).toBeGreaterThan(0); if (!latin.has(k)) expect(/[\u0600-\u06ff]/.test(ar), k).toBe(true); } });
+  it('names everything that can be hit', () => { for (const k of ['paper', 'steel', 'geo', 'plate', 'electronic', 'mover', 'clay', 'block', 'pot', 'bottle', 'barrel', 'far', 'miss', 'inner', 'ring', 'flung', 'blast']) expect(allKeys as string[], k).toContain(`hit_${k}`); });
   it('formats clocks', () => expect(clock(65)).toBe('1:05'));
 });
 it('starts phones and software renderers on lighter graphics', () => { const d = { cores: 6, memory: 4, webgpu: false }; expect(guessPreset({ ...d, mobile: true, gpu: 'Apple GPU' })).toBe('medium'); expect(guessPreset({ ...d, mobile: false, gpu: 'SwiftShader' })).toBe('low'); });

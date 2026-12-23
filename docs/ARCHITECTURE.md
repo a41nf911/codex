@@ -6,7 +6,7 @@
 |---|---|
 | `sim` | Pure rules with no rendering: projectile, target shapes, weather, terrain height. Unit tested. |
 | `world` | Terrain, plants and rocks (instanced), shelter and flags, sky and light, rain and dust. `ShadePlugin` gives every prop the same baked mountain shade as the ground. |
-| `equipment`, `optics` | Eleven procedural pieces of equipment, poses, heat and mechanics. `ScopeRenderer` draws the scene again from a second camera into a texture shown on the eyepiece. |
+| `equipment`, `optics` | Fifteen procedural pieces of equipment, poses, heat and mechanics. `ScopeRenderer` draws the scene again from a second camera into a texture shown on the eyepiece. |
 | `instruments` | Weather meter, rangefinder and chronograph: 3D bodies, drawn LCDs, pressable keys. |
 | `targets`, `modes` | Targets that react and fly off, breakable props, clay thrower, Havok wooden blocks, challenge rules, replay from stored flight paths. |
 | `graphics` | Quality presets, post-processing, automatic resolution and preset reduction. |
@@ -15,6 +15,10 @@
 | `ui`, `i18n`, `pwa` | React screens, strings in both languages, service worker client. |
 
 **Projectile rule.** Fixed 1/240 s steps with a constant downward pull, linear slow-down and a push from the simulated wind. The constants are chosen for play and match no real equipment.
+
+**Energy beams.** `Game.beam` walks the sight line in short steps against the same targets, rocks and ground as a projectile, then bursts where it stops. `BeamManager` draws the beam, flash and rings and has no effect on play.
+
+**Rounds.** A target that was hit stays down until `standUp` runs, which only a new round does. When `targetsLeft` reaches zero, a challenge ends early with a bonus for unused shots or seconds, and practice sets up a new round after four seconds. Clay discs are launched continuously and are not counted.
 
 **Renderers.** WebGPU is tried first on desktop and WebGL 2 is used otherwise. Phones start on WebGL 2. Custom shaders are written in GLSL and translated for WebGPU in the browser by self-hosted compilers in `vendor/`.
 

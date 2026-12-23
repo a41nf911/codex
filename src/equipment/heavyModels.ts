@@ -2,8 +2,8 @@ import type { Mesh, TransformNode } from '../engine/babylon';
 import { Geo, smoothOutline } from '../engine/geo';
 import type { EquipmentSpec } from './catalog';
 
-export type Slot = 'stock' | 'metal' | 'accent' | 'dark' | 'rubber' | 'steel' | 'brass';
-export interface Kit { S: Geo; K: Geo; A: Geo; R: Geo; D: Geo; B: Geo; T: Geo; bolt: TransformNode; magazine: TransformNode; emit(g: Geo, slot: Slot, parent?: TransformNode): Mesh }
+export type Slot = 'stock' | 'metal' | 'accent' | 'dark' | 'rubber' | 'steel' | 'brass' | 'glow';
+export interface Kit { S: Geo; K: Geo; A: Geo; R: Geo; D: Geo; B: Geo; T: Geo; G: Geo; bolt: TransformNode; magazine: TransformNode; emit(g: Geo, slot: Slot, parent?: TransformNode): Mesh }
 const TAU = Math.PI * 2;
 const rail = (g: Geo, from: number, n: number) => { for (let i = 0; i < n; i++) g.at(0, 0.0262, from + i * 0.0124).box(0.021, 0.006, 0.0068, 0.001).pop(); g.at(0, 0.0235, from + (n - 1) * 0.0062).box(0.0165, 0.005, n * 0.0124, 0.001).pop(); };
 const slots = (g: Geo, x: number, y: number, z: number, n: number, gap: number, w: number, h: number, tilt = 0) => { for (let i = 0; i < n; i++) for (const s of [-1, 1]) g.at(s * x, y, z + i * gap, tilt).rbox(0.0024, h, w, Math.min(w, h) * 0.45, 0.0006).pop(); };

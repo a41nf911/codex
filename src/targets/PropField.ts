@@ -6,7 +6,7 @@ import type { Debris } from '../world/Debris';
 import type { TargetHit } from './TargetManager';
 
 export type PropKind = 'pot' | 'bottle' | 'barrel' | 'far';
-interface Prop { id: string; kind: PropKind; mesh: Mesh; home: Vector3; r: number; h: number; points: number; alive: boolean; wait: number; v: Vector3 | null; spin: Vector3; fuse: number }
+interface Prop { id: string; kind: PropKind; mesh: Mesh; home: Vector3; r: number; h: number; points: number; alive: boolean }
 export interface PropBreak { kind: PropKind; at: Vector3; size: number; tint: [number, number, number] }
 
 /** Finds shelves on the far slopes that can be seen from the firing line. Each entry is a bearing in degrees, the nearest distance and a size. */
@@ -25,7 +25,7 @@ export function farPlaces(): { x: number; z: number; s: number }[] {
 const BARRELS: [number, number][] = [[-9.6, 44], [11.2, 61], [-3.4, 84], [12.5, 112], [-13.2, 137], [2.2, 168], [-14, 218], [12.8, 252], [-9.5, 291]];
 const TINTS: [number, number, number][] = [[0.95, 0.42, 0.16], [0.16, 0.62, 0.66], [0.93, 0.74, 0.2], [0.72, 0.2, 0.4]];
 
-/** Things that break: pottery jars, bottles, powder drums and large drums on far slopes. All of them come back after a while. */
+/** Things that break: pottery jars, bottles, powder drums and large drums on far slopes. Broken ones are gone until the next round. */
 export class PropField {
   readonly casters: AbstractMesh[] = []; readonly props: Prop[] = [];
   onBreak: ((b: PropBreak) => void) | null = null;
@@ -49,7 +49,7 @@ export class PropField {
     const shell: [number, number][] = [[0, 0], [0, 0.29], [0.012, 0.302], [0.28, 0.295], [0.29, 0.308], [0.31, 0.308], [0.32, 0.295], [0.58, 0.295], [0.59, 0.308], [0.61, 0.308], [0.62, 0.295], [0.885, 0.302], [0.9, 0.292], [0.9, 0.275], [0.885, 0.27], [0.885, 0]], paints = ['#c4502c', '#1f7f86', '#c99a22', '#9b2f52'], src = paints.map((c, i) => this.source(`${n}${i}`, new Geo(uv, 30).at(0, 0, 0, -Math.PI / 2).lathe(shell, 28).pop(), this.lib.metal(`drum${i}`, c, 0.5, 0.35))), label = this.source(`${n}l`, new Geo(uv, 30).at(0, 0, 0, -Math.PI / 2).lathe([[0.35, 0.2958], [0.351, 0.2975], [0.549, 0.2975], [0.55, 0.2958]], 28).pop(), this.lib.polymer('druml', '#ece6d6', 0.6));
     return (i: number) => { const m = src[i % 4]!.clone(`${n}`); const l = label.clone('l'); l.parent = m; l.isVisible = true; return m; };
   }
-  private add(kind: PropKind, id: string, mesh: Mesh, home: Vector3, r: number, h: number, points: number, scale: number) { mesh.isVisible = true; mesh.scaling.setAll(scale); mesh.position.copyFrom(home); mesh.rotation.y = (this.props.length * 2.4) % 6.28; mesh.receiveShadows = true; if (home.z < 150) this.casters.push(mesh); this.props.push({ id, kind, mesh, home, r, h, points, alive: true, wait: 0, v: null, spin: new Vector3(), fuse: 0 }); }
+  private add(kind: PropKind, id: string, mesh: Mesh, home: Vector3, r: number, h: number, points: number, scale: number) { mesh.isVisible = true; mesh.scaling.setAll(scale); mesh.position.copyFrom(home); mesh.rotation.y = (this.props.length * 2.4) % 6.28; mesh.receiveShadows = true; if (home.z < 150) this.casters.push(mesh); this.props.push({ id, kind, mesh, home, r, h, points, alive: true }); }
 
   /** Distance along a sight line to the breakable it points at, with some allowance for a hand that is not quite still. */
   sighted(eye: Vector3, dir: Vector3): number {
@@ -66,17 +66,18 @@ export class PropField {
   }
   /** Breaks one item. Drums light their neighbours a moment later. */
   smash(id: string, push: Vector3) {
-    const p = this.props.find((q) => q.id === id); if (!p || !p.alive) return; p.alive = false; p.wait = p.kind === 'far' ? 11 : p.kind === 'barrel' ? 13 : 9; p.v = null; const i = this.props.indexOf(p), at = p.mesh.position.add(new Vector3(0, p.h * 0.5, 0)); p.mesh.setEnabled(false);
+    const p = this.props.find((q) => q.id === id); if (!p || !p.alive) return; p.alive = false; const i = this.props.indexOf(p), at = p.mesh.position.add(new Vector3(0, p.h * 0.5, 0)); p.mesh.setEnabled(false);
     if (p.kind === 'pot') this.debris.burst('pot', at, 22, 2.6, push.scale(2.2), 1.5, 0.1); else if (p.kind === 'bottle') this.debris.burst('glass', at, 18, 2.2, push.scale(1.8), 1, 0.05); else this.debris.burst('paint', at, p.kind === 'far' ? 14 : 24, p.kind === 'far' ? 15 : 8, new Vector3(0, 4, 0), p.kind === 'far' ? p.h * 4.5 : 2.2, p.r);
     this.onBreak?.({ kind: p.kind, at, size: p.kind === 'far' ? p.h * 1.7 : p.kind === 'barrel' ? 1.5 : 0, tint: TINTS[i % TINTS.length]! });
   }
-  /** Everything standing within a radius. */
   /** Launched rounds go off beside a drum as well as on it. */
   fuse(at: Vector3) { return this.props.some((p) => p.alive && (p.kind === 'barrel' || p.kind === 'far') && Math.abs(p.mesh.position.z - at.z) < 3 && Math.hypot(p.mesh.position.x - at.x, p.mesh.position.y + p.h / 2 - at.y, p.mesh.position.z - at.z) < 1.9 + p.r); }
+  /** Everything standing within a radius. */
   near(at: Vector3, r: number) { return this.props.filter((p) => p.alive && Math.hypot(p.mesh.position.x - at.x, p.mesh.position.y + p.h / 2 - at.y, p.mesh.position.z - at.z) < r + p.r); }
+  /** Unbroken things of these kinds. */
+  standing(counts: (k: PropKind) => boolean) { return this.props.reduce((n, p) => n + (p.alive && counts(p.kind) ? 1 : 0), 0); }
   update(dt: number) {
-    for (const k of ['pot', 'bottle'] as const) { const l = this.props.filter((p) => p.kind === k); if (l.some((p) => p.alive)) for (const p of l) p.wait = Math.max(p.wait, 3); }
-    for (const p of this.props) { if (p.alive) { const s = p.mesh.scaling.y, w = p.h / { pot: 0.38, bottle: 0.31, barrel: 0.9, far: 0.9 }[p.kind]; if (s < w) p.mesh.scaling.setAll(Math.min(w, s + dt * w * 3)); continue; } if ((p.wait -= dt) <= 0) this.stand(p); }
+    for (const p of this.props) { if (p.alive) { const s = p.mesh.scaling.y, w = p.h / { pot: 0.38, bottle: 0.31, barrel: 0.9, far: 0.9 }[p.kind]; if (s < w) p.mesh.scaling.setAll(Math.min(w, s + dt * w * 3)); } }
   }
   private stand(p: Prop) { p.alive = true; p.mesh.position.copyFrom(p.home); p.mesh.scaling.setAll(0.02); p.mesh.setEnabled(true); }
   reset() { for (const p of this.props) if (!p.alive) this.stand(p); }
