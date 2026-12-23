@@ -11,7 +11,7 @@ const arabic = (n: number) => String(n).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧�
 
 interface Flag { mesh: Mesh; base: Float32Array; pos: Float32Array; z: number; phase: number }
 
-/** Firing line shelter, bench, watchtower, distance boards, wind flags and lamps. */
+/** Firing line shelter, bench, distance boards, wind flags and lamps. */
 export class FacilityManager {
   readonly casters: AbstractMesh[] = [];
   private flags: Flag[] = [];
@@ -52,7 +52,7 @@ export class FacilityManager {
     for (const s of [-1, 1]) { for (let i = 0; i < 7; i++) { const z = -4 + i * 1.32; wall.at(s * (6.5 + 0.07 * Math.sin(i * 2.1)), terrainHeight(s * 6.5, z) + 0.36 + 0.03 * Math.sin(i * 3.7), z).rbox(0.44, 0.86, 1.36, 0.07, 0.05).pop(); } }
     add(wall, 'walls', plaster);
 
-    this.tower(plaster, planks, -66, 128); this.boards(planks, steel);
+    this.boards(planks, steel);
     for (const [x, z] of [[-9.5, 24], [18.5, 76], [-20, 102], [19.5, 152], [-20.5, 203], [20.5, 300]] as const) this.flag(x, z, steel);
 
     // Work lamps under the roof and at each target bay.
@@ -65,21 +65,6 @@ export class FacilityManager {
     add(body, 'lampBody', steel); add(lens, 'lampLens', this.lamp, false);
     this.flood = new SpotLight('flood', new Vector3(0, 9, -6), new Vector3(0, -0.085, 1), 2.6, 9, scene);
     this.flood.diffuse = new Color3(1, 0.87, 0.7); this.flood.specular = this.flood.diffuse; this.flood.intensity = 0; this.flood.range = 420; this.flood.falloffType = 3; this.flood.setEnabled(false);
-  }
-
-  private onHill: { m: Mesh; x: number; z: number; base: number }[] = [];
-  /** Moves the watchtower to the height of the present ground. */
-  settle(tower: boolean) { for (const o of this.onHill) { o.m.setEnabled(tower); o.m.unfreezeWorldMatrix(); o.m.position.y = terrainHeight(o.x, o.z) - o.base; o.m.freezeWorldMatrix(); } }
-  private tower(plaster: PBRMaterial, planks: PBRMaterial, x: number, z: number) {
-    const y = terrainHeight(x, z) - 1.6, g = new Geo(1, 30), d = new Geo();
-    g.at(x, y, z, -Math.PI / 2).lathe([[0, 3.9], [3.2, 3.55], [7.4, 3.2], [7.5, 3.42], [7.85, 3.42], [7.9, 3.2], [9.0, 3.12], [9.0, 2.78], [8.0, 2.78], [8.0, 0]], 40).pop();
-    for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; g.at(x + Math.sin(a) * 2.95, y + 9.4, z + Math.cos(a) * 2.95, 0, a).extrude([[-0.17, -0.45], [0.17, -0.45], [0.17, 0.25], [0.1, 0.5], [-0.1, 0.5], [-0.17, 0.25]], 0.72, 0.05).pop(); }
-    for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2 + 0.3; d.at(x + Math.sin(a) * 3.32, y + 6.3, z + Math.cos(a) * 3.32, 0, a).box(0.34, 0.62, 0.12, 0.01).pop(); }
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; d.at(x + Math.sin(a) * 3.3, y + 7.1, z + Math.cos(a) * 3.3, 0, a).box(0.1, 0.1, 0.7, 0.01).pop(); }
-    const a = 2.5; d.at(x + Math.sin(a) * 3.62, y + 3.1, z + Math.cos(a) * 3.62, 0, a).box(1.05, 1.9, 0.22, 0.02).pop();
-    // A ruined enclosure wall falls away down the slope.
-    for (let i = 0; i < 9; i++) { const wx = x + 3.6 + i * 1.15, wz = z - 2 - i * 0.55; g.at(wx, terrainHeight(wx, wz) + 0.55 - i * 0.05, wz, 0, 0.44).rbox(1.25, 2.0 - i * 0.14, 0.5, 0.1, 0.06).pop(); }
-    for (const [m, n, mat] of [[g, 'tower', plaster], [d, 'towerWood', planks]] as const) { const o = m.mesh(n, this.scene, mat); o.receiveShadows = true; o.freezeWorldMatrix(); this.casters.push(o); if (n.startsWith('tower')) this.onHill.push({ m: o, x, z, base: terrainHeight(x, z) }); }
   }
 
   private boards(planks: PBRMaterial, steel: PBRMaterial) {

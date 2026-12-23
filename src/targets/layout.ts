@@ -1,6 +1,6 @@
 import type { Shape } from '../sim/shapes';
 
-export type TargetKind = 'paper' | 'steel' | 'geo' | 'plate' | 'electronic' | 'mover' | 'clay' | 'block' | 'pot' | 'bottle' | 'barrel' | 'far';
+export type TargetKind = 'paper' | 'steel' | 'geo' | 'plate' | 'electronic' | 'mover' | 'clay' | 'block' | 'pot' | 'bottle' | 'barrel' | 'far' | 'thief';
 export type Surface = TargetKind | 'ground' | 'rock';
 export interface TargetSpec { id: string; kind: TargetKind; shape: Shape; x: number; z: number; /** Centre height above ground. */ h: number; points: number }
 const circle = (r: number): Shape => ({ kind: 'circle', r });

@@ -2,7 +2,7 @@ import { Store } from './store';
 import type { ModeId, ModeResult } from '../modes/modes';
 
 export type Screen = 'loading' | 'error' | 'menu' | 'play' | 'pause' | 'results' | 'showroom' | 'photo' | 'replay';
-export type Panel = null | 'environment' | 'challenges' | 'stats' | 'settings' | 'profile' | 'about' | 'sandbox' | 'controls' | 'gear';
+export type Panel = null | 'environment' | 'challenges' | 'stats' | 'settings' | 'profile' | 'about' | 'sandbox' | 'controls' | 'gear' | 'practice';
 export type Device = null | 'meter' | 'range' | 'chrono';
 export interface GameState {
   screen: Screen; panel: Panel; load: number; loadStep: string; error: string;

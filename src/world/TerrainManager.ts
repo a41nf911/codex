@@ -7,7 +7,7 @@ import { clamp, smoothstep } from '../core/math';
 import type { QualitySettings } from '../graphics/quality';
 
 const URL_ = (n: string) => `assets/textures/${n}`;
-import { ridgeShade, SHADE } from './ShadePlugin';
+import { CLOUD_GLSL, cloudShade, ridgeShade, SHADE } from './ShadePlugin';
 import { noiseTexture } from './noiseTexture';
 
 interface TerrainTextures { groundA: Texture; groundN: Texture; gravelA: Texture; gravelN: Texture; cliffA: Texture; cliffN: Texture; shade: RawTexture; noise: RawTexture }
@@ -31,11 +31,11 @@ class TerrainPlugin extends MaterialPluginBase {
   override getAttributes(a: string[]) { a.push('splat'); }
   override getSamplers(s: string[]) { s.push('tGroundA', 'tGroundN', 'tGravelA', 'tGravelN', 'tCliffA', 'tCliffN', 'tShade', 'tNz'); }
   override getUniforms() {
-    return { ubo: [{ name: 'uTerrain', size: 4, type: 'vec4' }, { name: 'uAirSun', size: 4, type: 'vec4' }, { name: 'uAirGlow', size: 4, type: 'vec4' }], fragment: '#ifdef RANGE_TERRAIN\nuniform vec4 uTerrain;\nuniform vec4 uAirSun;\nuniform vec4 uAirGlow;\n#endif' };
+    return { ubo: [{ name: 'uTerrain', size: 4, type: 'vec4' }, { name: 'uAirSun', size: 4, type: 'vec4' }, { name: 'uAirGlow', size: 4, type: 'vec4' }, { name: 'uDrift', size: 4, type: 'vec4' }], fragment: '#ifdef RANGE_TERRAIN\nuniform vec4 uTerrain;\nuniform vec4 uAirSun;\nuniform vec4 uAirGlow;\nuniform vec4 uDrift;\n#endif' };
   }
   override bindForSubMesh(u: UniformBuffer) {
     u.updateFloat4('uTerrain', this.wetness, currentLand(), 0, 0);
-    u.updateFloat4('uAirSun', this.sun.x, this.sun.y, this.sun.z, this.sun.w); u.updateFloat4('uAirGlow', this.glow.r, this.glow.g, this.glow.b, 0);
+    u.updateFloat4('uAirSun', this.sun.x, this.sun.y, this.sun.z, this.sun.w); u.updateFloat4('uAirGlow', this.glow.r, this.glow.g, this.glow.b, 0); const d = cloudShade; u.updateFloat4('uDrift', d.x, d.z, d.k, d.cover);
     const t = this.tex;
     u.setTexture('tGroundA', t.groundA); u.setTexture('tGroundN', t.groundN); u.setTexture('tGravelA', t.gravelA); u.setTexture('tGravelN', t.gravelN);
     u.setTexture('tCliffA', t.cliffA); u.setTexture('tCliffN', t.cliffN); u.setTexture('tShade', t.shade); u.setTexture('tNz', t.noise);
@@ -57,6 +57,7 @@ uniform sampler2D tCliffN;
 uniform sampler2D tShade;
 uniform sampler2D tNz;
 float gRough=0.9; float gShade=1.0; float gOcc=1.0;
+${CLOUD_GLSL('tNz')}
 float tNoise(vec2 p){ return textureLod(tNz,p*0.015625,0.0).r; }
 vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n,n)))); }`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: /* glsl */ `
@@ -180,7 +181,7 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
   gShade=mix(1.0,texture2D(tShade,su).r,inside); gOcc=clamp(gOcc,0.4,1.0);
 }`,
       CUSTOM_FRAGMENT_UPDATE_MICROSURFACES: 'microSurface=1.0-gRough;',
-      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: 'finalDiffuse*=gShade; finalSpecularScaled*=gShade;\n#ifdef REFLECTION\nfinalIrradiance*=gOcc; finalRadianceScaled*=gOcc;\n#endif',
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: 'gShade*=cloudSun(vPositionW.xz); finalDiffuse*=gShade; finalSpecularScaled*=gShade;\n#ifdef REFLECTION\nfinalIrradiance*=gOcc; finalRadianceScaled*=gOcc;\n#endif',
       // Air between here and the far slopes, brighter towards the sun and thicker near the valley floor.
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: /* glsl */ `
 { vec3 ray=vPositionW-vEyePosition.xyz; float far=length(ray); float toSun=max(dot(ray/max(far,0.01),uAirSun.xyz),0.0);
@@ -200,7 +201,7 @@ export class TerrainManager {
   constructor(scene: Scene, q: QualitySettings) {
     const tex = (n: string) => { const t = new Texture(URL_(n), scene, false, false, Texture.TRILINEAR_SAMPLINGMODE); t.anisotropicFilteringLevel = q.name === 'low' ? 2 : n.startsWith('cliff') && q.name === 'medium' ? 3 : 8; return t; };
     this.shade = RawTexture.CreateRTexture(this.shadeData.fill(255), SHADE.n, SHADE.n, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_UNSIGNED_BYTE);
-    ridgeShade.map = this.shade; this.shade.wrapU = this.shade.wrapV = Texture.CLAMP_ADDRESSMODE;
+    ridgeShade.map = this.shade; cloudShade.map = noiseTexture(scene); this.shade.wrapU = this.shade.wrapV = Texture.CLAMP_ADDRESSMODE;
     const mat = new PBRMaterial('terrain', scene);
     mat.metallic = 0; mat.roughness = 0.95; mat.albedoColor = Color3.White(); mat.specularIntensity = 0.6;
     this.plugin = new TerrainPlugin(mat, { groundA: tex('ground_ah.webp'), groundN: tex('ground_nr.jpg'), gravelA: tex('gravel_ah.webp'), gravelN: tex('gravel_nr.jpg'), cliffA: tex('cliff_ah.webp'), cliffN: tex('cliff_nr.jpg'), shade: this.shade, noise: noiseTexture(scene) }, q.triplanar);

@@ -24,6 +24,14 @@ export type WindAt = (z: number) => { x: number; z: number };
 export const STEP = 1 / 240;
 export const MAX_AGE = 4;
 
+/**
+ * Thickness of the game's air: 1 on a clear mild day, more in rain, fog, dust,
+ * cold and damp. An invented rule that lets the weather be felt in a shot.
+ */
+export function airThickness(w: { temp: number; humidity: number; pressure: number; rain: number; fog: number; dust: number }): number {
+  return Math.min(1.7, Math.max(0.8, 1 + (29 - w.temp) * 0.007 + (w.humidity - 32) * 0.0018 + (w.pressure - 1012) * 0.003 + w.rain * 0.22 + w.fog * 0.1 + w.dust * 0.12));
+}
+
 /** Advances one fixed step in place. Identical inputs give identical flight. */
 export function stepProjectile(p: ProjectileState, t: ShotTuning, wind: { x: number; z: number }, h = STEP): void {
   const k = 1 - t.slowdown * h;

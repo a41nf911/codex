@@ -18,7 +18,7 @@ import { challengeIds } from './Hud';
 const RACK = EQUIPMENT.map((_, i) => i).sort((a, b) => Number(!!EQUIPMENT[b]!.laser) - Number(!!EQUIPMENT[a]!.laser) || a - b);
 export const Stars = ({ n }: { n: number }) => { const t = useT(); return <span className="stars" role="img" aria-label={`${n} ${t('stars_of')}`}>{[0, 1, 2].map((i) => <Icon key={i} n="star" fill={i < n} />)}</span>; };
 export function Panels({ onEditLayout }: { onEditLayout: () => void }) {
-  const p = useStore(game, (g) => g.panel), close = () => game.set({ panel: null }); if (p === 'settings') return <SettingsPanel onClose={close} onEditLayout={onEditLayout} />; if (p === 'stats') return <StatsPanel onClose={close} />; if (p === 'challenges') return <Challenges onClose={close} />; if (p === 'sandbox') return <Sandbox onClose={close} />; if (p === 'environment') return <Environment onClose={close} />; if (p === 'profile') return <Profile onClose={close} />; if (p === 'gear') return <Gear onClose={close} />; if (p === 'about') return <About onClose={close} />; return null;
+  const p = useStore(game, (g) => g.panel), close = () => game.set({ panel: null }); if (p === 'settings') return <SettingsPanel onClose={close} onEditLayout={onEditLayout} />; if (p === 'stats') return <StatsPanel onClose={close} />; if (p === 'challenges') return <Challenges onClose={close} />; if (p === 'practice') return <Practice onClose={close} />; if (p === 'sandbox') return <Sandbox onClose={close} />; if (p === 'environment') return <Environment onClose={close} />; if (p === 'profile') return <Profile onClose={close} />; if (p === 'gear') return <Gear onClose={close} />; if (p === 'about') return <About onClose={close} />; return null;
 }
 type P = { onClose: () => void };
 function Gear({ onClose }: P) {
@@ -26,6 +26,11 @@ function Gear({ onClose }: P) {
 }
 function Challenges({ onClose }: P) {
   const t = useT(), g = useGame(); return <Sheet title={t('challenges')} onClose={onClose}><ul className="cards">{challengeIds.map((id) => { const best = g?.bestScores[id] ?? 0, stars = MODES[id].stars!.filter((s) => best >= s).length; return <li key={id}><button type="button" onClick={() => g?.play(id)}><b>{t(`m_${id}`)}</b><Stars n={stars} /><p>{t(`d_${id}`)}</p><small>{t('best')} <span dir="ltr">{num(best)}</span> · <span dir="ltr">{MODES[id].stars!.join(' / ')}</span></small></button></li>; })}</ul></Sheet>;
+}
+/** Practice starts after one choice, which is remembered. */
+function Practice({ onClose }: P) {
+  const t = useT(), g = useGame(), now = useStore(settings, (s) => s.aimHelp), go = (aimHelp: boolean) => { settings.set({ aimHelp }); g?.play('free'); };
+  return <Sheet title={t('practice')} onClose={onClose}><ul className="cards">{([[true, 'pr_help'], [false, 'pr_plain']] as const).map(([v, k]) => <li key={k}><button type="button" aria-pressed={v === now} onClick={() => go(v)}><b>{t(k)}</b><p>{t(`${k}_d`)}</p></button></li>)}</ul><p className="fine">{t('pr_fine')}</p></Sheet>;
 }
 function Environment({ onClose }: P) {
   const t = useT(), g = useGame(), now = useStore(settings, (s) => s.place), [busy, setBusy] = useState<PlaceId | null>(null);

@@ -117,7 +117,7 @@ export class AudioManager {
       this.burst(o, t, 0.03, 0.5 * far, 'highpass', 2500, 1800);
     } else if (kind === 'rock') { this.burst(o, t, 0.028, 0.75 * far, 'highpass', 2600, 1700); this.burst(o, t, 0.09, 0.5 * far, 'bandpass', 1900, 700, 1.1); for (let i = 0; i < 5; i++) this.burst(o, t + 0.09 + Math.random() * 0.4, 0.025, 0.12 * far, 'bandpass', 2400 + Math.random() * 2200, 1900, 4); } else if (kind === 'paper' || kind === 'electronic') { this.burst(o, t, 0.035, 0.42 * far, 'bandpass', kind === 'paper' ? 1500 : 900, 500, 1.2); this.tone(o, t, 0.05, 0.16 * far, 260, 150, 'triangle'); }
     else if (kind === 'clay') { for (let i = 0; i < 6; i++) this.burst(o, t + i * 0.012 * Math.random() * 3, 0.05, 0.3, 'bandpass', 2200 + Math.random() * 2600, 1700, 4); }
-    else if (kind === 'block') { this.tone(o, t, 0.09, 0.4, 420, 240, 'triangle'); this.burst(o, t, 0.05, 0.3, 'bandpass', 900, 500, 2); }
+    else if (kind === 'block' || kind === 'thief') { this.tone(o, t, 0.09, 0.4, 420, 240, 'triangle'); this.burst(o, t, 0.05, 0.3, 'bandpass', 900, 500, 2); }
     else { this.burst(o, t, 0.13, 0.4 * far, 'lowpass', 1300, 260, 0.6, 0.002); this.burst(o, t + 0.05, 0.3, 0.07 * far, 'bandpass', 2600, 1800, 0.8, 0.03); }
   }
   /** Falling whine that travels away from the rock along the deflected path. */
@@ -128,10 +128,28 @@ export class AudioManager {
     const wob = c.createGain(); wob.gain.value = 0.65; const lfo = c.createOscillator(), depth = c.createGain(); lfo.frequency.setValueAtTime(48 + Math.random() * 22, t); lfo.frequency.exponentialRampToValueAtTime(17, t + dur); depth.gain.value = 0.35; lfo.connect(depth).connect(wob.gain); lfo.start(t); lfo.stop(t + dur + 0.05); wob.connect(n); const send = c.createGain(); send.gain.value = 0.3; wob.connect(send).connect(this.send);
     this.tone(wob, t, dur, 0.3 * far, f, f * 0.36, 'sine', 0.012); this.tone(wob, t, dur * 0.8, 0.1 * far, f * 1.98, f * 0.74, 'triangle', 0.012); this.burst(wob, t, dur * 0.7, 0.14 * far, 'bandpass', f * 1.2, f * 0.45, 9, 0.015);
   }
-  /** Deep boom with a rolling tail. Arrives late from far away. */
+  private walls: { p: Vec3; k: number }[] = [];
+  /** Slopes and walls that throw sound back, with how strongly each does. */
+  setWalls(w: { p: Vec3; k: number }[]) { this.walls = w; }
+  /** Separate, placed echoes: each one arrives after the sound has travelled to that slope and on to the listener, darker the farther it went. */
+  private echo(p: Vec3, from: Vec3, k: number, dur: number) {
+    if (!this.ctx) return; const t = this.ctx.currentTime, away = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); let i = 0;
+    for (const w of this.walls) { const d = away(p, w.p) + away(w.p, from), g = (k * w.k) / (1 + d / 420), dark = Math.exp(-d / 900), o = this.at(w.p, 60, 0), when = t + d / 343; if (g < 0.02) continue; i++;
+      this.burst(o, when, dur * 0.5, g, 'lowpass', 300 + 1700 * dark, 160, 0.6, 0.012); this.burst(o, when + 0.02, dur * 1.7, g * 0.55, 'lowpass', 420 + 500 * dark, 90, 0.5, 0.09, this.pink); this.tone(o, when, dur * 0.5, g * 0.6, 118, 44, 'sine', 0.012);
+      // The slope behind answers once more, softly.
+      if (i < 4) this.burst(o, when + d / 343 * 0.8 + 0.2, dur * 1.5, g * 0.22, 'lowpass', 520, 90, 0.5, 0.12, this.pink); }
+  }
+  /** Deep boom with a rolling tail. Arrives late from far away, then again from every slope around. */
   boom(p: Vec3, from: Vec3, size: number) {
     if (!this.ctx) return; const d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z), t = this.ctx.currentTime + d / 343, k = clamp(size / 7, 0.4, 1.4) * clamp(1.15 - d / 1500, 0.3, 1), o = this.at(p, 24, 0.55);
-    this.tone(o, t, 0.6, 1.3 * k, 74, 23); this.burst(o, t, 0.12, 0.9 * k * clamp(1 - d / 500, 0.1, 1), 'highpass', 900, 400); this.burst(o, t, 0.9, 1.4 * k, 'lowpass', 900, 60, 0.6, 0.004); this.burst(o, t + 0.08, 2.4, 0.5 * k, 'lowpass', 300, 45, 0.5, 0.06, this.pink); this.burst(this.send, t, 0.4, 0.6 * k, 'lowpass', 700, 70); for (let i = 0; i < 7; i++) this.burst(o, t + 0.35 + Math.random() * 1.1, 0.05, 0.1 * k, 'bandpass', 900 + Math.random() * 1600, 700, 3);
+    this.tone(o, t, 0.6, 1.3 * k, 74, 23); this.burst(o, t, 0.12, 0.9 * k * clamp(1 - d / 500, 0.1, 1), 'highpass', 900, 400); this.burst(o, t, 0.9, 1.4 * k, 'lowpass', 900, 60, 0.6, 0.004); this.burst(o, t + 0.08, 2.4, 0.5 * k, 'lowpass', 300, 45, 0.5, 0.06, this.pink); this.burst(this.send, t, 0.5, 1.5 * k, 'lowpass', 1400, 90); this.echo(p, from, 1.15 * k, 0.9); /* Small speakers cannot play the deep part, so the body of the blast sits higher as well. */ this.burst(o, t, 0.42, 1.1 * k, 'bandpass', 620, 170, 0.7, 0.002); this.tone(o, t, 0.3, 0.5 * k, 210, 70, 'triangle'); for (let i = 0; i < 7; i++) this.burst(o, t + 0.35 + Math.random() * 1.1, 0.05, 0.1 * k, 'bandpass', 900 + Math.random() * 1600, 700, 3);
+  }
+  /** Echo of a loud shot from the firing line. */
+  answer(p: SoundProfile, from: Vec3) { const k = { crack: 0.3, heavy: 0.55, thump: 0.3, lob: 0.2, scatter: 0.36, nova: 0.4, beam: 0.18 }[p as string]; if (k) this.echo(from, from, k, 0.5); }
+  /** Dry boards splitting, then prop coins on stone. */
+  splinter(p: Vec3, from: Vec3) {
+    if (!this.ctx) return; const d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z), t = this.ctx.currentTime + d / 343, o = this.at(p, 30, 0.6); this.burst(o, t, 0.04, 1.2, 'highpass', 1500, 900); this.burst(o, t, 0.16, 1.1, 'bandpass', 900, 380, 1.4); this.tone(o, t, 0.12, 0.7, 310, 150, 'triangle');
+    for (let i = 0; i < 6; i++) { const w = t + 0.04 + Math.random() * 0.34; this.burst(o, w, 0.035, 0.5, 'bandpass', 900 + Math.random() * 1100, 600, 3); this.tone(o, w, 0.05, 0.2, 240 + Math.random() * 260, 170, 'triangle'); } for (let i = 0; i < 9; i++) { const f = 3100 + Math.random() * 2600; this.tone(o, t + 0.5 + Math.random() * 0.7, 0.14, 0.13, f, f * 0.985); }
   }
   smash(kind: 'pot' | 'bottle', p: Vec3) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.at(p, 7, 0.8); if (kind === 'bottle') { this.burst(o, t, 0.05, 0.6, 'highpass', 4200, 3000); for (let i = 0; i < 9; i++) this.tone(o, t + Math.random() * 0.28, 0.07 + Math.random() * 0.12, 0.13, 2600 + Math.random() * 4200); } else { this.burst(o, t, 0.07, 0.7, 'bandpass', 1300, 600, 1.2); this.tone(o, t, 0.1, 0.35, 330, 190, 'triangle'); for (let i = 0; i < 8; i++) this.burst(o, t + 0.03 + Math.random() * 0.4, 0.04, 0.24, 'bandpass', 1100 + Math.random() * 1900, 900, 5); } }
   /** A steel plate leaving its chains. */

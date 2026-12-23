@@ -27,7 +27,7 @@ test('a target that was hit stays down until the next round', async ({ page }) =
 });
 test('clearing everything ends a challenge early, and practice waits for the player', async ({ page }) => {
   await open(page); const r = await page.evaluate(() => {
-    const fell = () => { for (const l of g.targets.live) g.targets.fling(l, new g.camera.position.constructor(0, 0, 1), 1, { x: 0, y: 1 }); for (const p of g.props.props) p.alive = false; for (const b of g.blocks.blocks) b.hit = true; }, out: any = {};
+    const fell = () => { for (const l of g.targets.live) g.targets.fling(l, new g.camera.position.constructor(0, 0, 1), 1, { x: 0, y: 1 }); for (const p of g.props.props) p.alive = false; for (const b of g.blocks.blocks) b.hit = true; for (const b of g.crew.boards) b.down = true; }, out: any = {};
     for (const id of ['precision', 'environment', 'timed', 'gallery', 'siege']) { g.play(id); step(70); g.act('fire'); step(30); const t = store.get().timeLeft; fell(); step(300); out[id] = [store.get().screen, store.get().result?.cleared, store.get().score > 0, t]; }
     g.play('free'); step(60); const all = g.targetsLeft(); fell(); step(30); store.set({ hits: 1 }); step(60 * 60 * 15); return { out, all, empty: g.targetsLeft(), screen: store.get().screen };
   });

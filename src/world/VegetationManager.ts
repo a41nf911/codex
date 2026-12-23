@@ -7,6 +7,7 @@ import { noiseTexture } from './noiseTexture';
 import { modelUrl } from '../core/device';
 import { Rng, Noise2 } from '../core/rng';
 import { currentLand, terrainHeight, terrainNormal } from '../sim/terrain';
+import { FORT, FORT_YAW, fortBase, fortLocal } from '../sim/castle';
 import type { QualitySettings } from '../graphics/quality';
 
 /** Shared wind state; one object read by every swaying material. */
@@ -126,8 +127,10 @@ export class VegetationManager {
       const n = terrainNormal(x, z), k = o.align ?? 0; const up = new Vector3(n.x * k, 1 - k + n.y * k, n.z * k).normalize();
       const yaw = Quaternion.RotationAxis(Vector3.UpReadOnly, o.turn ?? rng.range(0, 6.283)); const tilt = new Quaternion(); Quaternion.FromUnitVectorsToRef(Vector3.UpReadOnly, up, tilt);
       const m = Matrix.Compose(new Vector3(s, s * (o.sy ?? 1), s), tilt.multiply(yaw), new Vector3(x, terrainHeight(x, z) - ((o.sink ?? 0) + (o.reach ?? 0) * (1 - k) * (Math.sqrt(1 - n.y * n.y) / n.y)) * s, z));
-      let l = items.get(f); if (!l) items.set(f, l = []); l.push({ variant: rng.int(this.models.get(f)?.length ?? 1), m, x, z });
+      if (inFort(x, z) || (screens.test(f) && beforeFort(x, z))) return; let l = items.get(f); if (!l) items.set(f, l = []); l.push({ variant: rng.int(this.models.get(f)?.length ?? 1), m, x, z });
     };
+    // The fort stays clear, and nothing tall grows between it and the firing line.
+    const fort = fortBase(land) > 0, screens = /^(tree|shrub|boulder|cliff)/, inFort = (x: number, z: number) => { if (!fort) return false; const p = fortLocal(x, z); return Math.abs(p.x) < 17 && p.z > -15 && p.z < 9.5; }, beforeFort = (x: number, z: number) => fort && z > 8 && z < FORT.z && Math.abs(Math.atan2(x, z) - FORT_YAW) < 0.17;
     const lane = (x: number, z: number) => Math.abs(x) < 20.5 && z > -9 && z < 322;
     const slope = (x: number, z: number) => 1 - terrainNormal(x, z, 1.5).y;
 
@@ -157,9 +160,9 @@ export class VegetationManager {
       if (z > 150 && rng.next() < 0.45) continue;
       if (rng.next() < (green || terrace ? 0.45 : 0.78)) put('bush_low', x, z, rng.range(1.6, 3.4)); else put('shrub_green', x, z, rng.range(0.7, 1.5));
     }
-    if (green || terrace) for (let i = 0, k = 0; i < 900 && k < 110 * Math.max(0.5, q.vegetation); i++) { const x = rng.range(-150, 150), z = rng.range(-50, 430), s = rng.range(1.5, 2.5); if (Math.abs(x) < 31 && z < 345) continue; if (slope(x, z) > 0.3 || patch.at(x * 0.02 - 4, z * 0.02) < 0.02) continue; k++; put('tree', x, z, s, { sink: 0.05 }); if (z < 340) this.crowns.push({ x, y: terrainHeight(x, z) + 2.1 * s, z, r: 1.35 * s }); }
+    if (green || terrace) for (let i = 0, k = 0; i < 900 && k < 110 * Math.max(0.5, q.vegetation); i++) { const x = rng.range(-150, 150), z = rng.range(-50, 430), s = rng.range(1.5, 2.5); if (Math.abs(x) < 31 && z < 345) continue; if (slope(x, z) > 0.3 || patch.at(x * 0.02 - 4, z * 0.02) < 0.02) continue; k++; put('tree', x, z, s, { sink: 0.05 }); if (z < 340) if (!inFort(x, z) && !beforeFort(x, z)) this.crowns.push({ x, y: terrainHeight(x, z) + 2.1 * s, z, r: 1.35 * s }); }
     if (!built) for (const [x, z, s] of [[-11.5, 9, 1.5], [14.5, 17, 1.7], [-24, 47, 1.75], [25, 78, 1.6], [-26, 104, 1.9], [24.5, 140, 1.8], [-25, 168, 1.6], [27, 205, 2.0], [-27, 262, 1.9], [26, 286, 1.7], [17, -13, 1.8], [-19, -10, 1.6], [31, 30, 1.5]] as const)
-      { put('tree', x, z, s, { sink: 0.05 }); this.crowns.push({ x, y: terrainHeight(x, z) + 2.1 * s, z, r: 1.35 * s }); }
+      { put('tree', x, z, s, { sink: 0.05 }); if (!inFort(x, z) && !beforeFort(x, z)) this.crowns.push({ x, y: terrainHeight(x, z) + 2.1 * s, z, r: 1.35 * s }); }
 
     // Broken rock gathers where the slopes meet the floor.
     if (!land) for (let i = 0; i < 1500 * q.vegetation; i++) {
