@@ -174,7 +174,7 @@ export class Game {
   private measure() { if (this.rangeUp < 0.6) return; const f = this.camera.getDirection(Vector3.Forward()), r = this.targets.rayDistance(this.camera.position, f); this.audio.mechanism('button'); if (r) { this.tools.ranges.push(r); game.set({ lastHit: { text: 'range', value: r.dist, id: ++this.hitId } }); } }
 
   private shoot() {
-    const g = this.gear; if (this.run.done) return; if (g.ammo <= 0 && g.reloading <= 0) { if (g.reload()) game.set({ reloading: true }); return; } if (!g.ready) return; this.inspecting = 0;
+    const g = this.gear; if (this.run.done || (this.run.def.shots && this.run.shots >= this.run.def.shots)) return; if (g.ammo <= 0 && g.reloading <= 0) { if (g.reload()) game.set({ reloading: true }); return; } if (!g.ready) return; this.inspecting = 0;
     const sp = g.spec, dir = this.camera.getDirection(Vector3.Forward()), up = this.camera.getDirection(Vector3.Up()), right = this.camera.getDirection(Vector3.Right()), aimed = g.aim > 0.8, loose = sp.spread * (1 + 1.6 * g.heat) + (aimed ? 0 : sp.mounted ? 0.0016 : 0.0032) + this.speed * 0.0025;
     const eye = this.camera.position.clone(), o = eye.add(up.scale(-SCOPE.y)).add(dir.scale(0.35)), lift = sp.launcher ? this.arc(eye, dir, up, sp) : g.lift, n = sp.pellets?.n ?? 1, group = sp.pellets ? { left: n, hit: false } : null; let first: Flying | null = null, speed0 = 0;
     for (let i = 0; i < n; i++) {
@@ -321,13 +321,15 @@ export class Game {
     this.scope.focus = this.autoFocus ? subj : this.focusSet; this.scope.update(dt, smoothstep(0.55, 0.98, aim), this.camera.position, this.camera.rotationQuaternion!, new Vector2(swing.x / Math.max(dt, 0.004), swing.y / Math.max(dt, 0.004)), this.gear.kick * this.gear.spec.kick, heat, subj, lensH, s.reducedMotion);
     this.tools.update(dt, this.rangeUp > 0.35, { x: Math.cos(this.stride * 0.5) * 0.004 * this.speed, y: Math.sin(this.stride) * 0.004 * this.speed }); this.post.update(this.lighting.exposure, smoothstep(0.4, 1, aim) * (live || g.screen === 'pause' ? 1 : 0), 0.5 * (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * 1.12, this.lighting.night);
     const cp = this.camera.position; this.audio.listener(cp, this.camera.getDirection(Vector3.Forward())); this.audio.update(dt, w, this.lighting.night, live ? this.speed * 2.1 : 0, onSlab(this.pos.x, this.pos.z) ? 'concrete' : gravelMask(this.pos.x, this.pos.z) > 0.4 ? 'gravel' : 'rock', underRoof(cp.x, cp.z) ? 1 : 0, true);
-    if (live && this.run.done && !this.flying.length && !this.cine) this.end();
+    // A finished round waits a moment for shots still in the air, never longer: the result must not feel stuck.
+    this.overT = live && this.run.done ? this.overT + dt : 0; if (live && this.run.done && ((!this.flying.length && !this.cine) || this.overT > (this.cine ? 5 : 1.2))) { this.clearFlying(); this.end(); }
     this.hudT -= dt; if (this.hudT <= 0) { this.hudT = 0.1; this.hud(); }
   }
   autoFocus = true; focusSet = 100; private subj = 100; private subjT = 0;
   private subject() { if ((this.subjT -= 1) < 0) { this.subjT = 8; this.subj = this.targets.rayDistance(this.camera.position, this.camera.getDirection(Vector3.Forward()), 420)?.dist ?? 420; } return this.subj; }
   private menuCamera(dt: number) { this.menuT += dt * (settings.get().reducedMotion ? 0 : 1); const a = this.menuT * 0.022, x = -7.4 + 1.6 * Math.sin(a * 1.7), z = -7.2 + 1.2 * Math.sin(a), y = 2.15 + 0.25 * Math.sin(a * 1.3); this.camera.position.set(x, Math.max(y, terrainHeight(x, z) + 1.4), z); Quaternion.RotationYawPitchRollToRef(0.3 + 0.07 * Math.sin(a * 1.1), -0.035 + 0.012 * Math.sin(a * 0.9), 0, this.camera.rotationQuaternion!); this.camera.fov = this.handle.engine.getAspectRatio(this.camera) < 1 ? 1.15 : 0.86; }
   private photoCamera(dt: number, look: { x: number; y: number }) { const m = this.input.move, c = this.camera; this.yaw += look.x; this.pitch = clamp(this.pitch + look.y, -1.4, 1.4); Quaternion.RotationYawPitchRollToRef(this.yaw, this.pitch, 0, c.rotationQuaternion!); const f = c.getDirection(Vector3.Forward()), r = c.getDirection(Vector3.Right()); c.position.addInPlace(f.scale(m.y * dt * 4)).addInPlace(r.scale(m.x * dt * 4)); c.position.x = clamp(c.position.x, -45, 45); c.position.z = clamp(c.position.z, -30, 330); c.position.y = clamp(c.position.y, terrainHeight(c.position.x, c.position.z) + 0.2, 60); c.fov = this.photo.fov * deg; this.post.setBias(this.photo.ev); this.post.setDepthOfField(this.photo.dof, this.photo.focus, this.photo.fstop); }
+  private overT = 0;
   private end() {
     const r = this.run, best0 = this.bestScores[r.def.id] ?? 0, best = r.score > best0; if (best) this.bestScores[r.def.id] = r.score; try { localStorage.setItem('prx.best.v1', JSON.stringify(this.bestScores)); } catch { /* storage may be blocked */ }
     game.set({ result: { mode: r.def.id, score: r.score, shots: r.shots, hits: r.hits, seconds: r.elapsed, stars: r.stars(), best, bestScore: Math.max(best0, r.score) } }); this.finishRecord(true); this.setScreen('results');

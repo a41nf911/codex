@@ -1,3 +1,4 @@
+import { installTaps } from './ui/tap';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/ibm-plex-sans-arabic/latin-400.css';
 import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
@@ -12,6 +13,7 @@ import { mobile } from './core/device';
 import type { PresetName } from './graphics/quality';
 import { startPwa } from './pwa/client';
 import type { Game } from './engine/Game';
+installTaps();
 
 const q = new URLSearchParams(location.search), test = q.has('test'); let current: Game | null = null;
 const root = createRoot(document.getElementById('root')!); const getGame = () => current; const draw = () => root.render(<App getGame={getGame} />);
