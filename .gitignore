@@ -6,3 +6,4 @@ public/vendor
 .env*
 *.log
 dist-preview
+tools/creatures/.source

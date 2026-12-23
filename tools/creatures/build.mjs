@@ -1,0 +1,16 @@
+/**
+ * Builds public/assets/models/beasts.json and people.json.
+ * People need the CC0 MakeHuman source files listed below in tools/creatures/.source (not kept in the repository).
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { joints, KINDS, sculptBeast, toes } from './beasts.mjs';
+import { sculptPerson } from './people.mjs';
+import { pack } from './sculpt.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url)), src = path.join(here, '.source'), out = path.join(here, '../../public/assets/models'), only = process.argv[2];
+const HOST = 'https://raw.githubusercontent.com/makehumancommunity/makehuman/master/makehuman/data/', FILES = ['3dobjs/base.obj', 'rigs/default.mhskel', 'rigs/default_weights.mhw', ...['caucasian-male-young', 'african-male-young', 'asian-male-young', 'universal-male-young-maxmuscle-averageweight', 'universal-male-young-averagemuscle-averageweight'].map((n) => `targets/macrodetails/${n}.target`)];
+const round = (l) => l.map((p) => p.map((x) => +x.toFixed(4))), save = (n, o) => { const t = JSON.stringify(o); fs.writeFileSync(path.join(out, n), t); console.log(n, `${(t.length / 1024).toFixed(0)} KB`); };
+if (only !== 'people') { const all = {}; for (const k of KINDS) { all[k] = pack(await sculptBeast(k, 8000), { joints: round(joints(k)), toes: toes(k) }); console.log(k, all[k].n); } save('beasts.json', all); }
+if (only !== 'beasts') { fs.mkdirSync(src, { recursive: true }); for (const f of FILES) { const p = path.join(src, path.basename(f)); if (!fs.existsSync(p)) { const r = await fetch(HOST + f); if (!r.ok) throw new Error(`${f}: ${r.status}`); fs.writeFileSync(p, Buffer.from(await r.arrayBuffer())); } } const all = []; for (let i = 0; i < 4; i++) { const p = await sculptPerson(i, src, 6400); all.push(pack(p.mesh, { joints: round(p.joints), ends: round(p.ends), height: +p.height.toFixed(3) })); console.log('bandit', i, all[i].n); } save('people.json', all); }
