@@ -27,6 +27,8 @@ export class LightingManager {
   /** Scene exposure chosen for the current light level. */
   exposure = 1;
   readonly fog = new Color3();
+  /** Sunlit air between the viewer and the far slopes. */
+  readonly air = { strength: 0, color: new Color3() };
   shadows: CascadedShadowGenerator | null = null;
   private dome: Mesh;
   private skyMat: ShaderMaterial;
@@ -105,6 +107,7 @@ export class LightingManager {
     const g22 = (v: number) => Math.pow(Math.max(v, 0), 1 / 2.2);
     this.fog.set(g22(s[0] * 0.92), g22(s[1] * 0.94), g22(s[2]));
     this.scene.fogColor.copyFrom(this.fog);
+    const lit = this.sunStrength * (useMoon ? 0.3 : 0.42); this.air.strength = 0.62 * (1 - w.fog) * (1 - w.dust * 0.6); this.air.color.set(s[0] * 0.8 + this.sun.diffuse.r * lit, s[1] * 0.82 + this.sun.diffuse.g * lit * 0.9, s[2] * 0.86 + this.sun.diffuse.b * lit * 0.78);
     this.scene.fogDensity = lerp(0.00036, 0.0125, Math.pow(clamp(w.fog, 0, 1), 1.6)) + w.dust * w.dust * 0.0052 + w.rain * 0.0016 + w.humidity * 0.0000012;
 
     const lum = this.sunStrength * (useMoon ? 0.9 : 0.3 + 0.6 * this.localShade) + clamp((s[0] + s[1] + s[2]) / 3, 0, 1) * 0.55 + 0.006;
@@ -121,7 +124,7 @@ export class LightingManager {
     let sky = [0, 0, 0];
     for (let i = 0; i < 64; i++) { const y = (i + 0.5) / 64, r = Math.sqrt(1 - y * y), a = i * 2.39996; skyRadiance({ x: r * Math.cos(a), y, z: r * Math.sin(a) }, p, c); sky = sky.map((v, k) => v + (c[k]! * y) / 32); }
     const k = Math.max(this.sunDir.y, 0) * this.sun.intensity / Math.PI;
-    const ground = [0.34, 0.28, 0.215].map((a, i) => a * (sky[i]! + k * [this.sun.diffuse.r, this.sun.diffuse.g, this.sun.diffuse.b][i]!));
+    const ground = [0.44, 0.35, 0.255].map((a, i) => a * (sky[i]! + k * [this.sun.diffuse.r, this.sun.diffuse.g, this.sun.diffuse.b][i]!));
     this.skyMat.setColor3('uGround', new Color3(ground[0], ground[1], ground[2]));
     const dir = new Vector3(), col = new Color3();
     for (let i = 0; i < n; i++) {

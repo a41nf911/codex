@@ -4,7 +4,7 @@ import { MaterialLibrary } from './materials';
 import { Geo } from './geo';
 import { log } from '../core/log';
 import { installRidgeShade } from '../world/ShadePlugin';
-import { clamp, damp, deg, lerp, smoothstep } from '../core/math';
+import { clamp, damp, deg, fineGain, lerp, smoothstep } from '../core/math';
 import { Rng, Noise2 } from '../core/rng';
 import { settings } from '../core/settings';
 import { game, type Device, type Screen } from '../core/state';
@@ -54,6 +54,9 @@ const REACH = 3200;
 /** Longest flight of a launched round, seconds. */
 const LIFE = 14;
 /** Application Manager: owns every system and runs the frame. */
+/** Indoors there is no haze between the viewer and the far wall. */
+const NO_AIR = { strength: 0, color: new Color3() };
+
 export class Game {
   readonly scene: Scene; readonly camera: FreeCamera; readonly weather = new WeatherSim(); readonly audio = new AudioManager(); readonly input: InputManager;
   quality!: QualitySettings; private autoPreset: PresetName;
@@ -85,7 +88,7 @@ export class Game {
     this.tools = new InstrumentManager(s, this.lib, this.camera, this.weather); this.tools.onPress = () => { this.audio.mechanism('button'); this.input.haptic(8); }; this.fx = new EffectsManager(s, q); this.beams = new BeamManager(s); this.replay = new ReplayManager(s); this.replay.onImpact = (t) => { if (t.surface) { this.fx.impact(t.surface, t.end, { x: 0, z: 0 }, 0); this.audio.impact(t.surface, t.end, this.camera.position, 0.25); } }; this.replay.onLaunch = (t) => this.audio.shot(t.sound);
     const cast = () => this.lighting.addCaster(...this.plants.casters, ...this.facility.casters, ...this.targets.casters, ...this.props.casters, ...this.tools.casters); this.lighting.applyQuality(q); cast(); this.post = new PostManager(s, this.camera, q);
     this.targets.onClayLost = () => this.run.miss(); this.applySettings(); settings.subscribe(() => this.applySettings());
-    this.audio.setHall(currentLand() === 4); this.climate(null); await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.terrain.update(this.lighting.sunDir, 0, false); this.placeCamera(0);
+    this.audio.setHall(currentLand() === 4); this.climate(null); await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.terrain.update(this.lighting.sunDir, 0, false, this.lighting.air); this.placeCamera(0);
     this.start(); if (this.autoLoop) await this.warm();
     game.set({ load: 1, screen: 'menu' }); this.audio.setMusic(true); log.info(`ready on ${this.handle.backend}, preset ${q.name}`);
     this.blocks.load().then(() => this.lighting.addCaster(...this.blocks.casters)).catch((e) => log.warn('physics blocks unavailable', e));
@@ -339,9 +342,15 @@ export class Game {
   }
   private stride = 0;
 
+  private owed = { x: 0, y: 0 };
+  /** Fine control through the scope: slow finger or stick movement turns less, and its uneven steps are evened out. Nothing is changed for a mouse. */
+  private steady(look: { x: number; y: number }, dt: number) {
+    const o = this.owed; if (this.gear.aim < 0.5 || !settings.get().fineAim || !['touch', 'gamepad'].includes(game.get().input)) { const all = { x: look.x + o.x, y: look.y + o.y }; o.x = o.y = 0; return all; }
+    const gain = fineGain(Math.hypot(look.x, look.y) / Math.max(dt, 1e-3)); o.x += look.x * gain; o.y += look.y * gain; const k = 1 - Math.exp(-dt * 42), now = { x: o.x * k, y: o.y * k }; o.x -= now.x; o.y -= now.y; return now;
+  }
   update(dt: number) {
     const g = game.get(), s = settings.get(); if (this.pendingPreset) { const p = this.pendingPreset; this.pendingPreset = null; if (p !== this.quality.name) this.setPreset(p); }
-    this.t += dt; this.input.poll(dt); const look = this.input.takeLook(), live = g.screen === 'play', simDt = (this.paused ? 0 : dt) * this.pace(); let swing = { x: 0, y: 0 };
+    this.t += dt; this.input.poll(dt); const look = this.steady(this.input.takeLook(), dt), live = g.screen === 'play', simDt = (this.paused ? 0 : dt) * this.pace(); let swing = { x: 0, y: 0 };
     if (g.screen === 'loading') return; const inputs = live && !g.panel && !this.cine; this.gear.floor = onSlab(this.pos.x, this.pos.z) ? SLAB_TOP : -1e9;
     if (inputs) {
       const ranging = g.device === 'range'; this.rangeUp = damp(this.rangeUp, ranging && this.input.aim ? 1 : 0, 9, dt); if (!g.device || this.rangeUp > 0.3) { const scoped = this.gear.aim > 0.5, k = scoped ? (s.aimSens * 1.15) / Math.pow(this.scope.magnification, 0.92) : ranging ? 1 / this.rangeZoom : 1; swing = { x: look.x * k, y: look.y * k }; this.yaw += swing.x; this.pitch = clamp(this.pitch + swing.y, -1.35, 1.35); }
@@ -360,7 +369,7 @@ export class Game {
     let pose: Pose = 'hip'; if (g.screen === 'showroom') pose = 'showroom'; else if (g.screen === 'photo' || g.screen === 'replay') pose = 'hidden'; else if (g.screen === 'menu') pose = 'hidden'; else if (g.device) pose = 'lowered'; else if (live && this.input.aim) pose = 'aim'; else if (this.inspecting > 0) pose = 'inspect'; else if (g.screen === 'pause' && this.gear.aim > 0.5) pose = 'aim';
     this.gear.update(this.cine ? 0 : dt, pose, swing, this.speed, s.reducedMotion); const seen = !this.cine && !(pose === 'hidden' && this.gear.rig.position.y < -0.7); if (this.gear.model.root.isEnabled() !== seen) this.gear.model.root.setEnabled(seen); if (this.cine) this.gear.model.stand?.setEnabled(false);
     if (g.screen === 'menu') this.menuCamera(dt); else if (g.screen === 'photo') this.photoCamera(dt, look); else if (g.screen === 'replay') this.replay.update(dt, this.camera); else if (g.screen === 'showroom') { this.camera.position.set(-1.7, 1.5, -1.7); Quaternion.RotationYawPitchRollToRef(0.5, 0.04, 0, this.camera.rotationQuaternion!); this.camera.fov = 0.72; } else if (this.cine && live) this.cineCamera(dt); else this.placeCamera(dt);
-    this.camera.computeWorldMatrix(); this.lighting.update(w, this.paused && g.screen !== 'photo' ? 0.016 : dt); this.terrain.update(this.lighting.sunDir, w.wetness, this.lighting.moonlit); this.lighting.localShade = this.terrain.shadeAt(this.camera.position.x, this.camera.position.z + 12); this.facility.update(dt, this.weather, this.lighting.night); this.venue.update(currentLand(), this.lighting.night); this.targets.setNight(this.lighting.night); this.lib.setWetness(w.wetness * 0.6); this.fx.update(this.paused && g.screen !== 'replay' ? 0 : dt, this.camera, w, this.lighting.sunStrength + 0.3 * (1 - this.lighting.night), underRoof(this.camera.position.x, this.camera.position.z));
+    this.camera.computeWorldMatrix(); this.lighting.update(w, this.paused && g.screen !== 'photo' ? 0.016 : dt); this.terrain.update(this.lighting.sunDir, w.wetness, this.lighting.moonlit, currentLand() === 4 ? NO_AIR : this.lighting.air); this.lighting.localShade = this.terrain.shadeAt(this.camera.position.x, this.camera.position.z + 12); this.facility.update(dt, this.weather, this.lighting.night); this.venue.update(currentLand(), this.lighting.night); this.targets.setNight(this.lighting.night); this.lib.setWetness(w.wetness * 0.6); this.fx.update(this.paused && g.screen !== 'replay' ? 0 : dt, this.camera, w, this.lighting.sunStrength + 0.3 * (1 - this.lighting.night), underRoof(this.camera.position.x, this.camera.position.z));
     const aim = this.cine ? 0 : this.gear.aim, lensH = (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * this.handle.engine.getRenderHeight(), heat = clamp((w.temp - 18) / 16, 0, 1) * this.lighting.sunStrength * (1 - w.rain); const subj = aim > 0.3 ? this.subject() : 100;
     this.scope.focus = this.autoFocus ? subj : this.focusSet; this.scope.update(dt, smoothstep(0.55, 0.98, aim), this.camera.position, this.camera.rotationQuaternion!, new Vector2(swing.x / Math.max(dt, 0.004), swing.y / Math.max(dt, 0.004)), this.gear.kick * this.gear.spec.kick, heat, subj, lensH, s.reducedMotion);
     this.tools.update(dt, this.rangeUp > 0.35, { x: Math.cos(this.stride * 0.5) * 0.004 * this.speed, y: Math.sin(this.stride) * 0.004 * this.speed }); this.post.update(this.lighting.exposure, smoothstep(0.4, 1, aim) * (live || g.screen === 'pause' ? 1 : 0), 0.5 * (Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2)) * 1.12, this.lighting.night);

@@ -7,3 +7,5 @@ export const smoothstep = (a: number, b: number, v: number) => { const t = clamp
 export const damp = (a: number, b: number, rate: number, dt: number) => lerp(a, b, 1 - Math.exp(-rate * dt));
 export const TAU = Math.PI * 2;
 export const deg = Math.PI / 180;
+/** Share of a movement that counts while aiming through glass: slow moves are fine adjustments, quick ones pass whole. Speed in radians a second. */
+export const fineGain = (speed: number) => 0.45 + 0.55 * smoothstep(0.15, 1.6, speed);

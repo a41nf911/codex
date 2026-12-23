@@ -1,3 +1,5 @@
+import { FinishPlugin } from './finishPlugin';
+import { noiseTexture } from '../world/noiseTexture';
 import { Color3, Mesh, MeshBuilder, PBRMaterial, Scene, TransformNode } from '../engine/babylon';
 import { Geo, smoothOutline } from '../engine/geo';
 import type { MaterialLibrary } from '../engine/materials';
@@ -23,6 +25,9 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
   const mats: Record<Slot, PBRMaterial> = {
     stock: poly, metal, accent, dark: lib.polymer('dark', '#0c0d0e', 0.75), rubber: lib.polymer('rubber', '#161616', 0.9), steel: lib.metal('bright', '#b9bcc0', 0.24), brass: lib.metal('brass', '#b08d4f', 0.3), glow: own('glow', 0, 0.35),
   };
+  // Shared materials are dressed once; the ones owned by this model each time it is built.
+  const nz = noiseTexture(scene), dress = (m: PBRMaterial, grain: number, scratch: number, wear: number, mottle: number) => { if (!m.pluginManager?.getPlugin('Finish')) new FinishPlugin(m, nz, { grain, scratch, wear, mottle }); };
+  dress(metal, 0.12, 0.5, 0.75, 0.3); dress(accent, 0.16, 0.4, 0.8, 0.3); dress(poly, 1.4, 0.12, 0.22, 0.3); dress(mats.dark, 0.3, 0.2, 0.35, 0.3); dress(mats.rubber, 0.8, 0, 0, 0.35); dress(mats.steel, 0.05, 0.6, 0.2, 0.2);
   const all: Mesh[] = [], stockMeshes: Mesh[] = [];
   const emit = (g: Geo, slot: Slot, parent: TransformNode = body) => {
     const m = g.mesh(`${spec.id}:${slot}`, scene, mats[slot]); m.parent = parent; m.layerMask = VIEW_LAYER; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; all.push(m); if (slot === 'stock') stockMeshes.push(m); return m;

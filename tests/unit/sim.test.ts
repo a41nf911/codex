@@ -6,6 +6,7 @@ import { setLand, terrainHeight, terrainNormal, type Land } from '../../src/sim/
 import { EQUIPMENT } from '../../src/equipment/catalog';
 import { farPlaces } from '../../src/targets/PropField';
 import { ModeRun, MODES } from '../../src/modes/modes';
+import { fineGain } from '../../src/core/math';
 import { TARGETS } from '../../src/targets/layout';
 
 const shot = EQUIPMENT[0]!.shot, calm = { x: 0, z: 0 };
@@ -42,3 +43,4 @@ describe('equipment and challenges', () => {
   it('pays a burst on one target once a second', () => { const r = new ModeRun(MODES.free); expect(r.hit('steel', 8, 'a', true)).toBe(8); expect(r.hit('steel', 8, 'a', true)).toBe(1); expect(r.hit('steel', 8, 'b', true)).toBe(8); r.tick(1.1); expect(r.hit('steel', 8, 'a', true)).toBe(8); });
   it('only gives challenges equipment that exists', () => { for (const m of Object.values(MODES)) if (m.gear) expect(EQUIPMENT.some((e) => e.id === m.gear)).toBe(true); });
 });
+it('turns slow aiming movement into finer adjustment without ever reversing it', () => { let last = 0; for (let v = 0; v < 3; v += 0.05) { const out = v * fineGain(v); expect(out).toBeGreaterThanOrEqual(last); last = out; } expect(fineGain(0.05)).toBeCloseTo(0.45, 5); expect(fineGain(2)).toBe(1); });

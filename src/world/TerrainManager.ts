@@ -8,13 +8,16 @@ import type { QualitySettings } from '../graphics/quality';
 
 const URL_ = (n: string) => `assets/textures/${n}`;
 import { ridgeShade, SHADE } from './ShadePlugin';
+import { noiseTexture } from './noiseTexture';
 
-interface TerrainTextures { groundA: Texture; groundN: Texture; gravelA: Texture; gravelN: Texture; cliffA: Texture; cliffN: Texture; shade: RawTexture }
+interface TerrainTextures { groundA: Texture; groundN: Texture; gravelA: Texture; gravelN: Texture; cliffA: Texture; cliffN: Texture; shade: RawTexture; noise: RawTexture }
 
 /** Blends three scanned surfaces by slope, height and a painted gravel mask. */
 class TerrainPlugin extends MaterialPluginBase {
   wetness = 0;
+  /** Direction to the sun, and how strongly the air glows around it. */
   sun = new Vector4(0, 1, 0, 0);
+  glow = new Color3(0, 0, 0);
   constructor(material: PBRMaterial, private tex: TerrainTextures, private triplanar: boolean) {
     super(material, 'RangeTerrain', 200, { RANGE_TERRAIN: false, RANGE_TRIPLANAR: false });
     this.triplanar = triplanar;
@@ -26,15 +29,16 @@ class TerrainPlugin extends MaterialPluginBase {
   override prepareDefines(d: MaterialDefines) { const x = d as unknown as Record<string, boolean>; x.RANGE_TERRAIN = true; x.RANGE_TRIPLANAR = this.triplanar; }
   override isReadyForSubMesh() { return Object.values(this.tex).every((t: BaseTexture) => t.isReady()); }
   override getAttributes(a: string[]) { a.push('splat'); }
-  override getSamplers(s: string[]) { s.push('tGroundA', 'tGroundN', 'tGravelA', 'tGravelN', 'tCliffA', 'tCliffN', 'tShade'); }
+  override getSamplers(s: string[]) { s.push('tGroundA', 'tGroundN', 'tGravelA', 'tGravelN', 'tCliffA', 'tCliffN', 'tShade', 'tNz'); }
   override getUniforms() {
-    return { ubo: [{ name: 'uTerrain', size: 4, type: 'vec4' }], fragment: '#ifdef RANGE_TERRAIN\nuniform vec4 uTerrain;\n#endif' };
+    return { ubo: [{ name: 'uTerrain', size: 4, type: 'vec4' }, { name: 'uAirSun', size: 4, type: 'vec4' }, { name: 'uAirGlow', size: 4, type: 'vec4' }], fragment: '#ifdef RANGE_TERRAIN\nuniform vec4 uTerrain;\nuniform vec4 uAirSun;\nuniform vec4 uAirGlow;\n#endif' };
   }
   override bindForSubMesh(u: UniformBuffer) {
     u.updateFloat4('uTerrain', this.wetness, currentLand(), 0, 0);
+    u.updateFloat4('uAirSun', this.sun.x, this.sun.y, this.sun.z, this.sun.w); u.updateFloat4('uAirGlow', this.glow.r, this.glow.g, this.glow.b, 0);
     const t = this.tex;
     u.setTexture('tGroundA', t.groundA); u.setTexture('tGroundN', t.groundN); u.setTexture('tGravelA', t.gravelA); u.setTexture('tGravelN', t.gravelN);
-    u.setTexture('tCliffA', t.cliffA); u.setTexture('tCliffN', t.cliffN); u.setTexture('tShade', t.shade);
+    u.setTexture('tCliffA', t.cliffA); u.setTexture('tCliffN', t.cliffN); u.setTexture('tShade', t.shade); u.setTexture('tNz', t.noise);
   }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
@@ -51,53 +55,93 @@ uniform sampler2D tGravelN;
 uniform sampler2D tCliffA;
 uniform sampler2D tCliffN;
 uniform sampler2D tShade;
-float gRough=0.9; float gShade=1.0;
-float tHash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-float tNoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(tHash(i),tHash(i+vec2(1.,0.)),f.x),mix(tHash(i+vec2(0.,1.)),tHash(i+vec2(1.,1.)),f.x),f.y); }
+uniform sampler2D tNz;
+float gRough=0.9; float gShade=1.0; float gOcc=1.0;
+float tNoise(vec2 p){ return textureLod(tNz,p*0.015625,0.0).r; }
 vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n,n)))); }`,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: /* glsl */ `
 {
   vec3 wp=vPositionW; vec3 gn=normalize(vNormalW); float dist=length(vEyePosition.xyz-wp);
-  float px=max(length(dFdx(wp.xz)),length(dFdy(wp.xz))); float soft=smoothstep(0.03,0.45,px); float patchy=tNoise(wp.xz*0.018)*0.6+tNoise(wp.xz*0.11)*0.4;
-  // Two rotated scales break up visible tiling.
-  vec2 uvA=wp.xz*0.31; vec2 uvB=vec2(wp.z*0.83+wp.x*0.55,wp.x*0.83-wp.z*0.55)*0.083;
-  vec4 gA=texture2D(tGroundA,uvA), gB=texture2D(tGroundA,uvB); vec4 gN=texture2D(tGroundN,uvA), gNB=texture2D(tGroundN,uvB);
-  float farMix=clamp(0.1+0.35*patchy+soft*0.3,0.0,0.6);
-  vec4 ground=mix(gA,gB,farMix); vec4 groundN=mix(gN,gNB,farMix);
-  vec2 uvG=wp.xz*0.43; vec4 gravel=texture2D(tGravelA,uvG); vec4 gravelN=texture2D(tGravelN,uvG);
-  float gw=smoothstep(0.35,0.65,vSplat.x+(gravel.a-ground.a)*0.45+(patchy-0.5)*0.3);
-  vec3 alb=mix(ground.rgb,gravel.rgb*1.06,gw); vec4 nr=mix(groundN,gravelN,gw);
-  vec3 flatN=mix(unpackN(nr),vec3(0.0,0.0,1.0),soft*0.75); vec3 nW=normalize(vec3(gn.x+flatN.x,gn.y*flatN.z+0.001,gn.z+flatN.y)); float rgh=nr.z;
-  float slope=1.0-gn.y; float cw=smoothstep(0.16,0.34,slope+(patchy-0.5)*0.2+(ground.a-0.5)*0.12);
-  // The land: dunes stay sand on every slope, green hills show rock only where steep.
-  float isSand=step(0.5,uTerrain.y)*step(uTerrain.y,1.5); float isGreen=step(1.5,uTerrain.y)*(1.0-step(3.5,uTerrain.y)*step(uTerrain.y,4.5)); float isTerrace=step(2.5,uTerrain.y)*step(uTerrain.y,3.5); float isHall=step(3.5,uTerrain.y)*step(uTerrain.y,4.5); float isLawn=step(4.5,uTerrain.y);
-  cw*=1.0-isSand; cw=mix(cw,smoothstep(0.34,0.5,slope+(patchy-0.5)*0.16),isGreen*(1.0-isTerrace)); cw*=1.0-isHall;
-  // Explicit gradients keep the sampling valid inside the branch on WebGPU.
-  vec3 gx=dFdx(wp),gy=dFdy(wp);
-  if(cw>0.003){
-    float s=0.052; vec3 bw=pow(abs(gn),vec3(4.0)); bw/=bw.x+bw.y+bw.z;
-    vec2 ux=wp.zy*s, uy=wp.xz*s, uz=wp.xy*s; vec4 cA,cN; vec3 cW;
+  vec3 gx=dFdx(wp),gy=dFdy(wp); float lx=length(gx.xz),ly=length(gy.xz); float px=max(lx,ly);
+  // The narrow side of the footprint decides when relief is too small to see; the wide side alone would blur the floor a few steps away.
+  float slope0=1.0-gn.y; float soft=max(smoothstep(0.05,0.6,sqrt(lx*ly)),smoothstep(0.7,3.0,px)*0.85); float patchy=tNoise(wp.xz*0.018)*0.6+tNoise(wp.xz*0.11)*0.4;
+  float isSand=step(0.5,uTerrain.y)*step(uTerrain.y,1.5); float isGreen=step(1.5,uTerrain.y)*(1.0-step(3.5,uTerrain.y)*step(uTerrain.y,4.5)); float isTerrace=step(2.5,uTerrain.y)*step(uTerrain.y,3.5); float isHall=step(3.5,uTerrain.y)*step(uTerrain.y,4.5); float isLawn=step(4.5,uTerrain.y); float isRock=step(uTerrain.y,0.5);
+  // Two rotated scales break up visible tiling, and a third gives the ground shape at a distance.
+  vec2 uvA=wp.xz*0.31; vec2 uvB=vec2(wp.z*0.83+wp.x*0.55,wp.x*0.83-wp.z*0.55)*0.083; vec2 uvC=vec2(wp.x*0.94-wp.z*0.34,wp.z*0.94+wp.x*0.34)*0.021;
+  vec2 uvG=wp.xz*0.43;
 #ifdef RANGE_TRIPLANAR
-    vec4 ax=textureGrad(tCliffA,ux,gx.zy*s,gy.zy*s),ay=textureGrad(tCliffA,uy,gx.xz*s,gy.xz*s),az=textureGrad(tCliffA,uz,gx.xy*s,gy.xy*s);
-    vec4 nx=textureGrad(tCliffN,ux,gx.zy*s,gy.zy*s),ny=textureGrad(tCliffN,uy,gx.xz*s,gy.xz*s),nz=textureGrad(tCliffN,uz,gx.xy*s,gy.xy*s);
+  if(dist<18.0){
+    // Stones stand up from the floor: shift the lookup along the view by the height found there.
+    vec3 vd=(vEyePosition.xyz-wp)/dist; vec2 po=vd.xz/max(vd.y,0.3)*0.05*(1.0-smoothstep(9.0,18.0,dist));
+    float h1=textureGrad(tGroundA,uvA,gx.xz*0.31,gy.xz*0.31).a; float h2=textureGrad(tGroundA,uvA+po*0.31*(h1-0.6),gx.xz*0.31,gy.xz*0.31).a;
+    uvA+=po*0.31*(h2-0.6); uvG+=po*0.43*(h2-0.6)*0.5;
+  }
+#endif
+  vec2 dxA=gx.xz*0.31; vec2 dyA=gy.xz*0.31; vec2 dxG=gx.xz*0.43; vec2 dyG=gy.xz*0.43;
+  vec4 gB=texture2D(tGroundA,uvB), gC=texture2D(tGroundA,uvC); vec4 gA=gB; vec4 groundN=vec4(0.5,0.5,0.85,1.0); if(soft<0.995&&slope0<0.45){ gA=textureGrad(tGroundA,uvA,dxA,dyA); groundN=textureGrad(tGroundN,uvA,dxA,dyA); }
+  vec3 gMean=textureLod(tGroundA,vec2(0.5),9.0).rgb; float lumM=max(0.05,dot(gMean,vec3(0.333)));
+  float farMix=clamp(0.1+0.3*patchy+soft*0.35,0.0,0.6);
+  vec4 ground=mix(gA,gB,farMix);
+  float broad=clamp(dot(gB.rgb,vec3(0.333))/lumM,0.35,1.8)*mix(1.0,clamp(dot(gC.rgb,vec3(0.333))/lumM,0.4,1.7),0.6);
+  ground.rgb*=mix(1.0,broad,0.25+0.5*soft);
+  vec4 gravel=ground; vec4 gravelN=groundN; if(vSplat.x>0.02||isTerrace+isHall>0.5){ gravel=textureGrad(tGravelA,uvG,dxG,dyG); gravelN=textureGrad(tGravelN,uvG,dxG,dyG); gravel.rgb*=mix(1.0,broad,0.3); }
+  float gw=smoothstep(0.35,0.65,vSplat.x+(gravel.a-ground.a)*0.45+(patchy-0.5)*0.3);
+  // Dark gaps between the stones, stronger close by where they can be seen.
+  float gapG=mix(0.42,1.16,smoothstep(0.12,0.62,ground.a)); float gapR=mix(0.5,1.14,smoothstep(0.1,0.6,gravel.a)); float gap=mix(mix(gapG,gapR,gw),1.0,soft*0.8);
+  vec3 alb=mix(ground.rgb,gravel.rgb*1.06,gw)*gap; vec4 nr=mix(groundN,gravelN,gw); gOcc=mix(gap,1.0,0.35);
+  vec3 flatN=mix(unpackN(nr),vec3(0.0,0.0,1.0),soft*0.7); vec3 nW=normalize(vec3(gn.x+flatN.x*1.25,gn.y*flatN.z+0.001,gn.z+flatN.y*1.25)); float rgh=nr.z;
+  float slope=1.0-gn.y;
+  // Sun-bleached limestone gravel instead of grey mud.
+  vec3 warmed=mix(vec3(dot(alb,vec3(0.333))),alb,0.72)*mix(vec3(1.04,0.93,0.78),vec3(0.94,0.90,0.83),smoothstep(0.25,0.75,tNoise(wp.xz*0.031+5.0))); alb=mix(alb,warmed,isRock*(1.0-gw*0.35));
+  // Big rock faces: cracks and buttresses many metres across, so the mountains keep their detail far away.
+  vec4 bigA=vec4(0.5); vec3 bigN=vec3(0.0); float bigAmt=0.0;
+  vec3 bw=pow(abs(gn),vec3(4.0)); bw/=bw.x+bw.y+bw.z;
+  if(slope>0.035&&isSand+isHall<0.5){
+    float sb=0.0105; float bx=abs(gn.x)/(abs(gn.x)+abs(gn.z)+0.001); bx=smoothstep(0.38,0.62,bx); vec2 b1=(wp.zy+vec2(wp.x*0.3,0.0))*sb; vec2 b2=(wp.xy+vec2(0.0,wp.x*0.12))*sb*1.07+0.31;
+    // Only the sides that show are looked up.
+    vec4 A1=vec4(0.0),A2=vec4(0.0); vec3 N1=vec3(0.0),N2=vec3(0.0);
+    if(bx>0.01){ A1=textureGrad(tCliffA,b1,gx.zy*sb,gy.zy*sb); N1=unpackN(textureGrad(tCliffN,b1,gx.zy*sb,gy.zy*sb)); }
+    if(bx<0.99){ A2=textureGrad(tCliffA,b2,gx.xy*sb,gy.xy*sb); N2=unpackN(textureGrad(tCliffN,b2,gx.xy*sb,gy.xy*sb)); }
+    bigA=mix(A2,A1,bx); bigN=mix(vec3(N2.x,N2.y,0.0),vec3(0.0,N1.y,N1.x),bx);
+    bigAmt=smoothstep(0.035,0.16,slope);
+  }
+  float cw=smoothstep(0.16,0.34,slope+(patchy-0.5)*0.2+(ground.a-0.5)*0.12+(bigA.a-0.5)*0.42*isRock*bigAmt);
+  // The land: dunes stay sand on every slope, green hills show rock only where steep.
+  cw*=1.0-isSand; cw=mix(cw,smoothstep(0.34,0.5,slope+(patchy-0.5)*0.16),isGreen*(1.0-isTerrace)); cw*=1.0-isHall;
+  // Loose scree below the faces takes their shape faintly.
+  alb*=mix(1.0,mix(0.62,1.25,smoothstep(0.2,0.75,bigA.a)),bigAmt*0.75*(1.0-isGreen*0.6)); nW=normalize(nW+bigN*0.5*bigAmt*(1.0-isGreen*0.7));
+  // Explicit gradients keep the sampling valid inside the branch on WebGPU.
+  if(cw>0.003){
+    float s=0.052; vec2 ux=wp.zy*s, uy=wp.xz*s, uz=wp.xy*s; vec4 cA,cN; vec3 cW; float dAg=0.0;
+#ifdef RANGE_TRIPLANAR
+    vec4 ax=vec4(0.0),ay=vec4(0.0),az=vec4(0.0),nx=vec4(0.5),ny=vec4(0.5),nz=vec4(0.5); bw=max(bw-0.07,vec3(0.0)); bw/=bw.x+bw.y+bw.z;
+    if(bw.x>0.0){ ax=textureGrad(tCliffA,ux,gx.zy*s,gy.zy*s); nx=textureGrad(tCliffN,ux,gx.zy*s,gy.zy*s); }
+    if(bw.y>0.0){ ay=textureGrad(tCliffA,uy,gx.xz*s,gy.xz*s); ny=textureGrad(tCliffN,uy,gx.xz*s,gy.xz*s); }
+    if(bw.z>0.0){ az=textureGrad(tCliffA,uz,gx.xy*s,gy.xy*s); nz=textureGrad(tCliffN,uz,gx.xy*s,gy.xy*s); }
     cA=ax*bw.x+ay*bw.y+az*bw.z; cN=nx*bw.x+ny*bw.y+nz*bw.z;
     vec3 tx=unpackN(nx),ty=unpackN(ny),tz=unpackN(nz);
-    cW=normalize(vec3(0.0,tx.y,tx.x)*bw.x+vec3(ty.x,0.0,ty.y)*bw.y+vec3(tz.x,tz.y,0.0)*bw.z+gn*0.8);
-    vec2 du=wp.xy,d3=gx.xy,d4=gy.xy; if(bw.x>bw.z){ du=wp.zy; d3=gx.zy; d4=gy.zy; } vec4 dA=textureGrad(tCliffA,du*0.31+0.37,d3*0.31,d4*0.31); cA.rgb*=0.45+1.25*dA.g; cA.a=mix(cA.a,dA.a,0.4);
+    cW=normalize(vec3(0.0,tx.y,tx.x)*bw.x+vec3(ty.x,0.0,ty.y)*bw.y+vec3(tz.x,tz.y,0.0)*bw.z+gn*0.7+bigN*0.8);
+    vec2 du=wp.xy,d3=gx.xy,d4=gy.xy; if(bw.x>bw.z){ du=wp.zy; d3=gx.zy; d4=gy.zy; } if(dist<170.0){ vec4 dA=textureGrad(tCliffA,du*0.31+0.37,d3*0.31,d4*0.31); float nearby=1.0-smoothstep(110.0,170.0,dist); cA.rgb*=mix(1.0,0.45+1.25*dA.g,nearby); cA.a=mix(cA.a,dA.a,0.4*nearby); }
 #else
-    vec2 u1=bw.x>bw.z?ux:uz; vec2 d1=(bw.x>bw.z?gx.zy:gx.xy)*s,d2=(bw.x>bw.z?gy.zy:gy.xy)*s; if(bw.y>0.6){ u1=uy; d1=gx.xz*s; d2=gy.xz*s; } cA=textureGrad(tCliffA,u1,d1,d2); cN=textureGrad(tCliffN,u1,d1,d2); vec3 t1=unpackN(cN); cW=normalize(gn+vec3(t1.x,t1.y,t1.x)*0.35);
+    vec2 u1=bw.x>bw.z?ux:uz; vec2 d1=(bw.x>bw.z?gx.zy:gx.xy)*s,d2=(bw.x>bw.z?gy.zy:gy.xy)*s; if(bw.y>0.6){ u1=uy; d1=gx.xz*s; d2=gy.xz*s; } cA=textureGrad(tCliffA,u1,d1,d2); cN=textureGrad(tCliffN,u1,d1,d2); vec3 t1=unpackN(cN); cW=normalize(gn+vec3(t1.x,t1.y,t1.x)*0.35+bigN*0.8);
 #endif
+    float crack=mix(0.42,1.22,smoothstep(0.12,0.7,cA.a))*mix(0.5,1.25,smoothstep(0.15,0.75,bigA.a));
     // Bedding planes tinted from grey limestone to ochre, as in the Hajar range.
-    float bed=wp.y*0.11+wp.x*0.016+tNoise(wp.xz*0.013)*3.5; float strata=tNoise(vec2(bed*1.7,3.0))*0.65+tNoise(vec2(bed*6.0,9.0))*0.35;
-    float grey=dot(cA.rgb,vec3(0.33)); vec3 lime=vec3(grey)*vec3(1.12,1.05,0.95); vec3 ochre=cA.rgb*vec3(1.06,0.95,0.84);
-    vec3 rock=mix(ochre,lime,smoothstep(0.3,0.7,strata))*mix(0.66,1.12,strata);
+    float bed=wp.y*0.11+wp.x*0.016+tNoise(wp.xz*0.013)*3.5+(bigA.a-0.5)*0.9; float seen=1.0-smoothstep(0.8,3.0,length(vec2(gx.y,gy.y))+0.12*length(vec2(gx.x,gy.x))); float strata=tNoise(vec2(bed*1.7,3.5))*0.65+mix(0.5,tNoise(vec2(bed*6.0,9.5)),seen)*0.35;
+    float grey=dot(cA.rgb,vec3(0.33)); vec3 lime=vec3(grey)*vec3(1.10,1.02,0.90); vec3 ochre=mix(vec3(grey),cA.rgb,0.6)*vec3(1.20,0.95,0.74);
+    vec3 rock=mix(ochre,lime,smoothstep(0.25,0.75,strata))*mix(0.70,1.12,strata)*crack*mix(1.18,0.80,isRock);
+    // Slope wash stains the lowest rock with the colour of the floor.
+    float foot=(1.0-smoothstep(1.5,13.0,wp.y+(bigA.a-0.5)*9.0))*isRock; rock=mix(rock,vec3(0.60,0.50,0.38)*crack*(0.72+0.5*grey),foot*0.72);
+    // Each bed ends in a ledge: a lit lip above a dark undercut.
+    float ledge=fract(bed*1.7); float lip=smoothstep(0.80,0.95,ledge)*(1.0-smoothstep(0.95,1.0,ledge)); float under=1.0-smoothstep(0.0,0.16,ledge); float broken=smoothstep(0.30,0.72,tNoise(vec2(wp.x+wp.z,wp.z-wp.x)*0.021+floor(bed*1.7)*3.7)); lip*=broken; under*=broken; rock*=1.0+(lip*0.22-under*0.38)*seen*isRock; cW=normalize(cW+vec3(0.0,(lip-under)*0.4*seen*isRock,0.0));
     float edge=smoothstep(0.0,1.0,clamp(cw*1.6-0.3+(cA.a-ground.a)*0.6,0.0,1.0));
-    alb=mix(alb,rock,edge); nW=normalize(mix(nW,cW,edge)); rgh=mix(rgh,cN.z*0.9+0.1,edge);
+    alb=mix(alb,rock,edge); nW=normalize(mix(nW,cW,edge)); rgh=mix(rgh,cN.z*0.9+0.1,edge); gOcc=mix(gOcc,clamp(crack,0.0,1.0),edge);
   }
   // Sparse dry scrub seen as colour from far away.
-  float scrub=smoothstep(0.56,0.78,tNoise(wp.xz*0.24)*0.55+tNoise(wp.xz*0.06)*0.45)*smoothstep(50.0,140.0,dist)*(1.0-smoothstep(0.3,0.5,slope));
-  alb=mix(alb,vec3(0.2,0.215,0.12),scrub*0.7*(1.0-isSand)*(1.0-isGreen)*(1.0-isHall));
-  alb*=mix(0.66,1.06,patchy); alb*=mix(vec3(1.0),vec3(0.93,0.95,0.86),smoothstep(0.35,0.7,tNoise(wp.xz*0.045+20.0)));
+  float bushy=max(texture2D(tNz,wp.xz*0.0111).g,texture2D(tNz,vec2(wp.z*0.8+wp.x*0.6,wp.x*0.8-wp.z*0.6)*0.0163+0.37).g);
+  float scrub=bushy*smoothstep(0.012,0.06,slope)*smoothstep(0.30,0.62,tNoise(wp.xz*0.034+3.0)*0.6+patchy*0.4)*smoothstep(45.0,120.0,dist)*(1.0-smoothstep(0.35,0.6,slope))*(1.0-smoothstep(120.0,260.0,wp.y)*0.7);
+  alb=mix(alb,vec3(0.29,0.30,0.17),clamp(scrub*1.25,0.0,0.85)*(1.0-isSand)*(1.0-isGreen)*(1.0-isHall));
+  alb*=mix(mix(0.66,0.84,isRock),1.06,patchy); alb*=mix(vec3(1.0),vec3(0.93,0.95,0.86),(1.0-isRock)*smoothstep(0.35,0.7,tNoise(wp.xz*0.045+20.0)));
   if(isSand>0.5){
     float tone=tNoise(wp.xz*0.013+7.0); float grain=dot(ground.rgb,vec3(0.33));
     vec3 sand=mix(vec3(0.83,0.60,0.40),vec3(0.90,0.70,0.50),tone)*(0.82+0.32*grain)*mix(0.93,1.04,patchy);
@@ -133,10 +177,14 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
   normalW=nW;
   vec2 su=(wp.xz-vec2(${SHADE.x.toFixed(1)},${SHADE.z.toFixed(1)}))/vec2(${SHADE.w.toFixed(1)},${SHADE.d.toFixed(1)});
   float inside=step(0.0,su.x)*step(su.x,1.0)*step(0.0,su.y)*step(su.y,1.0);
-  gShade=mix(1.0,texture2D(tShade,su).r,inside);
+  gShade=mix(1.0,texture2D(tShade,su).r,inside); gOcc=clamp(gOcc,0.4,1.0);
 }`,
       CUSTOM_FRAGMENT_UPDATE_MICROSURFACES: 'microSurface=1.0-gRough;',
-      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: 'finalDiffuse*=gShade; finalSpecularScaled*=gShade;',
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: 'finalDiffuse*=gShade; finalSpecularScaled*=gShade;\n#ifdef REFLECTION\nfinalIrradiance*=gOcc; finalRadianceScaled*=gOcc;\n#endif',
+      // Air between here and the far slopes, brighter towards the sun and thicker near the valley floor.
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: /* glsl */ `
+{ vec3 ray=vPositionW-vEyePosition.xyz; float far=length(ray); float toSun=max(dot(ray/max(far,0.01),uAirSun.xyz),0.0);
+  float air=(1.0-exp(-max(0.0,far-60.0)*0.00085))*exp(-max(0.0,vPositionW.y)*0.0045)*uAirSun.w; finalColor.rgb=mix(finalColor.rgb,uAirGlow.rgb*(0.55+0.9*pow(toSun,5.0)),clamp(air,0.0,0.75)); }`,
     };
   }
 }
@@ -150,12 +198,12 @@ export class TerrainManager {
   private lastSun = { x: 9, y: 9, z: 9 };
 
   constructor(scene: Scene, q: QualitySettings) {
-    const tex = (n: string) => { const t = new Texture(URL_(n), scene, false, false, Texture.TRILINEAR_SAMPLINGMODE); t.anisotropicFilteringLevel = q.name === 'low' ? 2 : 8; return t; };
+    const tex = (n: string) => { const t = new Texture(URL_(n), scene, false, false, Texture.TRILINEAR_SAMPLINGMODE); t.anisotropicFilteringLevel = q.name === 'low' ? 2 : n.startsWith('cliff') && q.name === 'medium' ? 3 : 8; return t; };
     this.shade = RawTexture.CreateRTexture(this.shadeData.fill(255), SHADE.n, SHADE.n, scene, false, false, Texture.BILINEAR_SAMPLINGMODE, Constants.TEXTURETYPE_UNSIGNED_BYTE);
     ridgeShade.map = this.shade; this.shade.wrapU = this.shade.wrapV = Texture.CLAMP_ADDRESSMODE;
     const mat = new PBRMaterial('terrain', scene);
     mat.metallic = 0; mat.roughness = 0.95; mat.albedoColor = Color3.White(); mat.specularIntensity = 0.6;
-    this.plugin = new TerrainPlugin(mat, { groundA: tex('ground_ah.webp'), groundN: tex('ground_nr.jpg'), gravelA: tex('gravel_ah.webp'), gravelN: tex('gravel_nr.jpg'), cliffA: tex('cliff_ah.webp'), cliffN: tex('cliff_nr.jpg'), shade: this.shade }, q.triplanar);
+    this.plugin = new TerrainPlugin(mat, { groundA: tex('ground_ah.webp'), groundN: tex('ground_nr.jpg'), gravelA: tex('gravel_ah.webp'), gravelN: tex('gravel_nr.jpg'), cliffA: tex('cliff_ah.webp'), cliffN: tex('cliff_nr.jpg'), shade: this.shade, noise: noiseTexture(scene) }, q.triplanar);
     this.mesh = new Mesh('terrain', scene);
     this.mesh.material = mat; this.mesh.receiveShadows = true; this.mesh.alwaysSelectAsActiveMesh = true; this.mesh.isPickable = false;
     this.build(q);
@@ -220,7 +268,8 @@ export class TerrainManager {
     const i = clamp(Math.floor(((x - SHADE.x) / SHADE.w) * SHADE.n), 0, SHADE.n - 1), j = clamp(Math.floor(((z - SHADE.z) / SHADE.d) * SHADE.n), 0, SHADE.n - 1);
     return this.shadeData[j * SHADE.n + i]! / 255;
   }
-  update(sun: { x: number; y: number; z: number }, wetness: number, moonlit: boolean) {
+  update(sun: { x: number; y: number; z: number }, wetness: number, moonlit: boolean, air: { strength: number; color: Color3 }) {
+    this.plugin.sun.set(sun.x, sun.y, sun.z, air.strength); this.plugin.glow.copyFrom(air.color);
     const l = this.lastSun;
     if (l.x * sun.x + l.y * sun.y + l.z * sun.z < 0.9996 || l.x === 9 || moonlit !== this.moonlit) { this.lastSun = { x: sun.x, y: sun.y, z: sun.z }; this.moonlit = moonlit; this.bakeShade(sun, moonlit); }
     this.plugin.wetness = wetness;

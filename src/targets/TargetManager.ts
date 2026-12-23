@@ -190,7 +190,7 @@ export class TargetManager {
     if (l.spec.kind === 'plate') { l.down = true; l.v = 2; } if (paper) this.debris.burst('paper', at, 7, 1.4, dir.scale(1.5), 1, 0.12); this.onFling?.(at, l.spec.kind);
   }
   private tumble(l: Live, dt: number, wind: { x: number; z: number }) {
-    const f = l.fly!; f.age += dt; if (f.age > 9) return; const p = l.face.position, paper = l.spec.kind === 'paper'; f.v.y -= (paper ? 3.2 : 9.8) * dt; if (paper) { f.v.x += (wind.x * 0.8 - f.v.x) * 0.9 * dt; f.v.z += (wind.z * 0.8 - f.v.z) * 0.9 * dt; f.v.y = Math.max(f.v.y, -1.7); }
+    const f = l.fly!; f.age += dt; if (f.age > 9 || f.age < 0.07) return; /* The mark shows for a moment before the target lets go. */ const p = l.face.position, paper = l.spec.kind === 'paper'; f.v.y -= (paper ? 3.2 : 9.8) * dt; if (paper) { f.v.x += (wind.x * 0.8 - f.v.x) * 0.9 * dt; f.v.z += (wind.z * 0.8 - f.v.z) * 0.9 * dt; f.v.y = Math.max(f.v.y, -1.7); }
     p.addInPlaceFromFloats(f.v.x * dt, f.v.y * dt, f.v.z * dt); l.face.rotation.addInPlaceFromFloats(f.r.x * dt, f.r.y * dt, f.r.z * dt);
     const flat = Math.abs(Math.cos(l.face.rotation.x)), g = terrainHeight(p.x, p.z) + 0.02 + extent(l.spec.shape) * flat * (paper ? 0.1 : 0.8); if (p.y < g) { p.y = g; if (f.v.y < -1.2) { f.v.set(f.v.x * 0.55, -f.v.y * (paper ? 0 : 0.36), f.v.z * 0.55); f.r.scaleInPlace(0.55); } else { f.v.setAll(0); f.r.scaleInPlace(Math.exp(-9 * dt)); l.face.rotation.x += (Math.PI / 2 - l.face.rotation.x) * Math.min(1, dt * 7); } }
   }

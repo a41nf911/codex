@@ -3,7 +3,7 @@ import { SCOPE } from '../equipment/models';
 import { damp } from '../core/math';
 import type { QualitySettings } from '../graphics/quality';
 
-/* Lens uniforms. uEye: eye offset xy, relief error, power 0..1. uOpt: half angle in ticks, pixels per tick, reticle style, illumination. uFx: focus blur, mirage strength, time, tick span. */
+/* Lens uniforms. uEye: eye offset xy, relief error, power 0..1. uOpt: half angle in ticks, pixels per tick, reticle style, illumination. uFx: focus blur, mirage strength, time, sharpening step. */
 /** Reticle marks are spaced in game units called ticks: 1 tick = 1 m at 1000 m of game distance. */
 export const TICK = 0.001;
 
@@ -55,9 +55,12 @@ void main(void){
   vec3 c; float ca=0.0035*r*r;
   if(uFx.x>0.0006){ c=vec3(0.0); float n=0.0; for(int i=0;i<14;i++){ float a=float(i)*2.39996; float d=sqrt((float(i)+0.5)/14.0); c+=texture2D(sceneTex,(uv+vec2(cos(a),sin(a))*d*uFx.x)*0.5+0.5).rgb; n+=1.0; } c/=n; }
   else c=vec3(texture2D(sceneTex,uv*(1.0+ca)*0.5+0.5).r,texture2D(sceneTex,uv*0.5+0.5).g,texture2D(sceneTex,uv*(1.0-ca)*0.5+0.5).b);
+  // Coated glass: firm up fine detail and add a little depth of colour.
+  if(uFx.x<=0.0006){ float o=uFx.w; vec3 n4=(texture2D(sceneTex,(uv+vec2(o,o))*0.5+0.5).rgb+texture2D(sceneTex,(uv+vec2(-o,o))*0.5+0.5).rgb+texture2D(sceneTex,(uv+vec2(o,-o))*0.5+0.5).rgb+texture2D(sceneTex,(uv-vec2(o,o))*0.5+0.5).rgb)*0.25; vec3 d=c-n4; float cap=dot(n4,vec3(0.333))*0.3+0.002; c=max(c+clamp(d*0.4,vec3(-cap),vec3(cap)),vec3(0.0)); }
+  c=max(mix(vec3(dot(c,vec3(0.299,0.587,0.114))),c,1.12),vec3(0.0));
   // Sight picture: tube wall shadow follows the eye, exit pupil closes when relief is wrong.
   float wall=1.0-smoothstep(0.9,1.0,length(vP+eye*0.35)); float pupil=1.0-smoothstep(0.86-uEye.z*0.8,1.03-uEye.z*0.55,length(vP-eye));
-  float vig=wall*pupil*mix(1.0,0.72,smoothstep(0.35,1.0,r));
+  float vig=wall*pupil*mix(1.0,0.80,smoothstep(0.5,1.0,r));
   vec2 rt=reticle(m,1.0/uOpt.y,uOpt.z);
   c*=0.96*vig; float lit=max(rt.y,rt.x*0.0)*uOpt.w;
   c*=1.0-max(rt.x,rt.y)*0.97; c+=uGlow*lit*1.6*pupil; c+=uGlow*exp(-dot(m,m)*0.5)*uOpt.w*0.012;
@@ -113,6 +116,6 @@ export class ScopeRenderer {
     const half = this.halfTan / TICK, m = this.material;
     const blur = Math.min(0.03, Math.abs(1 / Math.max(this.focusNow, 5) - 1 / Math.max(subject, 5)) * this.zoomNow * 0.05);
     m.setVector4('uEye', new Vector4(this.eye.x, this.eye.y, this.relief, power)); m.setVector4('uOpt', new Vector4(half, lensPixels / 2 / half, this.style, this.light));
-    m.setVector4('uFx', new Vector4(blur, this.mirage && !reduced ? heat * 0.00042 * this.zoomNow : 0, this.t % 1000, 0)); m.setColor3('uGlow', this.glow); m.setColor3('uTint', new Color3(1, 1, 1));
+    m.setVector4('uFx', new Vector4(blur, this.mirage && !reduced ? heat * 0.0003 * this.zoomNow : 0, this.t % 1000, 1.5 / this.target.getSize().width)); m.setColor3('uGlow', this.glow); m.setColor3('uTint', new Color3(1, 1, 1));
   }
 }
