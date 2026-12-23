@@ -46,6 +46,7 @@ export function Hud() {
       {s.envHud && !h.device && <div className="hud-tr" dir="ltr"><span className="windrose" style={{ transform: `rotate(${h.windDir}rad)` }}><Icon n="arrow" /></span><b>{num(h.wind, 1)}</b><small>{t('units_ms')}</small><span className="sub">{h.temp}° · {hourText(h.time)}</span></div>}
       <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr">{h.reloading ? <span dir="auto">{t('reloading')}</span> : <><b>{h.ammo}</b>{(EQUIPMENT[h.equipment]!.auto || EQUIPMENT[h.equipment]!.laser?.charge) && <i className={`heat${h.hot ? ' hot' : ''}`} style={{ '--v': h.heat } as React.CSSProperties} role="img" aria-label={t(h.hot ? 'too_hot' : 'heat')} />}{h.hot && <span dir="auto">{t('too_hot')}</span>}<span className="pips" aria-hidden hidden={EQUIPMENT[h.equipment]!.capacity > 20}>{Array.from({ length: Math.min(h.ammo, 20) }, (_, i) => <i key={i} />)}</span></>}</div>
       {h.aiming && <div className="aimbar" dir="ltr"><span>{num(h.zoom, 1)}×</span><i style={{ '--v': h.breath } as React.CSSProperties} /></div>}
+      {h.aiming && !h.device && s.aimRange && <div className={`sight${h.sightOn ? ' on' : ''}`} dir="ltr" role="img" aria-label={`${t('sight_range')} ${h.sight || '-'}`} style={{ '--l': `${h.lens * 100}vh`, '--s': s.leftHanded ? 0.4 : -0.4 } as React.CSSProperties}>{h.sight ? num(h.sight) : '---'}<small>m</small></div>}
       {!h.device && !h.aiming && <div className="dot" aria-hidden />}
       {!h.device && <Rack />}<Pops />
       <Last />{s.hints && <Hints />}

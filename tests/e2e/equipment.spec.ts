@@ -37,6 +37,14 @@ test('the controls survive a burst that knocks over every kind of target', async
   const errors = await open(page); for (const id of ['p25a', 'e100', 's100a', 'g75a', 'r0', 'm122']) { await page.evaluate((k) => { const p = g.targets.position(k).clone(); for (const h of g.targets.blast(p, 0.3, 1)) g.award(h); }, id); await expect(page.locator('.last')).toBeVisible(); await page.waitForTimeout(60); }
   await expect(page.locator('.rack')).toBeVisible(); expect(errors).toEqual([]);
 });
+test('the scope shows the distance to whatever is under the reticle', async ({ page }) => {
+  const errors = await open(page); for (const id of ['s100a', 's300b', 'far', 'ground', 'sky']) {
+    const r = await page.evaluate((k) => {
+      g.input.touchAim = true; g.targets.moverOn = false; const f = g.props.props.filter((x: any) => x.kind === 'far').sort((a: any, b: any) => b.home.z - a.home.z)[0], p = k === 'far' ? { x: f.home.x, y: f.home.y + f.h / 2, z: f.home.z } : k === 'ground' ? { x: 0, y: 0, z: 14 } : k === 'sky' ? { x: 0, y: 900, z: 300 } : g.targets.position(k); step(60); face(p); step(12); const c = g.camera.position; return { want: Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z), sight: store.get().sight, on: store.get().sightOn, score: store.get().score };
+    }, id);
+    if (id === 'sky') { expect(r.sight).toBe(0); await expect(page.locator('.sight')).toContainText('---'); } else { expect(Math.abs(r.sight - r.want), id).toBeLessThan(id === 'ground' ? 3 : 4); expect(r.on, id).toBe(id !== 'ground'); await expect(page.locator('.sight')).toContainText(r.sight.toLocaleString('en-US')); } expect(r.score).toBe(0);
+  } expect(errors).toEqual([]);
+});
 test('energy beams reach the farthest drum at once and burst', async ({ page }) => {
   const errors = await open(page); const r = await page.evaluate(() => {
     const out: any = {}; settings.set({ bulletCam: false }); for (const [i, id] of [[11, 'shuaa'], [12, 'wamid'], [13, 'saiqa'], [14, 'tayf']] as const) {

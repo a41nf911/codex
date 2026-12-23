@@ -194,7 +194,16 @@ export class Game {
     if (g.device) return; if (a === 'swap') { if (g.input === 'gamepad') this.equip((g.equipment + 1) % EQUIPMENT.length, 0); else { this.input.release(); game.set({ panel: 'gear' }); } return; } if (a === 'reload' && this.gear.reload()) game.set({ reloading: true }); if (a === 'stance') this.setStance(((this.stance + 1) % 3) as 0 | 1 | 2); if (a === 'inspect') this.inspecting = this.inspecting > 0 ? 0 : 6;
   }
   private inspecting = 0;
-  private measure() { if (this.rangeUp < 0.6) return; const f = this.camera.getDirection(Vector3.Forward()), r = this.targets.rayDistance(this.camera.position, f); this.audio.mechanism('button'); if (r) { this.tools.ranges.push(r); game.set({ lastHit: { text: 'range', value: r.dist, id: ++this.hitId } }); } }
+  /** Distance along the sight line to the first target, breakable, rock or ground. Changes nothing. */
+  private sightline(): { dist: number; target: string | null } | null {
+    const o = this.camera.position.clone(), d = this.camera.getDirection(Vector3.Forward()), end = o.add(d.scale(REACH)), hit = this.meet(o, end, 0, true), max = hit ? hit.t * REACH : REACH, a = new Vector3(), b = o.clone();
+    for (let s = 0; s < max; ) {
+      const from = s; s = Math.min(max, s + (s < 420 ? 1.2 : 4)); a.copyFrom(b); d.scaleToRef(s, b); b.addInPlace(o); const rock = s < 440 ? this.plants.rocks.test(a, b) : null; if (rock) return { dist: Vector3.Distance(o, rock.at), target: null };
+      if (b.y < solidHeight(b.x, b.z)) { let lo = from, hi = s; for (let i = 0; i < 6; i++) { const m = (lo + hi) / 2; if (o.y + d.y * m < solidHeight(o.x + d.x * m, o.z + d.z * m)) hi = m; else lo = m; } return { dist: lo, target: null }; }
+    }
+    return hit ? { dist: max, target: hit.id } : null;
+  }
+  private measure() { if (this.rangeUp < 0.6) return; const r = this.sightline(); this.audio.mechanism('button'); if (r) { this.tools.ranges.push(r); game.set({ lastHit: { text: 'range', value: r.dist, id: ++this.hitId } }); } }
 
   private shoot(charged = false) {
     const g = this.gear; if (this.charging > 0 && !charged) return; if (this.run.done || (this.run.def.shots && this.run.shots >= this.run.def.shots)) return; if (g.ammo <= 0 && g.reloading <= 0) { if (g.reload()) game.set({ reloading: true }); return; } if (!g.ready) return; this.inspecting = 0; const sp = g.spec, ray = sp.laser; if (ray?.charge && !charged) { this.charging = ray.charge; this.audio.charge(ray.charge); return; }
@@ -377,6 +386,7 @@ export class Game {
   private hud() {
     const w = this.weather.state, e = this.handle.engine; const mem = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0;
     game.set({ aiming: this.gear.aim > 0.6, zoom: Math.round(this.scope.magnification * 10) / 10, breath: Math.round(this.breath * 50) / 50, ammo: this.gear.ammo, reloading: this.gear.reloading > 0, heat: Math.round((this.charging > 0 ? this.gear.charge : this.gear.heat) * 40) / 40, left: this.targetsLeft(), hot: this.gear.hot, timeLeft: this.run.timeLeft, shotsLeft: this.run.shotsLeft, wind: Math.round(w.windNow * 10) / 10, windDir: Math.round(w.dirNow * 50) / 50, temp: Math.round(w.temp), humidity: Math.round(w.humidity), pressure: Math.round(w.pressure), time: Math.round(w.time * 60) / 60, visibility: Math.round(w.visibility * 10) / 10 });
+    if (this.gear.aim > 0.6 && !this.cine && game.get().screen === 'play' && settings.get().aimRange) { const r = this.sightline(); game.set({ sight: r ? Math.round(r.dist) : 0, sightOn: !!r?.target, lens: Math.tan(ScopeRenderer.HALF) / Math.tan(this.camera.fov / 2) / 2 }); }
     if (settings.get().perfMonitor) game.set({ perf: { fps: Math.round(1000 / this.perf.ms), ms: Math.round(this.perf.ms * 10) / 10, w: e.getRenderWidth(), h: e.getRenderHeight(), draws: this.scene.getActiveMeshes().length, tris: Math.round(this.scene.getActiveIndices() / 3), mem: Math.round(mem / 1048576), preset: this.quality.name } });
   }
   get rangeView() { return this.rangeUp; } get rangePower() { return this.rangeZoom; } get modeRun() { return this.run; }
