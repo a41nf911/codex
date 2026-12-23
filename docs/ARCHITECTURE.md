@@ -20,6 +20,10 @@
 
 **Rounds.** A target that was hit stays down until `standUp` runs, which only a new round does. When `targetsLeft` reaches zero, a challenge ends early with a bonus for unused shots or seconds, and practice, which has no clock, waits for the New round button. Clay discs are launched continuously and are not counted.
 
+**Fort.** `sim/castle.ts` is one plan used by the ground height, the shot test, the drawing (`CastleManager`) and the painted wooden thief cutouts (`ThiefCrew`), so what is seen is what stops a shot. The cutouts are boards, never people.
+
+**Aim helper.** Practice only. `sim/aim.ts` flies the current equipment's own fictional path again and again until it meets the target, then the HUD draws a ring there. It reads the simulated wind and weather and has no meaning outside the game.
+
 **Renderers.** WebGPU is tried first on desktop and WebGL 2 is used otherwise. Phones start on WebGL 2. Custom shaders are written in GLSL and translated for WebGPU in the browser by self-hosted compilers in `vendor/`.
 
 **Security and privacy.** No accounts, analytics, API keys or third-party requests. A content security policy limits the page to its own files. Motion access is requested only when the player turns on motion aiming. History, settings and the display name stay in the browser and can be deleted in Profile.

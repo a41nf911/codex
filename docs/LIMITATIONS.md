@@ -13,3 +13,5 @@
 - The game renders on the player's device and uses its memory, graphics processor and battery.
 - There is no built-in benchmark, only a live performance display.
 - Multiplayer does not exist yet.
+- The aim helper assumes the wind holds while the shot flies, so a gust can still move it. It is not offered in challenges.
+- The fort stands in the four outdoor mountain and desert places and the night place, not in the indoor hall or arena.

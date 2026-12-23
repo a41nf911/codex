@@ -7,10 +7,10 @@ export const ridgeShade: { map: RawTexture | null } = { map: null };
 /** Drifting cloud shadows: offset in metres, strength and cover. The noise map is set by the terrain. */
 export const cloudShade: { map: BaseTexture | null; x: number; z: number; k: number; cover: number } = { map: null, x: 0, z: 0, k: 0, cover: 0.3 };
 /** Share of direct sun that reaches a spot under the drifting clouds. Expects a sampler and `uDrift`. */
-export const CLOUD_GLSL = (tex: string) => `float cloudSun(vec2 p){ vec2 q=(p+uDrift.xy)*0.0000335; float c=texture2D(${tex},q).r*0.62+texture2D(${tex},q*2.7+0.37).b*0.38; return 1.0-uDrift.z*smoothstep(uDrift.w,uDrift.w+0.13,c); }`;
+export const CLOUD_GLSL = (tex: string) => `float cloudSun(vec2 p){ vec2 q=(p+uDrift.xy)*0.00006; float c=texture2D(${tex},q).r*0.62+texture2D(${tex},q*2.7+0.37).b*0.38; return 1.0-uDrift.z*smoothstep(uDrift.w,uDrift.w+0.13,c); }`;
 /** Drifts the shadows with the wind. */
 export function driftClouds(dt: number, w: { cloud: number; windX: number; windZ: number; fog: number }, sun: number) {
-  const s = cloudShade; s.x -= (w.windX * 2.2 + 1.5) * dt; s.z -= (w.windZ * 2.2 + 0.6) * dt; const open = Math.min(1, Math.max(0, (w.cloud - 0.08) / 0.14)) * (1 - Math.min(1, Math.max(0, (w.cloud - 0.6) / 0.25))); s.k = 0.62 * open * sun * (1 - w.fog); s.cover = 0.66 - w.cloud * 0.34;
+  const s = cloudShade; s.x -= (w.windX * 2.2 + 1.5) * dt; s.z -= (w.windZ * 2.2 + 0.6) * dt; const open = Math.min(1, Math.max(0, (w.cloud - 0.08) / 0.14)) * (1 - Math.min(1, Math.max(0, (w.cloud - 0.6) / 0.25))); s.k = 0.72 * open * sun * (1 - w.fog); s.cover = 0.66 - w.cloud * 0.34;
 }
 
 class ShadePlugin extends MaterialPluginBase {

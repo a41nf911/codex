@@ -26,6 +26,7 @@ export class LightingManager {
   localShade = 1;
   /** Scene exposure chosen for the current light level. */
   exposure = 1;
+  private jump = true;
   readonly fog = new Color3();
   /** Sunlit air between the viewer and the far slopes. */
   readonly air = { strength: 0, color: new Color3() };
@@ -112,10 +113,12 @@ export class LightingManager {
 
     const lum = this.sunStrength * (useMoon ? 0.9 : 0.3 + 0.6 * this.localShade) + clamp((s[0] + s[1] + s[2]) / 3, 0, 1) * 0.55 + 0.006;
     const goal = clamp(1.36 / Math.pow(lum, 0.62), 0.95, 13);
-    this.exposure = dt > 0 ? lerp(this.exposure, goal, 1 - Math.exp(-dt * 1.4)) : goal;
+    if (dt <= 0) this.jump = true;
 
     const key = [up.toFixed(2), w.cloud.toFixed(1), w.fog.toFixed(1), w.dust.toFixed(1), this.night.toFixed(1)].join();
     if (key !== this.lastKey && !this.filtering) { this.lastKey = key; this.refreshAmbient(); }
+    // A jump to another place waits for the sky light to be redrawn; otherwise night eyes would see daylight as a white flash.
+    if (!this.jump) this.exposure = lerp(this.exposure, goal, 1 - Math.exp(-dt * 1.4)); else if (!this.filtering) { this.exposure = goal; this.jump = false; }
   }
 
   private refreshAmbient() {
