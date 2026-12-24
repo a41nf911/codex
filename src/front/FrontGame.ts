@@ -23,7 +23,7 @@ import { Debris } from '../world/Debris';
 import { EffectsManager } from '../world/EffectsManager';
 import { MarkManager } from '../world/MarkManager';
 import type { PackedBody } from '../world/Puppet';
-import { Arsenal, LOADOUT } from './Arsenal';
+import { Arsenal, COMMON, LOADOUT, LONG } from './Arsenal';
 import { probe } from './bake';
 import { Campaign } from './Campaign';
 import { Fires, type Burning } from './Fires';
@@ -103,8 +103,8 @@ export class FrontGame {
   }
   play(id: MissionId = front.get().mission) {
     const f = front.get(); this.audio.unlock(); this.clear(); const seed = 1 + Math.floor(Math.random() * 1e6); this.rng = new Rng(seed); this.war.clear(seed); this.cars.clear();
-    const c = (this.run = new Campaign(id, f.level, { war: this.war, cars: this.cars, say: (k, w) => this.say(k, w), spare: () => { this.spare = LOADOUT.map((a) => a.spare); } }, f.free, f.hide)), b = c.begin, w = this.walker; w.place(b.x, b.z, b.y, b.yaw); this.yaw = b.yaw; this.pitch = 0; this.war.player.hp = 100; this.war.player.dead = false; this.war.player.under = b.y < -1.2; this.war.player.hidden = id === 'snipe';
-    this.spare = LOADOUT.map((a) => a.spare); this.held = LOADOUT.map((a) => EQUIPMENT[a.index]!.capacity); this.shots = this.hits = this.downed = this.wrecks = 0; this.overT = 0; this.fallen = 0; this.sinceHurt = 9; this.wasUnder = b.y < -1.2; this.ducked = id === 'snipe'; const arms = id === 'snipe' ? [0] : (id === 'free' || id === 'train') && f.free.arms.length ? f.free.arms : [0, 1, 2, 3, 4]; front.set({ mission: id, arms, hp: 100, hurt: 0, order: 'cover', result: null, map: false, dash: false, route: null, radio: null, mark: null, shot: null, exits: {}, spotted: false, detect: 0, prompt: null, wave: 0 });
+    const c = (this.run = new Campaign(id, f.level, { war: this.war, cars: this.cars, say: (k, w) => this.say(k, w), spare: () => { this.spare = LOADOUT.map((a) => a.spare); } }, f.free, f.hide)), b = c.begin, w = this.walker; w.place(b.x, b.z, b.y, b.yaw); this.yaw = b.yaw; this.pitch = 0; this.war.player.hp = 100; this.war.player.dead = false; this.war.player.under = b.y < -1.2; this.war.player.hidden = id === 'snipe'; this.town.spared = id === 'snipe' ? { ...w.pos } : null;
+    this.spare = LOADOUT.map((a) => a.spare); this.held = LOADOUT.map((a) => EQUIPMENT[a.index]!.capacity); this.shots = this.hits = this.downed = this.wrecks = 0; this.overT = 0; this.fallen = 0; this.sinceHurt = 9; this.wasUnder = b.y < -1.2; this.ducked = id === 'snipe'; const arms = id === 'snipe' ? f.kit : (id === 'free' || id === 'train') && f.free.arms.length ? f.free.arms : COMMON; front.set({ mission: id, arms, hp: 100, hurt: 0, order: 'cover', result: null, map: false, dash: false, route: null, radio: null, mark: null, shot: null, exits: {}, spotted: false, detect: 0, prompt: null, wave: 0 });
     this.self.show(true); this.armAt = -1; this.arm(arms.includes(b.arm) ? b.arm : arms[0]!); for (const r of b.team) { const s = this.war.add('ours', r, b.x, b.z, { away: true }); s.away = true; } c.start(); this.view.flush(); this.setScreen('play');
   }
   /** Takes another weapon in hand, keeping what is loaded in the last one. */
@@ -116,7 +116,7 @@ export class FrontGame {
   toggleRun() { if (this.fixed) return; const v = !front.get().dash; if (v) this.ducked = false; front.set({ dash: v }); }
   /** Into or out of the shaft at hand. */
   use() { if (this.fixed) return; const n = this.walker.near((id) => this.war.exits.get(id) === 'blocked'); if (n) { this.walker.climb(n.exit, n.up); this.audio.mechanism('raise'); } }
-  private key(c: string) { if (game.get().screen !== 'play') return; const n = /^Digit([1-5])$/.exec(c); if (n) this.arm(Number(n[1]) - 1); else if (c === 'KeyM' || c === 'Tab') this.toggleMap(); else if (c === 'KeyT') this.order(); }
+  private key(c: string) { if (game.get().screen !== 'play') return; const n = /^Digit([1-7])$/.exec(c); if (n) { const k = Number(n[1]) - 1; this.arm(this.fixed ? front.get().arms[k] ?? -1 : k); } else if (c === 'KeyM' || c === 'Tab') this.toggleMap(); else if (c === 'KeyT') this.order(); }
   act(a: Action) {
     if (game.get().screen !== 'play') return; const pad = game.get().input === 'gamepad'; if (front.get().map) { if (a === 'pause' || (pad && (a === 'range' || a === 'stance'))) this.toggleMap(); return; } if (a === 'pause') this.setScreen('pause'); if (this.war.player.dead) return;
     if (a === 'fire') { if (!this.gear.spec.auto) this.shoot(); } else if (a === 'reload') this.reload(); else if (a === 'stance') { this.ducked = !this.ducked; if (this.ducked) front.set({ dash: false }); } else if (a === 'interact') this.use(); else if (a === 'swap') this.cycleArm(1); else if (a === 'zoomIn') this.zoomTo(this.zoomLevel + 0.12); else if (a === 'zoomOut') { if (pad) this.order(); else this.zoomTo(this.zoomLevel - 0.12); } else if (a === 'hud') settings.set({ hud: !settings.get().hud });
@@ -125,7 +125,7 @@ export class FrontGame {
   private zoomLevel = 0.3; get zoomFraction() { return this.zoomLevel; }
   /** The streets are short, so the glass is used at the low half of its range. */
   setZoom(v: number) { this.zoomTo(v); } pinch(k: number) { this.zoomTo(this.zoomLevel + Math.log2(k) * 0.55); }
-  private zoomTo(v: number, quiet = false) { this.zoomLevel = clamp(v, 0, 1); const [a, b] = this.gear.spec.zoom, lo = Math.min(a, this.armAt === 0 ? 4 : 2), hi = this.armAt === 0 ? Math.min(b, 12) : Math.min(b, 5); this.scope.zoom = lo * Math.pow(hi / lo, this.zoomLevel); if (!quiet) this.audio.mechanism('zoom'); }
+  private zoomTo(v: number, quiet = false) { this.zoomLevel = clamp(v, 0, 1); const [a, b] = this.gear.spec.zoom, long = LONG.includes(this.armAt), lo = Math.min(a, long ? 4 : 2), hi = long ? Math.min(b, 12) : Math.min(b, 5); this.scope.zoom = lo * Math.pow(hi / lo, this.zoomLevel); if (!quiet) this.audio.mechanism('zoom'); }
 
   /* ----- weapon in hand ----- */
   private loaded = 0; /** Running is set aside for a moment by a shot, which leaves as soon as the weapon is up. */ private rest = 0; private owing = false;
@@ -173,7 +173,7 @@ export class FrontGame {
     if (live) {
       const P = this.war.player, able = !P.dead && !f.map, aim = this.gear.aim, k = (aim > 0.5 ? (s.aimSens * 1.25) / Math.pow(this.scope.magnification, 0.9) : 1) * this.near; if (able) { swing = { x: look.x * k, y: look.y * k }; this.yaw += swing.x; this.pitch = clamp(this.pitch + swing.y, -1.4, 1.4); }
       const m = this.input.move, full = m.y > 0.9; this.pushT = full && Math.abs(m.x) < 0.5 ? this.pushT + dt : 0; this.rest = Math.max(0, this.rest - dt); const wants = able && !this.fixed ? m : { x: 0, y: 0 }, wish: Wish = { x: wants.x, y: wants.y, run: !this.fixed && !this.input.aim && aim < 0.4 && !this.input.fire && !this.rest && (f.dash || (g.input === 'touch' ? this.pushT > 0.25 : this.input.breath)), crouch: this.ducked, pace: (0.8 + 0.2 * Math.min(1, this.gear.spec.pace)) * (aim > 0.4 ? 0.5 : 1) }; if (wish.run && this.ducked && this.pushT > 0.8) this.ducked = false; if (this.owing && !w.running) { this.owing = false; if (able && this.rest > 0) this.shoot(); }
-      w.yaw = this.yaw; const top = w.gait; w.step(sim, wish); if (w.turn !== null) { const d = wrap(w.turn - this.yaw), q = 1 - Math.exp(-dt * 5); this.yaw += d * q; this.pitch = damp(this.pitch, 0, 4, dt); } if (top === 'climb' && w.gait === 'walk') this.ducked = false;
+      w.yaw = this.yaw; const top = w.gait; w.step(sim, wish); if (this.fixed && this.town.spared) { Object.assign(w.pos, this.town.spared); w.vel.x = w.vel.y = w.vel.z = 0; } if (w.turn !== null) { const d = wrap(w.turn - this.yaw), q = 1 - Math.exp(-dt * 5); this.yaw += d * q; this.pitch = damp(this.pitch, 0, 4, dt); } if (top === 'climb' && w.gait === 'walk') this.ducked = false;
       const steady = this.input.breath && aim > 0.5 && this.breath > 0.02; this.breath = clamp(this.breath + (steady ? -dt / 7 : dt / 5), 0, 1); this.hold = damp(this.hold, steady ? 1 : 0, 4, dt); if (able && this.gear.spec.auto && this.input.fire && this.gear.cycle <= 0 && this.gear.reloading <= 0) this.shoot(); if (this.gear.ammo <= 0 && this.gear.cycle <= 0 && this.gear.reloading <= 0 && this.spare[this.armAt]) this.reload(); this.body(dt); this.war.update(sim); this.cars.update(sim); this.arsenal.update(sim); this.run?.update(sim); this.course(dt);
     } else if (g.screen === 'menu') this.war.update(dt);
     const world = live || g.screen === 'menu' ? dt : 0; this.gearFrame(dt, live, swing, s.reducedMotion); if (this.fly) { const q = this.fly; c.position.set(q.x, q.y, q.z); Quaternion.RotationYawPitchRollToRef(q.yaw, q.pitch, 0, c.rotationQuaternion!); c.fov = s.fov * deg; } else if (g.screen === 'menu') this.menuView(dt); else this.head(dt, s.reducedMotion);

@@ -15,12 +15,16 @@ import type { TownView } from './TownView';
 import { land, type Ray, type Solid, type Town, type Ways } from './plan';
 import type { Harm, Side, War } from './War';
 
-/** The five weapons of the mode, as places in the catalogue, with what each does to a person and how much is carried. */
+/** The weapons of the mode, as places in the catalogue, with what each does to a person and how much is carried. */
 export interface Arm { index: number; key: string; harm: number; kind: Harm; force: number; spare: number }
 const at = (id: EquipmentSpec['id']) => EQUIPMENT.findIndex((e) => e.id === id);
 export const LOADOUT: Arm[] = [
   { index: at('jabal'), key: 'sniper', harm: 135, kind: 'heavy', force: 2.1, spare: 40 }, { index: at('barq'), key: 'gun', harm: 38, kind: 'round', force: 0.85, spare: 240 }, { index: at('nathr'), key: 'shotgun', harm: 24, kind: 'pellet', force: 1.9, spare: 36 }, { index: at('sahm'), key: 'rocket', harm: 400, kind: 'rocket', force: 7, spare: 6 }, { index: at('wamid'), key: 'laser', harm: 62, kind: 'laser', force: 1.7, spare: 160 },
+  // Two more long rifles, for the hidden sniper alone.
+  { index: at('hajar'), key: 'heavy', harm: 230, kind: 'heavy', force: 3.2, spare: 25 }, { index: at('shuaa'), key: 'ray', harm: 150, kind: 'laser', force: 1.9, spare: 40 },
 ];
+/** What every mission carries, and what can be taken into the hide, long rifles first. */
+export const COMMON = [0, 1, 2, 3, 4], KIT = [0, 5, 6, 1, 2, 3, 4], LONG = [0, 5, 6];
 interface Flying extends ProjectileState { spec: EquipmentSpec; arm: Arm | null; side: Side | 'me'; trace: Mesh; slug: Mesh | null; prev: Vector3; smoke: number; harm: number; whizzed: boolean }
 export interface Tools { town: Town; ways: Ways; view: TownView; war: War; fx: EffectsManager; marks: MarkManager; debris: Debris; beams: BeamManager; audio: AudioManager; gear: EquipmentManager }
 

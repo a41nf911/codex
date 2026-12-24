@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { settings } from '../../core/settings';
 import { game } from '../../core/state';
 import { useStore } from '../../core/store';
-import { LOADOUT } from '../../front/Arsenal';
+import { COMMON, KIT, LOADOUT } from '../../front/Arsenal';
 import { front, STORY, type HideId, type MissionId } from '../../front/state';
 import type { Level } from '../../front/War';
 import { useWords } from '../../front/words';
@@ -33,9 +33,9 @@ function Brief() {
   return <Sheet title={w(m)} onClose={() => front.set({ stage: 'menu' })}><p>{w(`${m}_d`)}</p><div><h3>{w('goals')}</h3><ol className="goals">{GOALS[m].map((k) => <li key={k}>{w(k)}</li>)}</ol></div><Difficulty /><div className="row go"><Button kind="primary" onClick={() => g?.play(m)}>{w('start')}</Button></div></Sheet>;
 }
 function Setup() {
-  const g = useFront(), w = useWords(), t = useT(), m = useStore(front, (x) => x.mission), hide = useStore(front, (x) => x.hide), alone = m === 'snipe', f = useStore(front, (x) => x.free), set = (p: Partial<typeof f>) => front.set({ free: { ...f, ...p } }), sl = (k: 'men' | 'cars' | 'drones' | 'team', label: string, min: number, max: number) => <Slider label={w(label)} value={f[k]} min={min} max={max} step={1} onChange={(v) => set({ [k]: v })} />;
+  const g = useFront(), w = useWords(), t = useT(), m = useStore(front, (x) => x.mission), hide = useStore(front, (x) => x.hide), alone = m === 'snipe', kit = useStore(front, (x) => x.kit), f = useStore(front, (x) => x.free), set = (p: Partial<typeof f>) => front.set({ free: { ...f, ...p } }), sl = (k: 'men' | 'cars' | 'drones' | 'team', label: string, min: number, max: number) => <Slider label={w(label)} value={f[k]} min={min} max={max} step={1} onChange={(v) => set({ [k]: v })} />;
   return <Sheet title={w(m)} onClose={() => front.set({ stage: 'menu' })}><p>{w(`${m}_d`)}</p>{alone && <Choice<HideId> label={w('hide')} value={hide} options={[['roof', w('h_roof')], ['window', w('h_window')], ['rubble', w('h_rubble')]]} onChange={(v) => front.set({ hide: v })} />}{sl('men', 'men', 4, 40)}{sl('cars', 'cars', 0, 4)}{sl('drones', 'drones', 0, 3)}{!alone && sl('team', 'mates', 0, 4)}{!alone && <Difficulty />}
-    {!alone && <div className="choice" role="group" aria-label={w('arms')}><span className="lbl">{w('arms')}</span><div>{LOADOUT.map((a, i) => { const on = f.arms.includes(i); return <button type="button" key={a.key} aria-pressed={on} onClick={() => { click(g as never); const arms = on ? f.arms.filter((x) => x !== i) : [...f.arms, i].sort(); if (arms.length) set({ arms }); }}>{t(EQUIPMENT[a.index]!.id)}</button>; })}</div></div>}<div className="row go"><Button kind="primary" onClick={() => g?.play(m)}>{w('start')}</Button></div></Sheet>;
+    <div className="choice" role="group" aria-label={w('arms')}><span className="lbl">{w('arms')}</span><div>{(alone ? KIT : COMMON).map((i) => { const a = LOADOUT[i]!, mine = alone ? kit : f.arms, on = mine.includes(i); return <button type="button" key={a.key} aria-pressed={on} onClick={() => { click(g as never); const all = alone ? KIT : COMMON, arms = all.filter((x) => (x === i ? !on : mine.includes(x))); if (!arms.length) return; if (alone) front.set({ kit: arms }); else set({ arms }); }}>{t(EQUIPMENT[a.index]!.id)}</button>; })}</div></div><div className="row go"><Button kind="primary" onClick={() => g?.play(m)}>{w('start')}</Button></div></Sheet>;
 }
 function FrontPause() {
   const g = useFront(), w = useWords(), t = useT(), m = useStore(front, (f) => f.mission), step = useStore(front, (f) => f.step), b = (label: string, f: () => void) => <button type="button" onClick={() => { click(g as never); f(); }}>{label}</button>;

@@ -3,10 +3,12 @@ import { clamp } from '../../core/math';
 import { settings, type ButtonLayout, type FrontControl } from '../../core/settings';
 import { game } from '../../core/state';
 import { useStore } from '../../core/store';
+import { LOADOUT } from '../../front/Arsenal';
 import { front } from '../../front/state';
 import { useWords } from '../../front/words';
 import type { Order } from '../../front/War';
 import { Button, Icon, setS, useT } from '../kit';
+import { EQUIPMENT } from '../../equipment/catalog';
 import { useFront } from './use';
 
 type Id = FrontControl extends `front-${infer T}` ? T : never;
@@ -18,10 +20,10 @@ const ICON: Record<Id, string> = { fire: 'aim', aim: 'eye', breath: 'breath', re
 const ORDERS: Order[] = ['attack', 'cover', 'wait', 'withdraw'];
 
 export function FrontTouch({ edit = false, onDone }: { edit?: boolean; onDone?: () => void }) {
-  const g = useFront(), t = useT(), w = useWords(), s = useStore(settings, (x) => x), aiming = useStore(game, (x) => x.aiming), ducked = useStore(front, (x) => x.ducked), dash = useStore(front, (x) => x.dash), prompt = useStore(front, (x) => x.prompt), order = useStore(front, (x) => x.order), team = useStore(front, (x) => x.team), still = useStore(front, (x) => x.mission === 'snipe') && !edit, many = useStore(front, (x) => x.arms.length > 1); const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null), [menu, setMenu] = useState(false);
+  const g = useFront(), t = useT(), w = useWords(), s = useStore(settings, (x) => x), aiming = useStore(game, (x) => x.aiming), ducked = useStore(front, (x) => x.ducked), dash = useStore(front, (x) => x.dash), prompt = useStore(front, (x) => x.prompt), order = useStore(front, (x) => x.order), team = useStore(front, (x) => x.team), still = useStore(front, (x) => x.mission === 'snipe') && !edit, arms = useStore(front, (x) => x.arms), arm = useStore(front, (x) => x.arm), many = arms.length > 1; const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null), [menu, setMenu] = useState(false), [rack, setRack] = useState(false);
   const looks = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef(0), moveId = useRef<number | null>(null), flip = s.leftHanded;
   useEffect(() => { if (g) g.input.touching = true; return () => { if (g) { g.input.touching = false; g.input.touchStick(0, 0); g.input.setTouchAim(false); g.input.touchHold(false); g.input.touchFire(false); } }; }, [g]);
-  const down = (e: React.PointerEvent) => { if (edit) return; const W = window.innerWidth, left = flip ? e.clientX > W * 0.6 : e.clientX < W * 0.4; (e.target as HTMLElement).setPointerCapture(e.pointerId); setMenu(false); if (left && !still && moveId.current === null) { moveId.current = e.pointerId; setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); } else looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); };
+  const down = (e: React.PointerEvent) => { if (edit) return; const W = window.innerWidth, left = flip ? e.clientX > W * 0.6 : e.clientX < W * 0.4; (e.target as HTMLElement).setPointerCapture(e.pointerId); setMenu(false); setRack(false); if (left && !still && moveId.current === null) { moveId.current = e.pointerId; setStick({ x: e.clientX, y: e.clientY, dx: 0, dy: 0 }); } else looks.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); };
   const move = (e: React.PointerEvent) => {
     if (edit) return; if (e.pointerId === moveId.current) { setStick((k) => { if (!k) return k; let dx = e.clientX - k.x, dy = e.clientY - k.y; const l = Math.hypot(dx, dy), R = 52; if (l > R) { dx *= R / l; dy *= R / l; } g?.input.touchStick(dx / R, -dy / R); return { ...k, dx, dy }; }); return; }
     const p = looks.current.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; const all = [...looks.current.values()]; if (all.length >= 2) { const d = Math.hypot(all[0]!.x - all[1]!.x, all[0]!.y - all[1]!.y); if (pinch.current) g?.pinch(d / pinch.current); pinch.current = d; return; } g?.input.touchLook(dx, dy);
@@ -37,10 +39,11 @@ export function FrontTouch({ edit = false, onDone }: { edit?: boolean; onDone?: 
   return <div className="touch" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}>
     {stick ? <div className="stick" style={{ left: stick.x, top: stick.y }}><i style={{ transform: `translate(${stick.dx}px,${stick.dy}px)` }} /></div> : !still && <div className={`stick rest ${flip ? 'r' : ''}`}><i /></div>}
     {btn('fire', t('fire'), { down: () => g?.input.touchFire(true), up: () => g?.input.touchFire(false) })}{btn('aim', t('aim'), { down: () => g?.input.toggleAim() }, aiming)}{(aiming || edit) && btn('breath', t('breath'), { down: () => g?.input.touchHold(true), up: () => g?.input.touchHold(false) })}{(aiming || edit) && btn('zoom', t('zoom'), { down: () => g && g.setZoom(g.zoomFraction > 0.95 ? 0 : g.zoomFraction + 0.25) })}
-    {btn('reload', t('reload'), { down: () => g?.input.touchAct('reload') })}{btn('stance', w('crouch'), { down: () => g?.input.touchAct('stance') }, ducked)}{(many || edit) && btn('arm', w('next_arm'), { down: () => g?.cycleArm(1) })}{(team > 0 || edit) && btn('order', w('orders'), { down: () => setMenu(!menu) }, menu)}{(go || edit) && btn('use', edit ? w('tunnel') : w(prompt!), { down: () => g?.use() }, go, true)}
+    {btn('reload', t('reload'), { down: () => g?.input.touchAct('reload') })}{btn('stance', w('crouch'), { down: () => g?.input.touchAct('stance') }, ducked)}{(many || edit) && btn('arm', w(still ? 'arms' : 'next_arm'), { down: () => (still ? setRack(!rack) : g?.cycleArm(1)) }, rack, still)}{(team > 0 || edit) && btn('order', w('orders'), { down: () => setMenu(!menu) }, menu)}{(go || edit) && btn('use', edit ? w('tunnel') : w(prompt!), { down: () => g?.use() }, go, true)}
     {!still && btn('run', w('run'), { down: () => g?.toggleRun() }, dash, true)}
     {!still && btn('map', w('map'), { down: () => g?.toggleMap() })}{btn('pause', t('pause'), { down: () => g?.input.touchAct('pause') })}
     {menu && !edit && <div className={`devmenu ${flip ? 'l' : ''}`} onPointerDown={(e) => e.stopPropagation()}>{ORDERS.map((o) => <button type="button" key={o} aria-pressed={o === order} onClick={() => { setMenu(false); g?.order(o); }}>{w(`o_${o}`)}</button>)}</div>}
+    {rack && still && <div className={`devmenu guns ${flip ? 'l' : ''}`} onPointerDown={(e) => e.stopPropagation()}>{arms.map((i) => <button type="button" key={i} aria-pressed={i === arm} onClick={() => { setRack(false); g?.arm(i); }}>{t(EQUIPMENT[LOADOUT[i]!.index]!.id)}</button>)}</div>}
     {edit && <div className="editbar"><p>{t('edit_hint')}</p><Button onClick={() => { const l = { ...settings.get().layout }; for (const k of Object.keys(BASE) as Id[]) delete l[`front-${k}`]; setS({ layout: l }); }}>{t('reset_layout')}</Button><Button kind="primary" onClick={() => onDone?.()}>{t('done')}</Button></div>}
   </div>;
 }

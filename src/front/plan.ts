@@ -193,9 +193,11 @@ export class Town {
     for (const s of this.plan.solids) s.live = true; this.extra.length = 0; if (this.late.length) { for (const g of this.grid) for (let i = g.length - 1; i >= 0; i--) if (g[i]!.late) g.splice(i, 1); this.late.length = 0; }
     const out = [...this.kept.keys()]; for (const [i, k] of this.kept) { const s = this.plan.sheets[i]!; s.cell.set(k.cell); s.torn.set(k.torn); } this.kept.clear(); return out;
   }
+  /** A place no burst may open, so that the hidden sniper keeps the wall underfoot. */
+  spared: Vec3 | null = null;
   /** Knocks ragged holes into the walls a burst reaches. Floors hold, so nobody is dropped. Returns the walls that changed. */
   breach(at: Vec3, r: number): number[] {
-    const out: number[] = []; this.plan.sheets.forEach((s, i) => {
+    const out: number[] = [], k = this.spared; if (k && Math.hypot(at.x - k.x, at.z - k.z) < r + 1.8) return out; this.plan.sheets.forEach((s, i) => {
       if (s.axis === 'y') return; const off = (s.axis === 'x' ? at.x : at.z) - s.at - s.t / 2; if (Math.abs(off) > r * 0.8) return; const u = (s.axis === 'x' ? at.z : at.x) - s.u, v = at.y - s.v, k = Math.sqrt(Math.max(0, r * r - off * off)); if (u < -k || v < -k || u > s.nu * s.s + k || v > s.nv * s.s + k) return;
       const cell = s.cell.slice(), torn = s.torn.slice(); blast(s, u, v, k, at.x * 3.1 + at.z); if (!cell.some((c, n) => c !== s.cell[n])) return; if (!this.kept.has(i)) this.kept.set(i, { cell, torn }); this.rebuild(i); out.push(i);
     }); return out;
