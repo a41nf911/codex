@@ -5,7 +5,7 @@ import type { WeatherState } from '../sim/weather';
 import type { SoundProfile } from '../equipment/catalog';
 import type { Surface } from '../targets/layout';
 
-type Bus = 'equipment' | 'environment' | 'ui' | 'music';
+type Bus = 'equipment' | 'environment' | 'ui' | 'music' | 'voice';
 
 /** All sound is synthesised at run time: no recordings, no downloads. */
 export class AudioManager {
@@ -23,7 +23,8 @@ export class AudioManager {
     const limiter = c.createDynamicsCompressor(); limiter.threshold.value = -8; limiter.ratio.value = 12; limiter.attack.value = 0.002; limiter.release.value = 0.18;
     this.comfort = c.createBiquadFilter(); this.comfort.type = 'highshelf'; this.comfort.frequency.value = 3200;
     this.master = c.createGain(); this.master.connect(this.comfort).connect(limiter).connect(c.destination);
-    const g = () => { const n = c.createGain(); n.connect(this.master); return n; }; this.bus = { equipment: g(), environment: g(), ui: g(), music: g() };
+    const g = () => { const n = c.createGain(); n.connect(this.master); return n; }; this.bus = { equipment: g(), environment: g(), ui: g(), music: g(), voice: g() };
+    this.veil = c.createBiquadFilter(); this.veil.type = 'lowpass'; this.veil.frequency.value = 20000; this.veil.connect(this.bus.equipment); this.veilVoice = c.createBiquadFilter(); this.veilVoice.type = 'lowpass'; this.veilVoice.frequency.value = 20000; this.veilVoice.connect(this.bus.voice);
     this.white = this.noise(2, 0); this.pink = this.noise(6, 0.985);
     this.valley = c.createConvolver(); this.valley.buffer = this.inHall ? this.hallImpulse() : this.impulse(); this.send = c.createGain(); this.send.gain.value = 1; this.send.connect(this.valley).connect(this.bus.equipment);
     const loop = (b: AudioBuffer, type: BiquadFilterType, f: number, q: number) => { const n = c.createBufferSource(); n.buffer = b; n.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const v = c.createGain(); v.gain.value = 0; n.connect(fl).connect(v).connect(this.bus.environment); n.start(0, Math.random() * 1.5); return { g: v, f: fl }; };
@@ -57,7 +58,7 @@ export class AudioManager {
   applySettings(s: Settings) {
     this.s = s; if (!this.ctx) return; const t = this.ctx.currentTime, q = s.quiet ? 0.35 : 1;
     this.master.gain.setTargetAtTime(s.volMaster * q, t, 0.05); this.bus.equipment.gain.setTargetAtTime(s.volEquipment * (s.softImpacts ? 0.45 : 1), t, 0.05);
-    this.bus.environment.gain.setTargetAtTime(s.volEnvironment, t, 0.05); this.bus.ui.gain.setTargetAtTime(s.volUi, t, 0.05); this.bus.music.gain.setTargetAtTime(s.volMusic, t, 0.4);
+    this.bus.environment.gain.setTargetAtTime(s.volEnvironment, t, 0.05); this.bus.ui.gain.setTargetAtTime(s.volUi, t, 0.05); this.bus.music.gain.setTargetAtTime(s.volMusic, t, 0.4); this.bus.voice.gain.setTargetAtTime(s.volVoice, t, 0.05);
     this.comfort.gain.setTargetAtTime(s.softImpacts ? -9 : 0, t, 0.05);
   }
   suspend(v: boolean) { if (!this.ctx) return; if (v) void this.ctx.suspend(); else void this.ctx.resume(); }
@@ -65,7 +66,36 @@ export class AudioManager {
     const c = this.ctx; if (!c) return; const l = c.listener, t = c.currentTime;
     if (l.positionX) { l.positionX.setTargetAtTime(p.x, t, 0.02); l.positionY.setTargetAtTime(p.y, t, 0.02); l.positionZ.setTargetAtTime(-p.z, t, 0.02); l.forwardX.setTargetAtTime(f.x, t, 0.02); l.forwardY.setTargetAtTime(f.y, t, 0.02); l.forwardZ.setTargetAtTime(-f.z, t, 0.02); }
   }
-  private at(p: Vec3, ref = 2, roll = 1): PannerNode { const n = this.ctx!.createPanner(); n.panningModel = 'HRTF'; n.distanceModel = 'inverse'; n.refDistance = ref; n.rolloffFactor = roll; n.positionX.value = p.x; n.positionY.value = p.y; n.positionZ.value = -p.z; n.connect(this.bus.equipment); return n; }
+  private at(p: Vec3, ref = 2, roll = 1): PannerNode { const n = this.ctx!.createPanner(); n.panningModel = 'HRTF'; n.distanceModel = 'inverse'; n.refDistance = ref; n.rolloffFactor = roll; n.positionX.value = p.x; n.positionY.value = p.y; n.positionZ.value = -p.z; n.connect(this.veil); return n; }
+  private veil!: BiquadFilterNode; private veilVoice!: BiquadFilterNode; private depth = 0;
+  /** 0 in the open, 1 deep in a tunnel: the world above turns dull and the walls start to ring. */
+  bury(k: number) {
+    const c = this.ctx; if (!c) return; if (this.depth > 0.5 !== k > 0.5) { this.halls ??= { on: this.hallImpulse(), off: this.valley.buffer! }; this.valley.buffer = k > 0.5 ? this.halls.on : this.halls.off; } this.depth = k; const f = 20000 * Math.pow(0.021, k); this.veil.frequency.setTargetAtTime(f, c.currentTime, 0.06); this.veilVoice.frequency.setTargetAtTime(f * 1.3, c.currentTime, 0.06);
+  }
+  private halls: { on: AudioBuffer; off: AudioBuffer } | null = null;
+  /** Someone else's weapon, somewhere in the streets. */
+  far(kind: 'rapid' | 'crack' | 'mounted' | 'rocket' | 'scatter' | 'cannon', p: Vec3, from: Vec3) {
+    if (!this.ctx) return; const d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z), t = this.ctx.currentTime + d / 343, o = this.at(p, 9, 0.75), v = 0.92 + Math.random() * 0.16, near = clamp(1 - d / 70, 0.12, 1), big = { rapid: 0.75, crack: 1.15, mounted: 0.9, rocket: 1.2, scatter: 1.1, cannon: 1.9 }[kind];
+    this.burst(o, t, 0.05, 0.8 * near * big, 'highpass', 1700 * v, 900); this.burst(o, t, 0.13 * big, 0.95 * big, 'lowpass', 2100 * v, 150); this.tone(o, t, 0.11 * big, 0.7 * big, 128 * v, 42); this.burst(o, t + 0.03, 0.5 * big, 0.2 * big, 'lowpass', 620, 90, 0.5, 0.02, this.pink); if (kind === 'rocket') this.burst(o, t + 0.05, 1.5, 0.5, 'bandpass', 1700, 300, 0.5, 0.06, this.pink);
+  }
+  /** A round passing the ear. */
+  whiz(p: Vec3) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.at(p, 2, 1); this.burst(o, t, 0.05, 0.5, 'highpass', 3200, 2200); this.burst(o, t + 0.01, 0.16, 0.22, 'bandpass', 2600, 900, 4, 0.01); }
+  /** Engine and tracks of a vehicle, one short grain at a time. */
+  motor(p: Vec3, rev: number, heavy: boolean) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.at(p, heavy ? 10 : 7, 0.9), f = (heavy ? 38 : 56) * (0.8 + rev * 0.7); this.tone(o, t, 0.34, 0.34, f, f * 1.03, 'sawtooth', 0.09); this.burst(o, t, 0.34, 0.4 + rev * 0.2, 'lowpass', 240 + rev * 240, 200, 0.7, 0.1, this.pink); if (heavy && rev > 0.2) for (let i = 0; i < 3; i++) this.burst(o, t + i * 0.11, 0.05, 0.16, 'bandpass', 1500 + Math.random() * 900, 1100, 3); }
+  private voices = 0;
+  /**
+   * Short cry of someone hit, made from a buzzing source and three vowel resonances. Pitch, length and vowel
+   * change every time; `who` keeps one person sounding like themselves.
+   */
+  scream(kind: 'hurt' | 'die' | 'blown' | 'shout', p: Vec3, from: Vec3, who: number) {
+    const c = this.ctx; if (!c || this.voices > 5) return; const d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z); if (d > 95) return; const t = c.currentTime + d / 343, R = Math.random, o = c.createPanner(); o.panningModel = 'HRTF'; o.distanceModel = 'inverse'; o.refDistance = 5; o.rolloffFactor = 1.05; o.positionX.value = p.x; o.positionY.value = p.y; o.positionZ.value = -p.z; o.connect(this.veilVoice);
+    const base = 118 + ((who * 37) % 52), dur = kind === 'hurt' ? 0.2 + R() * 0.24 : kind === 'shout' ? 0.22 + R() * 0.12 : kind === 'die' ? 0.45 + R() * 0.6 : 0.8 + R() * 0.65, high = kind === 'blown' ? 3.1 : kind === 'die' ? 2.3 : kind === 'hurt' ? 1.9 : 1.6, k = 0.9 + R() * 0.25, V = [[780, 1180, 2550], [620, 1040, 2400], [520, 920, 2350], [700, 1500, 2600]][Math.floor(R() * 4)]!;
+    const src = c.createOscillator(), breath = c.createBufferSource(), mix = c.createGain(), air = c.createGain(), out = c.createGain(), wob = c.createOscillator(), wobG = c.createGain(), rough = c.createOscillator(), roughG = c.createGain(); src.type = 'sawtooth'; const f = src.frequency; f.setValueAtTime(base * 1.15, t); f.linearRampToValueAtTime(base * high * k, t + dur * 0.16); f.linearRampToValueAtTime(base * high * k * (0.86 + R() * 0.2), t + dur * 0.55); f.exponentialRampToValueAtTime(base * 0.82, t + dur); wob.frequency.value = 6 + R() * 5; wobG.gain.value = base * 0.09; wob.connect(wobG).connect(f); rough.type = 'triangle'; rough.frequency.value = 34 + R() * 30; roughG.gain.value = kind === 'shout' ? 0.12 : 0.42; mix.gain.value = 0.62; rough.connect(roughG).connect(mix.gain);
+    breath.buffer = this.pink; breath.loop = true; air.gain.value = 0.5; src.connect(mix); breath.connect(air).connect(mix); V.forEach((h, i) => { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.Q.value = [6, 8, 9][i]!; b.frequency.setValueAtTime(h * (0.94 + R() * 0.1), t); b.frequency.linearRampToValueAtTime(h * (kind === 'shout' ? 1.05 : 0.78), t + dur); const g = c.createGain(); g.gain.value = [2.1, 1.5, 0.8][i]!; mix.connect(b).connect(g).connect(out); });
+    const L = kind === 'blown' ? 1.5 : kind === 'die' ? 1.15 : kind === 'shout' ? 0.75 : 0.95; out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(L, t + 0.025); out.gain.setValueAtTime(L * 0.9, t + dur * 0.55); out.gain.exponentialRampToValueAtTime(0.0001, t + dur); out.connect(o); for (const n of [src, wob, rough]) { n.start(t); n.stop(t + dur + 0.03); } breath.start(t, R() * 3); breath.stop(t + dur + 0.03); this.voices++; src.onended = () => { this.voices--; o.disconnect(); };
+  }
+  /** Short click and hiss of a radio before a message. */
+  radio() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.bus.ui; this.tone(o, t, 0.05, 0.05, 1500, 1450, 'square'); this.burst(o, t + 0.05, 0.3, 0.07, 'bandpass', 2100, 1700, 1.2, 0.03); }
   private burst(out: AudioNode, when: number, dur: number, gain: number, type: BiquadFilterType, f0: number, f1: number, q = 0.7, attack = 0.001, buf = this.white) {
     const c = this.ctx!, n = c.createBufferSource(); n.buffer = buf; const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, when); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), when + dur);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(gain, when + attack); g.gain.exponentialRampToValueAtTime(0.0001, when + dur); n.connect(f).connect(g).connect(out); n.start(when, Math.random() * (buf.duration - 0.6), dur + 0.05);

@@ -24,9 +24,9 @@ const hex = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) 
 
 function load(dir) {
   const V = [], faces = {}; let g = ''; for (const l of fs.readFileSync(path.join(dir, 'base.obj'), 'utf8').split('\n')) { if (l.startsWith('v ')) V.push(l.split(/\s+/).slice(1, 4).map(Number)); else if (l.startsWith('g ')) g = l.split(' ')[1].trim(); else if (l.startsWith('f ')) (faces[g] ??= []).push(l.trim().split(/\s+/).slice(1).map((t) => parseInt(t) - 1)); }
-  const target = (n) => fs.readFileSync(path.join(dir, `${n}.target`), 'utf8').split('\n').filter((l) => /^\d/.test(l)).map((l) => l.trim().split(/\s+/).map(Number)), W = JSON.parse(fs.readFileSync(path.join(dir, 'default_weights.mhw'), 'utf8')).weights, by = V.map(() => new Map());
-  for (const [b, l] of Object.entries(W)) { const o = JOINTS.indexOf(owner(b)); for (const [i, w] of l) by[i].set(o, (by[i].get(o) ?? 0) + w); }
-  const rig = JSON.parse(fs.readFileSync(path.join(dir, 'default.mhskel'), 'utf8')); return { V, faces, by, rig, t: { a: target('caucasian-male-young'), b: target('african-male-young'), c: target('asian-male-young'), m: target('universal-male-young-maxmuscle-averageweight'), n: target('universal-male-young-averagemuscle-averageweight') } };
+  const target = (n) => fs.readFileSync(path.join(dir, `${n}.target`), 'utf8').split('\n').filter((l) => /^\d/.test(l)).map((l) => l.trim().split(/\s+/).map(Number)), W = JSON.parse(fs.readFileSync(path.join(dir, 'default_weights.mhw'), 'utf8')).weights, by = V.map(() => new Map()), raw = V.map(() => []);
+  for (const [b, l] of Object.entries(W)) { const o = JOINTS.indexOf(owner(b)); for (const [i, w] of l) { raw[i].push([b, w]); by[i].set(o, (by[i].get(o) ?? 0) + w); } }
+  const rig = JSON.parse(fs.readFileSync(path.join(dir, 'default.mhskel'), 'utf8')); return { V, faces, by, raw, rig, t: { a: target('caucasian-male-young'), b: target('african-male-young'), c: target('asian-male-young'), m: target('universal-male-young-maxmuscle-averageweight'), n: target('universal-male-young-averagemuscle-averageweight') } };
 }
 /** Distance to a closed triangle mesh, sampled on a grid. */
 function meshField(P, T, h, pad) {
@@ -44,12 +44,18 @@ function meshField(P, T, h, pad) {
   return { nor, f: (p) => { const x = [0, 1, 2].map((i) => clamp((p[i] - lo[i]) / h, 0, n[i] - 1.001)), c = x.map(Math.floor), t = x.map((a, i) => a - c[i]); let r = 0; for (let q = 0; q < 8; q++) { const a = id(c[0] + (q & 1), c[1] + ((q >> 1) & 1), c[2] + (q >> 2)); r += D[a] * S[a] * (q & 1 ? t[0] : 1 - t[0]) * ((q >> 1) & 1 ? t[1] : 1 - t[1]) * (q >> 2 ? t[2] : 1 - t[2]); } return r; } };
 }
 
-let base = null;
+let base = null; const HAND = {};
 export async function sculptPerson(look, dir, tris) {
   base ??= load(dir); const L = LOOKS[look], V = base.V.map((p) => p.slice()), put = (t, k) => { for (const [i, x, y, z] of t) { V[i][0] += x * k; V[i][1] += y * k; V[i][2] += z * k; } };
   put(base.t.a, L.mix[0]); put(base.t.b, L.mix[1]); put(base.t.c, L.mix[2]); put(base.t.m, L.muscle); put(base.t.n, 1 - L.muscle);
   const nB = 13380, y0 = Math.min(...V.slice(0, nB).map((p) => p[1])), y1 = Math.max(...V.slice(0, nB).map((p) => p[1])), K = L.tall / (y1 - y0), P = V.map((p) => [p[0] * K, (p[1] - y0) * K, p[2] * K]);
   const J = (n) => { const i = base.rig.joints[n]; return mul(i.reduce((a, k) => add(a, P[k]), [0, 0, 0]), 1 / i.length); }, joint = FROM.map((b) => J(base.rig.bones[b].head)), ends = { handL: J(base.rig.bones['finger3-1.L'].head), handR: J(base.rig.bones['finger3-1.R'].head), footL: J(base.rig.bones['toe1-1.L'].head), footR: J(base.rig.bones['toe1-1.R'].head) }, Q = Object.fromEntries(JOINTS.map((n, i) => [n, joint[i]]));
+  // Fighters hold something: the fingers are rolled around a grip, the thumb stays.
+  if (L.kit) for (const S of ['L', 'R']) {
+    const W = J(base.rig.bones[`wrist.${S}`].head), K = [2, 3, 4, 5].map((n) => J(base.rig.bones[`finger${n}-1.${S}`].head)), mid = mul(K.reduce(add, [0, 0, 0]), 0.25), out = norm(sub(J(base.rig.bones[`finger3-3.${S}`].tail), K[1])), line = norm(sub(K[3], K[0])), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; let palm = norm(cross(out, line)); const th = sub(J(base.rig.bones[`finger1-3.${S}`].tail), mid); if (dot(palm, th) < 0 && Math.abs(dot(palm, th)) > 0.004) palm = mul(palm, -1); if (palm[1] > 0.3) palm = mul(palm, -1);
+    const R = 0.0265; HAND[S] = { out, palm, wrist: W };
+    for (let i = 0; i < nB; i++) { let f = 0; for (const [b, w] of base.raw[i]) if (new RegExp(`^finger[2-5].*\\.${S}$`).test(b)) f += w; if (f < 0.5) continue; const d = sub(P[i], mid), s = dot(d, out) - 0.004, h = dot(d, palm), lat = sub(d, add(mul(out, dot(d, out)), mul(palm, h))); if (s <= 0) continue; const a = Math.min(s / R, 3.5) * f, rest = Math.max(0, s - 3.5 * R), r = R - h; P[i] = add(add(mid, lat), add(mul(out, 0.004 + r * Math.sin(a) + rest * Math.cos(a)), mul(palm, R - r * Math.cos(a) + rest * Math.sin(a)))); }
+  }
   const T = base.faces.body.flatMap((f) => (f.length === 4 ? [[f[0], f[1], f[2]], [f[0], f[2], f[3]]] : [f])), body = meshField(P.slice(0, nB), T, 0.012, 0.07);
   const mean = (g) => { const s = new Set(base.faces[g].flat()); return mul([...s].reduce((a, i) => add(a, P[i]), [0, 0, 0]), 1 / s.size); }, eL = mean('helper-l-eye'), eR = mean('helper-r-eye'), mouth = mean('helper-lower-teeth'), top = L.tall, face = Math.max(...P.slice(0, nB).filter((p) => p[1] > eL[1] - 0.05).map((p) => p[2]));
   const headC = [0, (eL[1] + top) / 2 - 0.025, (eL[2] + face) / 2 - 0.09], belt = Q.hips[1] + 0.045, cut = L.kit ? belt - 0.13 : Q.legL1[1] - (look === 2 ? 0.34 : 0.2), knee = Q.legL2[1], cuff = knee - 0.09, isArm = (p) => Math.abs(p[0]) > Math.abs(Q.armL1[0]) + 0.01 && p[1] > Q.handL[1] - 0.2;
@@ -99,5 +105,5 @@ export async function sculptPerson(look, dir, tris) {
   const bare = all.pos.map((p) => cloth(p) > -0.0035), S0 = pick(all, all.tri.filter((_, i, a) => { const t = i - (i % 3); return bare[a[t]] || bare[a[t + 1]] || bare[a[t + 2]]; })), S = await simplify(S0, Math.round(tris * 0.34), 0.25, 0.02); S.skin = S.pos.map((p) => weigh(p, 0.012));
   const eyes = [['helper-l-eye', eL], ['helper-r-eye', eR]].map(([g, c]) => { const m = { pos: P, nor: P.map((p) => norm(sub(p, c))), tri: base.faces[g].flatMap((f) => (f.length === 4 ? [f[0], f[1], f[2], f[0], f[2], f[3]] : f)), col: P.map((p) => { const r = Math.hypot(p[0] - c[0], p[1] - c[1]); return p[2] < c[2] || r > 0.0068 ? [0.55, 0.5, 0.45, 0] : r > 0.0035 ? [0.09, 0.045, 0.02, 0] : [0.004, 0.004, 0.004, 0]; }) }, o = pick(m, m.tri); o.skin = o.pos.map(() => [[4, 1]]); return o; });
   const M = join(C, S, ...eyes), shade = (p) => Math.min(cloth(p), d0(p)); M.col = M.pos.map((p, i) => { const o = 0.4 + 0.6 * openness(shade, p, M.nor[i], 0.12); return [...M.col[i].slice(0, 3).map((x) => Math.sqrt(x * o)), M.col[i][3]]; }); M.uv = M.pos.map((p, i) => [Math.abs(M.nor[i][0]) > 0.7 ? p[2] : p[0], p[1]]);
-  return { mesh: M, joints: joint, ends: Object.values(ends), height: top };
+  return { mesh: M, joints: joint, ends: Object.values(ends), height: top, hands: L.kit ? ['L', 'R'].map((k) => HAND[k].palm) : undefined };
 }

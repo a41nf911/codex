@@ -9,7 +9,7 @@ export interface Settings {
   lang: Lang;
   quality: PresetName | 'auto'; fpsLimit: 0 | 30 | 60 | 120; batterySaver: boolean; dynamicResolution: boolean; perfMonitor: boolean;
   backend: 'auto' | 'webgl';
-  volMaster: number; volEquipment: number; volEnvironment: number; volUi: number; volMusic: number; quiet: boolean; softImpacts: boolean;
+  volMaster: number; volEquipment: number; volEnvironment: number; volUi: number; volMusic: number; /** Shouts and cries of the soldiers. */ volVoice: number; quiet: boolean; softImpacts: boolean;
   mouseSens: number; aimSens: number; touchSens: number; padSens: number; invertY: boolean; gyro: boolean; haptics: boolean; toggleAim: boolean;
   leftHanded: boolean; buttonSize: number; buttonOpacity: number; layout: Partial<Record<ControlId, ButtonLayout>>;
   hud: boolean; envHud: boolean; hints: boolean; fontScale: number; contrast: boolean; reducedMotion: boolean; colorVision: 'none' | 'deutan' | 'protan' | 'tritan';
@@ -23,7 +23,7 @@ export const DEFAULT_KEYS: Record<KeyAction, string> = {
 };
 export const DEFAULTS: Settings = {
   lang: 'en', quality: 'auto', fpsLimit: 0, batterySaver: false, dynamicResolution: true, perfMonitor: false, backend: 'auto',
-  volMaster: 0.8, volEquipment: 0.8, volEnvironment: 0.8, volUi: 0.5, volMusic: 0.35, quiet: false, softImpacts: false,
+  volMaster: 0.8, volEquipment: 0.8, volEnvironment: 0.8, volUi: 0.5, volMusic: 0.35, volVoice: 0.7, quiet: false, softImpacts: false,
   mouseSens: 1, aimSens: 1, touchSens: 1, padSens: 1, invertY: false, gyro: false, haptics: true, toggleAim: false,
   leftHanded: false, buttonSize: 1, buttonOpacity: 0.75, layout: {},
   hud: true, envHud: true, hints: true, fontScale: 1, contrast: false, reducedMotion: false, colorVision: 'none',

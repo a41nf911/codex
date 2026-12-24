@@ -36,7 +36,7 @@ export function nets(f, lo, hi, h) {
 /** Fewer triangles while colour borders and creases stay. Per vertex: pos, nor, col [r,g,b,a]. */
 export async function simplify(m, tris, weight = 0.5, error = 0.02) {
   await MeshoptSimplifier.ready; const n = m.pos.length, P = new Float32Array(m.pos.flat()), A = new Float32Array(n * 6); for (let i = 0; i < n; i++) { A.set(m.nor[i], i * 6); A.set(m.col[i].slice(0, 3), i * 6 + 3); }
-  const [idx] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(m.tri), P, 3, A, 6, [weight, weight, weight, 1, 1, 1], null, tris * 3, error, []); return pick(m, Array.from(idx));
+  const [idx] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(m.tri), P, 3, A, 6, [weight, weight, weight, 1, 1, 1], null, Math.min(tris * 3, m.tri.length), error, []); return pick(m, Array.from(idx));
 }
 /** Keeps only the vertices in use. */
 export function pick(m, tri) { const map = new Map(), out = { tri: [] }; for (const k of Object.keys(m)) if (k !== 'tri') out[k] = []; for (const i of tri) { if (!map.has(i)) { map.set(i, map.size); for (const k of Object.keys(m)) if (k !== 'tri') out[k].push(m[k][i]); } out.tri.push(map.get(i)); } return out; }
