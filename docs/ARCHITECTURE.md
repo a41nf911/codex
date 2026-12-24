@@ -31,3 +31,13 @@
 **Renderers.** WebGPU is tried first on desktop and WebGL 2 is used otherwise. Phones start on WebGL 2. Custom shaders are written in GLSL and translated for WebGPU in the browser by self-hosted compilers in `vendor/`.
 
 **Security and privacy.** No accounts, analytics, API keys or third-party requests. A content security policy limits the page to its own files. Motion access is requested only when the player turns on motion aiming. History, settings and the display name stay in the browser and can be deleted in Profile.
+
+## Tunnel Front (`src/front/`)
+
+`game.world` says which of the two games is alive. `main.tsx` disposes of one before it starts the other, so a phone never holds both. `FrontGame` owns the frame; the screens are in `src/ui/front/` and load on demand.
+
+- **Plan.** `plan.ts` is the one description of the district: walls, floors, tunnels, exits, props. Drawing (`TownView`, `build`), collisions, sight lines, shots and the map all read it, so a wall that is opened is open for everyone.
+- **Rules without drawing.** `War` (soldiers, senses, exits), `Machines` (vehicles), `Walker` (the player's body) and `Campaign` (missions) run in unit tests without a scene.
+- **Drawing.** `Troops` and `hold` pose the people, `Self` the player's own arms, `MachineView` the vehicles, `Arsenal` what happens after the trigger, `Fires` smoke and flame.
+- **Light.** `light.ts` replaces the range's shading plugin: light baked per corner, plus a probe that opens and closes the eye between tunnel and daylight.
+- **Words.** `words.ts` holds every line in English and Arabic; a unit test fails if a mission uses one that is missing.

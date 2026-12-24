@@ -4,6 +4,8 @@ A first-person recreational target range set in an Omani mountain valley, for de
 
 Seventeen invented pieces of equipment (precision, heavy, automatic, scatter, sidearm, launchers and four energy beams), eleven modes, and seven places: mountain valley, desert dunes, Dhofar in Khareef, Jabal Akhdar, a night range, an indoor hall and an arena. Hold fire for automatic equipment. Jars, bottles and drums break, precise hits send targets flying, rocks ricochet, and the best long shots are followed by a slow camera (this can be turned off in Settings). Fictional bandits hold a fort beside the lane, and wolves, hyenas, leopards and lions roam the far slopes; blood and loose parts apply to the animals only and can be turned off in Settings. While aiming, the distance to whatever is under the reticle is shown inside the scope.
 
+**Tunnel Front** is a second, larger mode: an invented resistance fights an invented occupying army in an invented ruined city, moving through tunnels in one unbroken first-person view. Four missions, a free battle and survival waves. It shows combat and has its own content notice.
+
 ## Run it
 
 ```sh
@@ -31,6 +33,8 @@ Add `?gl` to the address to force WebGL 2. `?test` stops the automatic loop and 
 | Pause, photo, hide display | Esc, P, H | Menu | Pause button |
 
 Keys can be changed, and touch buttons moved and resized, in Settings.
+
+Tunnel Front adds: `1`-`5` weapons, `F` climb in or out of a tunnel, `M` tunnel map, `T` team orders, `Shift` run (steady the breath while aiming), `C` crouch.
 
 ## Documents
 

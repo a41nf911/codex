@@ -239,7 +239,7 @@ export class FrontGame {
   /** Eyes open in the dark and close in daylight, slowly enough to be felt. */
   private light(dt: number) {
     const p = this.camera.position, under = p.y < land(p.x, p.z) - 0.35; eye.probe = probe(this.town, p.x, p.y, p.z); this.view.update(under); this.view.show(p.y < 1.2 || EXITS.some((e) => Math.hypot(e.x - p.x, e.z - p.z) < 9), p.y > -4.3 || eye.probe > 0);
-    this.lighting.update(this.weather.state, dt); const goal = eye.probe > 0 ? clamp(1.25 / (0.35 + eye.probe * 0.9), 0.95, 2.3) : 4.2; this.adapted = dt ? damp(this.adapted, goal, goal > this.adapted ? 0.9 : 1.7, dt) : goal; const aim = this.fly ? 0 : this.gear.aim; this.post.update(this.adapted, smoothstep(0.4, 1, aim), 0.5 * this.lensShare() * 1.12, 0);
+    this.lighting.update(this.weather.state, dt); const goal = eye.probe > 0 ? clamp(1.25 / (0.35 + eye.probe * 0.9), 0.95, 2.3) : 3.5; this.adapted = dt ? damp(this.adapted, goal, goal > this.adapted ? 0.9 : 1.7, dt) : goal; const aim = this.fly ? 0 : this.gear.aim; this.post.update(this.adapted, smoothstep(0.4, 1, aim), 0.5 * this.lensShare() * 1.12, 0);
   }
   dispose() { this.disposed = true; this.audio.close(); clearInterval(this.guard); this.handle.engine.stopRenderLoop(); for (const f of this.off) f(); this.input.dispose(); setGround(null); this.scene.dispose(); this.handle.engine.dispose(); }
 }

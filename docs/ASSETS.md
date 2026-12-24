@@ -57,3 +57,6 @@ Creatures: `models/beasts.json` is sculpted by code in `tools/creatures`. `model
 | `textures/walnut_c.webp` | Equipment stock (diff) | [american_walnut_veneer](https://polyhaven.com/a/american_walnut_veneer) | [CC0 1.0](https://polyhaven.com/license) | 79 KB |
 | `textures/walnut_n.webp` | Equipment stock (nor_gl) | [american_walnut_veneer](https://polyhaven.com/a/american_walnut_veneer) | [CC0 1.0](https://polyhaven.com/license) | 17 KB |
 | `textures/walnut_orm.webp` | Equipment stock (arm) | [american_walnut_veneer](https://polyhaven.com/a/american_walnut_veneer) | [CC0 1.0](https://polyhaven.com/license) | 55 KB |
+
+| `models/fighters.json` | Tunnel Front: soldiers and fighters | Built from the MakeHuman bodies listed above; clothing, gear and the keffiyeh weave are our own | CC0 1.0 | 554 KB |
+| `models/arms.json` | Tunnel Front: the player's arms | Built from the same bodies | CC0 1.0 | 263 KB |
