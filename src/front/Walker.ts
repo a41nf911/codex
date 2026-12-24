@@ -4,7 +4,7 @@ import { bore, DEEP, EXITS, land, type Exit, type Town } from './plan';
 export interface Wish { /** Right and forward, -1..1. */ x: number; y: number; run: boolean; crouch: boolean; /** Weight of what is carried: 1 is nothing. */ pace: number }
 export type Gait = 'walk' | 'vault' | 'climb';
 export const RADIUS = 0.27;
-const SPEED = { walk: 2.7, run: 5.1, crouch: 1.45 } as const;
+const SPEED = { walk: 3.3, run: 6.2, crouch: 2.05 } as const;
 const wrap = (a: number) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
 
 /**
@@ -65,16 +65,17 @@ export class Walker {
     this.dipV += (-this.dip * 210 - this.dipV * 19) * dt; this.dip = clamp(this.dip + this.dipV * dt, -0.42, 0.06);
     if (this.gait === 'climb') { this.ladder(dt, w); return; } if (this.gait === 'vault') { this.vault(dt); return; }
     const p = this.pos, T = this.town, l = Math.hypot(w.x, w.y), s = Math.sin(this.yaw), c = Math.cos(this.yaw), dx = (w.x * c + w.y * s) / (l || 1), dz = (-w.x * s + w.y * c) / (l || 1), low = T.headroom(p.x, p.z, p.y) < 1.72, deep = T.under(p.x, p.y, p.z);
-    this.ducked = w.crouch; const duck = w.crouch || low; this.running = w.run && !duck && w.y > 0.55 && l > 0.6; this.crouch = damp(this.crouch, duck ? 1 : 0, 8.5, dt);
+    this.ducked = w.crouch; const duck = w.crouch || low; this.running = w.run && !duck && w.y > 0.35 && l > 0.5; this.crouch = damp(this.crouch, duck ? 1 : 0, 8.5, dt);
     const top = (this.running ? SPEED.run : lerp(SPEED.walk, SPEED.crouch, this.crouch)) * w.pace * (deep ? 0.93 : 1) * (w.y < -0.3 ? 0.78 : 1), k = l > 0.05 ? (this.running ? 5.2 : 8.5) : 10; this.vel.x = damp(this.vel.x, dx * top * Math.min(1, l), k, dt); this.vel.z = damp(this.vel.z, dz * top * Math.min(1, l), k, dt);
     const ox = p.x, oz = p.z, n = Math.max(1, Math.ceil((Math.hypot(this.vel.x, this.vel.z) * dt) / 0.12)), tall = lerp(1.7, 1.15, this.crouch); for (let i = 0; i < n; i++) { p.x += (this.vel.x * dt) / n; p.z += (this.vel.z * dt) / n; T.push(p, RADIUS, tall); }
     const mx = (p.x - ox) / Math.max(dt, 1e-4), mz = (p.z - oz) / Math.max(dt, 1e-4), got = Math.hypot(mx, mz); this.speed = got; const want = top * Math.min(1, l);
     // Held against something low: over it.
     if (l > 0.6 && (mx * dx + mz * dz) < want * 0.45) { this.press += dt * (this.running ? 2.4 : 1); if (this.press > 0.16 && this.ledge(dx, dz)) { this.press = 0; return; } } else this.press = 0;
-    if (got < want) { const q = clamp(got / Math.max(want, 0.1), 0, 1), r = lerp(1, q, 0.35); this.vel.x *= r; this.vel.z *= r; }
+    // Walls take the speed that was spent on them; in the open nothing is lost.
+    const meant = Math.hypot(this.vel.x, this.vel.z); if (got < meant * 0.98) { const q = clamp(got / meant, 0, 1), r = lerp(1, q, 0.35); this.vel.x *= r; this.vel.z *= r; }
     // Feet follow steps and slopes smoothly; a real drop is a fall.
     const f = T.floor(p.x, p.z, p.y); if (f >= p.y - 0.36 && this.vel.y <= 0.01) { p.y = damp(p.y, f, f > p.y ? 13 : 16, dt); if (Math.abs(p.y - f) < 0.002) p.y = f; if (!this.grounded) { this.grounded = true; this.land(-this.vel.y); } this.vel.y = 0; } else { this.grounded = false; this.vel.y -= 13 * dt; p.y += this.vel.y * dt; if (p.y <= f) { p.y = f; this.grounded = true; this.land(-this.vel.y); this.vel.y = 0; } }
-    if (this.grounded && got > 0.25) { const was = Math.floor(this.stride); this.stride += (got * dt) / (this.running ? 1.22 : lerp(0.76, 0.6, this.crouch)); if (Math.floor(this.stride) !== was) this.onStep?.(this.running ? 1 : this.crouch > 0.5 ? 0.25 : 0.55); }
+    if (this.grounded && got > 0.25) { const was = Math.floor(this.stride); this.stride += (got * dt) / (this.running ? 1.9 : lerp(1.25, 0.9, this.crouch)); if (Math.floor(this.stride) !== was) this.onStep?.(this.running ? 1 : this.crouch > 0.5 ? 0.25 : 0.55); }
     this.roll = damp(this.roll, -w.x * 0.018 * Math.min(1, got / 2), 5, dt);
   }
   /** How enclosed the place is, 0 in the open .. 1 in the tunnels. */

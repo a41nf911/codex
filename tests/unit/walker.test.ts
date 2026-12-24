@@ -16,3 +16,6 @@ describe('walking the tunnels', () => {
 describe('over low walls', () => {
   it('vaults a street barrier', () => { const s = town.plan.solids.find((q) => q.own && q.y0 < 0.6 && q.y1 - land((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2) > 0.6 && q.y1 - land((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2) < 1.2 && q.z1 - q.z0 < 1.2 && Math.abs(q.x0) < 40)!; expect(s).toBeTruthy(); const w = new Walker(town), x = (s.x0 + s.x1) / 2; w.place(x, s.z0 - 1.2, 0.3, 0); w.yaw = 0; let v = false; for (let i = 0; i < 240; i++) { w.step(1 / 60, go); v ||= w.gait === 'vault'; if (w.pos.z > s.z1 + 0.3) break; } expect(v).toBe(true); expect(w.pos.z).toBeGreaterThan(s.z1); });
 });
+describe('pace', () => {
+  it('reaches the full walk and run in the open, at any frame rate', () => { for (const fps of [30, 60, 120]) for (const [run, want] of [[false, 3.3], [true, 6.2]] as const) { const w = new Walker(town); w.place(-16, 0, 0.2, Math.PI / 2); for (let i = 0; i < fps * 1.6; i++) w.step(1 / fps, { ...go, run }); expect(w.speed, `${fps} ${run}`).toBeGreaterThan(want * 0.95); expect(w.speed).toBeLessThan(want * 1.02); } });
+});

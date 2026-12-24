@@ -4,7 +4,7 @@ import type { PresetName } from '../graphics/quality';
 export type Lang = 'en' | 'ar';
 export type ControlId = 'fire' | 'aim' | 'breath' | 'reload' | 'stance' | 'device' | 'pause' | 'zoom';
 /** Buttons of Tunnel Front, placed on their own. */
-export type FrontControl = `front-${'fire' | 'aim' | 'breath' | 'reload' | 'stance' | 'zoom' | 'arm' | 'order' | 'use' | 'map' | 'pause'}`;
+export type FrontControl = `front-${'fire' | 'aim' | 'breath' | 'reload' | 'stance' | 'zoom' | 'arm' | 'order' | 'use' | 'map' | 'run' | 'pause'}`;
 export interface ButtonLayout { x: number; y: number; size: number }
 import type { PlaceId } from '../sim/terrain';
 export interface Settings {
