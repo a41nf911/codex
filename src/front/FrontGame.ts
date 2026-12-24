@@ -28,6 +28,7 @@ import { Arsenal, LOADOUT, LONG } from './Arsenal';
 import { probe } from './bake';
 import { Blaze } from './Blaze';
 import { Campaign } from './Campaign';
+import { BELOW, Guide, type Place } from './Guide';
 import { Fires, type Burning } from './Fires';
 import type { Fighter } from './hold';
 import { eye, installFrontLight } from './light';
@@ -49,7 +50,7 @@ export class FrontGame {
   private autoPreset: PresetName; private pendingPreset: PresetName | null = null; private lastNow = 0; private disposed = false; autoLoop = true; private off: (() => void)[] = [];
   /** Where the camera is put by tests and films, instead of the player's eyes. */
   fly: { x: number; y: number; z: number; yaw: number; pitch: number } | null = null; private adapted = 1;
-  readonly ways = new Ways(this.town); readonly war = new War(this.town, this.ways); readonly cars = new Machines(this.war); readonly walker = new Walker(this.town); gear!: EquipmentManager; scope!: ScopeRenderer; fx!: EffectsManager; marks!: MarkManager; debris!: Debris; beams!: BeamManager; troops!: Troops; carView!: MachineView; self!: Self; arsenal!: Arsenal; ruin!: Ruin; blaze!: Blaze; private flames!: Fires; fires!: Fires;
+  readonly ways = new Ways(this.town); readonly war = new War(this.town, this.ways); readonly cars = new Machines(this.war); readonly walker = new Walker(this.town); readonly guide = new Guide(this.town, this.ways, (id) => this.war.exits.get(id) ?? 'safe'); gear!: EquipmentManager; scope!: ScopeRenderer; fx!: EffectsManager; marks!: MarkManager; debris!: Debris; beams!: BeamManager; troops!: Troops; carView!: MachineView; self!: Self; arsenal!: Arsenal; ruin!: Ruin; blaze!: Blaze; private flames!: Fires; fires!: Fires;
   readonly ready: Promise<void>;
 
   constructor(readonly handle: EngineHandle, readonly canvas: HTMLCanvasElement) {
@@ -67,7 +68,7 @@ export class FrontGame {
     await step(0.7, 'equipment'); this.lighting.applyQuality(q); this.lighting.addCaster(...this.view.casters); this.post = new PostManager(s, this.camera, q);
     this.gear = new EquipmentManager(s, this.lib, this.camera, this.audio); this.scope = new ScopeRenderer(s, q); this.gear.onLens = (m) => { this.scope.attach(m.lens); this.zoomTo(this.zoomLevel, true); }; this.fx = new EffectsManager(s, q); this.fires = new Fires(s); this.flames = new Fires(s, 140, 0.13); this.blaze = new Blaze(this.town, this.war, this.audio, mobile ? 16 : 28); this.beams = new BeamManager(s); this.debris = new Debris(s, this.lib); this.debris.onSmoke = (p) => this.fx.smoke(p); this.debris.onDrop = (p) => this.audio.tink(p, true); this.marks = new MarkManager(s);
     this.view.onMesh = (m, on) => (on ? this.lighting.addCaster(m) : this.lighting.removeCaster(m)); this.ruin = new Ruin(s, { town: this.town, ways: this.ways, view: this.view, war: this.war, fx: this.fx, marks: this.marks, debris: this.debris, audio: this.audio, troops: () => this.troops });
-    this.arsenal = new Arsenal(s, this.lib, { town: this.town, ways: this.ways, view: this.view, war: this.war, fx: this.fx, marks: this.marks, debris: this.debris, beams: this.beams, audio: this.audio, gear: this.gear, ruin: this.ruin, blaze: this.blaze }); this.blaze.onWear = (x, z, h) => this.arsenal.scorch(x, z, h); this.troops = new Troops(s, this.town, this.war); this.carView = new MachineView(s, this.town, this.view.skin('armour')); this.carView.onMesh = this.troops.onSuit = (m) => this.lighting.addCaster(m); await step(0.74, 'equipment');
+    this.arsenal = new Arsenal(s, this.lib, { town: this.town, ways: this.ways, view: this.view, war: this.war, fx: this.fx, marks: this.marks, debris: this.debris, beams: this.beams, audio: this.audio, gear: this.gear, ruin: this.ruin, blaze: this.blaze }); this.arsenal.share = mobile ? 0.75 : 1; this.blaze.onWear = (x, z, h) => this.arsenal.scorch(x, z, h); this.troops = new Troops(s, this.town, this.war); this.carView = new MachineView(s, this.town, this.view.skin('armour')); this.carView.onMesh = this.troops.onSuit = (m) => this.lighting.addCaster(m); await step(0.74, 'equipment');
     const [people, arms] = await Promise.all(packs); this.troops.load(people, 14); this.lighting.addCaster(...this.troops.casters); this.self = new Self(s, this.camera, arms[0]!, people[2]!); this.self.show(false); this.gear.select(LOADOUT[1]!.index); this.wire();
     this.weather.setTargets({ dust: 0.42, cloud: 0.3, wind: 2.4, gust: 1.6 }, true); this.applySettings(); this.off.push(settings.subscribe(() => this.applySettings()));
     await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.start(); if (this.autoLoop) await this.warm();
@@ -103,12 +104,13 @@ export class FrontGame {
   setScreen(s: Screen) { if (s !== 'play') this.input.release(); this.paused = s !== 'play'; game.set({ screen: s, panel: null }); this.audio.setMusic(s === 'menu'); }
   quit() { this.toMenu('menu'); }
   private clear() {
+    this.guide.stop();
     this.arsenal.clear(); this.ruin.clear(); this.blaze.clear(); this.flames.clear(); this.charging = 0; this.gear.charge = 0; this.debris.clear(); this.marks.clear(); this.beams.clear(); this.fires.clear(); this.fx.clear(); this.troops.clear(); this.carView.clear(); for (const i of this.town.reset()) this.view.sheet(i); this.town.plan.props.forEach((p, i) => { if (p.y > -1) this.view.prop(i, true); }); this.cars.clear(); this.ways.refresh(-61, -46, 61, 46); this.view.flush(); this.said = []; this.saidT = 0; this.shake = 0; this.burning = [];
   }
   play(id: MissionId = front.get().mission) {
     const f = front.get(); this.audio.unlock(); this.clear(); const seed = 1 + Math.floor(Math.random() * 1e6); this.rng = new Rng(seed); this.war.clear(seed); this.cars.clear();
     const c = (this.run = new Campaign(id, f.level, { war: this.war, cars: this.cars, say: (k, w) => this.say(k, w), spare: () => { this.spare = LOADOUT.map((a) => a.spare); } }, f.free, f.hide)), b = c.begin, w = this.walker; w.place(b.x, b.z, b.y, b.yaw); this.yaw = b.yaw; this.pitch = 0; this.war.player.hp = 100; this.war.player.dead = false; this.war.player.under = b.y < -1.2; this.war.player.hidden = id === 'snipe' || f.stealth; this.veiled = f.stealth; this.town.spared = id === 'snipe' ? { ...w.pos } : null;
-    this.spare = LOADOUT.map((a) => a.spare); this.held = LOADOUT.map((a) => EQUIPMENT[a.index]!.capacity); this.shots = this.hits = this.downed = this.wrecks = 0; this.overT = 0; this.fallen = 0; this.sinceHurt = 9; this.wasUnder = b.y < -1.2; this.ducked = id === 'snipe'; const arms = id === 'snipe' ? f.kit : (id === 'free' || id === 'train') && f.free.arms.length ? f.free.arms : KIT; front.set({ mission: id, arms, hp: 100, hurt: 0, order: 'cover', result: null, map: false, dash: false, route: null, radio: null, mark: null, shot: null, exits: {}, spotted: false, detect: 0, prompt: null, wave: 0 });
+    this.spare = LOADOUT.map((a) => a.spare); this.held = LOADOUT.map((a) => EQUIPMENT[a.index]!.capacity); this.shots = this.hits = this.downed = this.wrecks = 0; this.overT = 0; this.fallen = 0; this.sinceHurt = 9; this.wasUnder = b.y < -1.2; this.ducked = id === 'snipe'; const arms = id === 'snipe' ? f.kit : (id === 'free' || id === 'train') && f.free.arms.length ? f.free.arms : KIT; front.set({ mission: id, arms, hp: 100, hurt: 0, order: 'cover', result: null, map: false, dash: false, route: null, trip: null, radio: null, mark: null, shot: null, exits: {}, spotted: false, detect: 0, prompt: null, wave: 0 });
     this.self.show(true); this.wasReloading = false; this.armAt = -1; this.arm(arms.includes(b.arm) ? b.arm : arms[0]!); for (const r of b.team) { const s = this.war.add('ours', r, b.x, b.z, { away: true }); s.away = true; } c.start(); this.view.flush(); this.setScreen('play');
   }
   /** Takes another weapon in hand, keeping what is loaded in the last one. */
@@ -117,6 +119,20 @@ export class FrontGame {
   order(o?: Order) { const all: Order[] = ['cover', 'attack', 'wait', 'withdraw'], n = o ?? all[(all.indexOf(this.war.order) + 1) % 4]!; if (n === this.war.order && o) return; this.war.order = n; front.set({ order: n }); this.say(`order_${n}`, 'me'); for (const s of this.war.men) if (s.side === 'ours' && !s.down) { s.path = []; s.cover = null; if (n === 'wait') s.mood = s.mood === 'fight' ? 'fight' : 'calm'; } }
   toggleMap() { if (this.fixed) return; const v = !front.get().map; if (v) this.input.release(); front.set({ map: v }); this.audio.mechanism('button'); }
   /** Keeps running until pressed again. */
+  /** Sets out for a place chosen on the map: the fighter runs there alone until the player takes over. */
+  travel(to: Place) {
+    const f = front.get(), P = this.war.player; if (this.fixed || !this.run || P.dead) return; if (f.map) this.toggleMap(); this.ducked = false; this.lookT = 9; const way = this.walker.gait === 'climb' ? null : this.guide.start(this.walker, to, !!P.hidden); if (way === null) { this.after = to; front.set({ trip: to.id ?? 'spot' }); return; } this.after = null;
+    if (!way) { front.set({ trip: null }); this.say('no_way', 'me'); return; } front.set({ trip: to.id ?? 'spot', route: EXITS.some((e) => e.id === to.id) ? to.id : null });
+  }
+  /** The player walks on by hand. */
+  halt() { this.guide.stop(); this.after = null; if (front.get().trip) front.set({ trip: null }); }
+  /** Chosen while still on a ladder. */ private after: Place | null = null; private lookT = 9;
+  /** Which way the guide wants the feet to go, seen from where the player looks. */
+  private led(dt: number, look: { x: number; y: number }, free: boolean): { x: number; y: number } | null {
+    const w = this.walker; if (this.after && w.gait !== 'climb') { const to = this.after; this.after = null; this.travel(to); } if (!this.guide.to) return this.after ? { x: 0, y: 1 } : null; const r = this.guide.step(dt, w); if (typeof r === 'string') { if (r === 'lost') this.say('no_way', 'me'); front.set({ trip: null, ...(this.war.player.under ? {} : { route: null }) }); return null; } if (r.climb) return { x: 0, y: 1 };
+    this.lookT = look.x || look.y ? 0 : this.lookT + dt; if (free && this.lookT > 1) { const off = wrap(Math.atan2(r.x, r.z) - this.yaw), k = 1 - Math.exp(-dt * 5); this.yaw += clamp(off * k, -4 * dt, 4 * dt); this.pitch = damp(this.pitch, 0, 2.5, dt); }
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return { x: r.x * c - r.z * s, y: r.x * s + r.z * c };
+  }
   private veiled = false;
   /** Stealth on or off, before a round or in the middle of one. */
   stealth(on: boolean) { front.set({ stealth: on }); keep(); if (!this.run || this.fixed) return; if (on) { this.veiled = true; this.war.vanish(); this.cars.forget(); } else this.war.player.hidden = false; }
@@ -182,7 +198,7 @@ export class FrontGame {
     const live = g.screen === 'play' && !this.paused, sim = live ? dt : 0, f = front.get(); this.t += dt; const look = this.steady(this.input.takeLook(), dt), w = this.walker, c = this.camera; let swing = { x: 0, y: 0 };
     if (live) {
       const P = this.war.player, able = !P.dead && !f.map, aim = this.gear.aim, k = (aim > 0.5 ? (s.aimSens * 1.25) / Math.pow(this.scope.magnification, 0.9) : 1) * this.near; if (able) { swing = { x: look.x * k, y: look.y * k }; this.yaw += swing.x; this.pitch = clamp(this.pitch + swing.y, -1.4, 1.4); }
-      const m = this.input.move, full = m.y > 0.9; this.pushT = full && Math.abs(m.x) < 0.5 ? this.pushT + dt : 0; this.rest = Math.max(0, this.rest - dt); const wants = able && !this.fixed ? m : { x: 0, y: 0 }, wish: Wish = { x: wants.x, y: wants.y, run: !this.fixed && !this.input.aim && aim < 0.4 && !this.input.fire && !this.rest && (f.dash || (g.input === 'touch' ? this.pushT > 0.25 : this.input.breath)), crouch: this.ducked, pace: (0.8 + 0.2 * Math.min(1, this.gear.spec.pace)) * (aim > 0.4 ? 0.5 : 1) }; if (wish.run && this.ducked && this.pushT > 0.8) this.ducked = false; if (this.owing && !w.running) { this.owing = false; if (able && this.rest > 0) this.shoot(); }
+      const m = this.input.move, full = m.y > 0.9; this.pushT = full && Math.abs(m.x) < 0.5 ? this.pushT + dt : 0; this.rest = Math.max(0, this.rest - dt); if (front.get().trip && (P.dead || (able && Math.hypot(m.x, m.y) > 0.3))) this.halt(); const calmHands = !this.input.aim && !this.input.fire && aim < 0.4, led = able && !this.fixed && f.trip ? this.led(sim, swing, calmHands) : null, wants = led ?? (able && !this.fixed ? m : { x: 0, y: 0 }), wish: Wish = { x: wants.x, y: wants.y, run: !this.fixed && !this.input.aim && aim < 0.4 && !this.input.fire && !this.rest && (!!led || f.dash || (g.input === 'touch' ? this.pushT > 0.25 : this.input.breath)), crouch: this.ducked, pace: (0.8 + 0.2 * Math.min(1, this.gear.spec.pace)) * (aim > 0.4 ? 0.5 : 1) }; if (wish.run && this.ducked && this.pushT > 0.8) this.ducked = false; if (this.owing && !w.running) { this.owing = false; if (able && this.rest > 0) this.shoot(); }
       w.yaw = this.yaw; const top = w.gait; w.step(sim, wish); if (this.fixed && this.town.spared) { Object.assign(w.pos, this.town.spared); w.vel.x = w.vel.y = w.vel.z = 0; } if (w.turn !== null) { const d = wrap(w.turn - this.yaw), q = 1 - Math.exp(-dt * 5); this.yaw += d * q; this.pitch = damp(this.pitch, 0, 4, dt); } if (top === 'climb' && w.gait === 'walk') this.ducked = false;
       const steady = this.input.breath && aim > 0.5 && this.breath > 0.02; this.breath = clamp(this.breath + (steady ? -dt / 7 : dt / 5), 0, 1); this.hold = damp(this.hold, steady ? 1 : 0, 4, dt); if (able && this.gear.spec.auto && this.input.fire && this.gear.cycle <= 0 && this.gear.reloading <= 0) this.shoot(); if (this.gear.ammo <= 0 && this.gear.cycle <= 0 && this.gear.reloading <= 0 && this.spare[this.armAt]) this.reload(); this.body(dt); this.war.update(sim); this.cars.update(sim); this.arsenal.update(sim); this.ruin.update(sim); this.blaze.update(sim); if (this.charging > 0) { const c = this.gear.spec.laser?.charge ?? 1; this.charging -= sim; this.gear.charge = 1 - Math.max(0, this.charging) / c; if (this.charging <= 0) { this.gear.charge = 0; this.shoot(true); } } this.run?.update(sim); this.course(dt);
     } else if (g.screen === 'menu') this.war.update(dt);
@@ -231,7 +247,8 @@ export class FrontGame {
   onPoints: ((goal: { x: number; y: number; off: boolean; m: number } | null, mates: { x: number; y: number }[], foes: Foe[]) => void) | null = null; private inSight = new Set<object>();
   /** Where to go next: the goal itself in the open, the next corner while below. */
   private lead(e: Vec3): (Vec3 & { m: number }) | null {
-    if (this.walker.gait === 'climb') return null; const f = front.get(), goal = this.run?.step?.mark?.() ?? null, P = this.war.player, far = (p: Vec3) => ({ ...p, m: Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) }); if (!P.under) { if (f.route) front.set({ route: null }); return goal && far(goal); } if (this.run?.step?.key === 'withdraw') return null;
+    if (this.walker.gait === 'climb') return null; if (this.guide.to) { const t = this.guide.to, n = this.guide.line[0], m = this.guide.left(e); if (!n) return null; return e.y < -1 || BELOW[t.id ?? ''] ? { x: n[0], y: Math.min(e.y, 0) - (e.y < -1 ? 1.9 : -0.6), z: n[1], m } : { x: t.x, y: 1.4, z: t.z, m }; }
+    const f = front.get(), goal = this.run?.step?.mark?.() ?? null, P = this.war.player, far = (p: Vec3) => ({ ...p, m: Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) }); if (!P.under) { if (f.route) front.set({ route: null }); return goal && far(goal); } if (this.run?.step?.key === 'withdraw') return null;
     let id = f.route; if (!id && goal) { let best = 1e9; for (const x of EXITS) { const d = Math.hypot(x.x - goal.x, x.z - goal.z); if (this.war.exits.get(x.id) !== 'blocked' && d < best) { best = d; id = x.id; } } } if (!id) return null; const r = tunnelWay(e.x, e.z, id), n = r.way[0]!; return { x: n[0], y: Math.min(e.y, 0) - 1.9, z: n[1], m: r.m };
   }
   private pointers(live: boolean) {

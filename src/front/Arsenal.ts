@@ -18,7 +18,7 @@ import { land, type Ray, type Solid, type Town, type Ways } from './plan';
 import type { Harm, Side, War } from './War';
 
 /** The weapons of the mode, as places in the catalogue, with what each does to a person, to a wall, and how much is carried. */
-export interface Arm { index: number; key: string; harm: number; kind: Harm; force: number; spare: number; /** Wear on masonry: a cell gives way at 100. */ wall: number; /** How far round the hit that wear reaches, in metres. */ gap: number; /** For what goes off: reach of the burst, and of the breach it makes. */ burst?: [number, number]; /** Its own name, where a weapon shares the looks of another, and the finish it wears. */ name?: string; finish?: number; /** Leaves the ground burning: how far round, for how long. */ fire?: [number, number]; /** Brings the whole house down. */ raze?: boolean }
+export interface Arm { index: number; key: string; harm: number; kind: Harm; force: number; spare: number; /** Wear on masonry: a cell gives way at 100. */ wall: number; /** How far round the hit that wear reaches, in metres. */ gap: number; /** For what goes off: reach of the burst, and of the breach it makes. */ burst?: [number, number]; /** Its own name, where a weapon shares the looks of another, and the finish it wears. */ name?: string; finish?: number; /** Leaves the ground burning: how far round, for how long. */ fire?: [number, number]; /** Brings the whole house down. */ raze?: boolean; /** Throws this many smaller charges about, each with its own burst. */ swarm?: { n: number; burst: [number, number] } }
 const at = (id: EquipmentSpec['id']) => EQUIPMENT.findIndex((e) => e.id === id);
 export const LOADOUT: Arm[] = [
   { index: at('jabal'), key: 'sniper', harm: 135, kind: 'heavy', force: 2.1, spare: 40, wall: 105, gap: 0.35 }, { index: at('barq'), key: 'gun', harm: 38, kind: 'round', force: 0.85, spare: 240, wall: 35, gap: 0.3 }, { index: at('nathr'), key: 'shotgun', harm: 24, kind: 'pellet', force: 1.9, spare: 36, wall: 17, gap: 0.45 }, { index: at('sahm'), key: 'rocket', harm: 400, kind: 'rocket', force: 7, spare: 8, wall: 0, gap: 0, burst: [5.6, 2.3] }, { index: at('wamid'), key: 'laser', harm: 62, kind: 'laser', force: 1.7, spare: 160, wall: 45, gap: 0.35 },
@@ -26,24 +26,28 @@ export const LOADOUT: Arm[] = [
   { index: at('raad'), key: 'mounted', harm: 52, kind: 'heavy', force: 1.4, spare: 300, wall: 60, gap: 0.45 }, { index: at('zilzal'), key: 'grenades', harm: 230, kind: 'rocket', force: 5, spare: 30, wall: 0, gap: 0, burst: [4.2, 1.5] }, { index: at('burkan'), key: 'demolition', harm: 560, kind: 'rocket', force: 8, spare: 6, wall: 0, gap: 0, burst: [6.8, 3.3] }, { index: at('nayzak'), key: 'mortar', harm: 420, kind: 'rocket', force: 8, spare: 10, wall: 0, gap: 0, burst: [8, 2.7] }, { index: at('saiqa'), key: 'nova', harm: 320, kind: 'laser', force: 5.5, spare: 9, wall: 0, gap: 0, burst: [4.6, 2] }, { index: at('tayf'), key: 'prism', harm: 58, kind: 'laser', force: 1.8, spare: 42, wall: 60, gap: 0.45 },
   { index: at('shihab'), key: 'quick', harm: 25, kind: 'round', force: 0.7, spare: 360, wall: 22, gap: 0.25 }, { index: at('khanjar'), key: 'side', harm: 46, kind: 'round', force: 0.8, spare: 75, wall: 30, gap: 0.25 },
   { index: at('burkan'), key: 'incendiary', name: 'arm_fire', finish: 1, harm: 320, kind: 'rocket', force: 5, spare: 8, wall: 0, gap: 0, burst: [5, 1.6], fire: [4.6, 16] }, { index: at('sahm'), key: 'razer', name: 'arm_raze', finish: 1, harm: 900, kind: 'rocket', force: 9, spare: 5, wall: 0, gap: 0, burst: [10, 4.4], raze: true },
+  { index: at('sahm'), key: 'cluster', name: 'arm_cluster', finish: 2, harm: 420, kind: 'rocket', force: 6, spare: 6, wall: 0, gap: 0, burst: [6.4, 2.1], swarm: { n: 18, burst: [4.6, 1.7] } },
 ];
 /** The long rifles, whose glass is used further. */
-export const LONG = [0, 5, 6, 15];
+export const LONG = [0, 5, 6, 15, 17];
+/** Time between two small charges going off. */
+export const BEAT = 0.05;
+interface Bomb { p: Vec3; v: Vec3; age: number; m: Mesh; arm: Arm; fuse: number }
 interface Flying extends ProjectileState { spec: EquipmentSpec; arm: Arm | null; side: Side | 'me'; trace: Mesh; slug: Mesh | null; prev: Vector3; smoke: number; harm: number; whizzed: boolean }
 export interface Tools { town: Town; ways: Ways; view: TownView; war: War; fx: EffectsManager; marks: MarkManager; debris: Debris; beams: BeamManager; audio: AudioManager; gear: EquipmentManager; ruin: Ruin; blaze: Blaze }
 
 /** What happens after the trigger: flight, what is struck, and bursts that open walls. */
 export class Arsenal {
-  private flying: Flying[] = []; private traces: Mesh[] = []; private slugs: Mesh[] = []; private tracers: { m: Mesh; t: number }[] = []; private owners = new Map<number, number>(); calm = false;
+  private flying: Flying[] = []; private traces: Mesh[] = []; private slugs: Mesh[] = []; private tracers: { m: Mesh; t: number }[] = []; private owners = new Map<number, number>(); private bombs: Bomb[] = []; /** Part of the small charges thrown and kept in the air: fewer on phones. */ share = 1; private beat = 0; calm = false;
   /** Tells the game what was struck, for the marks on the screen and for the missions. */
   onHit: ((down: boolean, zone: string) => void) | null = null; onShake: ((k: number) => void) | null = null; onHull: (() => void) | null = null;
   constructor(private scene: Scene, private lib: MaterialLibrary, private x: Tools) { x.town.plan.props.forEach((p, i) => this.owners.set(p.solid, i)); }
-  clear() { for (const f of this.flying) { f.trace.setEnabled(false); f.slug?.setEnabled(false); } this.flying = []; for (const t of this.tracers) t.m.setEnabled(false); this.tracers = []; }
+  clear() { for (const f of this.flying) { f.trace.setEnabled(false); f.slug?.setEnabled(false); } this.flying = []; for (const b of this.bombs) b.m.setEnabled(false); this.bombs = []; for (const t of this.tracers) t.m.setEnabled(false); this.tracers = []; }
 
   private trace(): Mesh {
     const free = this.traces.find((m) => !m.isEnabled()); if (free) { free.setEnabled(true); return free; } const m = MeshBuilder.CreateCylinder('trace', { height: 1, diameterTop: 0.012, diameterBottom: 0.004, tessellation: 5 }, this.scene); m.bakeTransformIntoVertices(Matrix.RotationX(Math.PI / 2)); let k = this.scene.getMaterialByName('trace') as StandardMaterial | null; if (!k) { k = new StandardMaterial('trace', this.scene); k.disableLighting = true; k.alpha = 0.6; k.emissiveColor = new Color3(1, 0.82, 0.5); } m.material = k; m.isPickable = false; m.applyFog = false; this.traces.push(m); return m;
   }
-  private slug(): Mesh { let m = this.slugs.find((q) => !q.isEnabled()); if (!m) { m = new Geo(6, 30).lathe([[-0.26, 0], [-0.26, 0.02], [-0.02, 0.016], [0.02, 0.036], [0.15, 0.014], [0.165, 0]], 14).mesh('dart', this.scene, this.lib.metal('warhead', '#5d6345', 0.5)); m.isPickable = false; this.slugs.push(m); } m.setEnabled(true); return m; }
+  private slug(): Mesh { let m = this.slugs.find((q) => !q.isEnabled()); if (!m) { m = new Geo(6, 30).lathe([[-0.26, 0], [-0.26, 0.02], [-0.02, 0.016], [0.02, 0.036], [0.15, 0.014], [0.165, 0]], 14).mesh('dart', this.scene, this.lib.metal('warhead', '#5d6345', 0.5)); m.isPickable = false; this.slugs.push(m); } m.scaling.setAll(1); m.setEnabled(true); return m; }
   /** Quick streak of someone else's shot. */
   streak(from: Vector3, to: Vec3) { const m = this.trace(), T = new Vector3(to.x, to.y, to.z), d = T.subtract(from), l = d.length(), s = Math.min(l * 0.6, 7); m.position = Vector3.Lerp(from, T, 0.25 + Math.random() * 0.45); m.lookAt(T); m.scaling.set(2.2, 2.2, s); this.tracers.push({ m, t: 0.045 }); }
 
@@ -72,7 +76,19 @@ export class Arsenal {
   }
   /** What a round that goes off does where it lands. */
   private goOff(s: ReturnType<Arsenal['struck']>, arm: Arm | null, v: Vector3, side: Side | 'me', at: Vec3 | null = null) {
-    const q = s ? s.at : at!, n = s?.n; if (s?.hull) s.hull.hurt(arm?.harm ?? 200, 'rocket'); if (s?.man) this.x.war.hit(s.man.s, 400, 'body', v, 9, s.at, side); const [r, hole] = arm?.burst ?? [5.6, 2]; this.burst(new Vector3(q.x + (n?.x ?? 0) * 0.15, q.y + (n?.y ?? 0) * 0.15, q.z + (n?.z ?? 0) * 0.15), r, 1, side, hole); if (arm?.raze) this.x.ruin.raze(q); if (arm?.fire) this.x.blaze.light({ x: q.x + (n?.x ?? 0) * 0.5, y: q.y + (n?.y ?? 0) * 0.3, z: q.z + (n?.z ?? 0) * 0.5 }, ...arm.fire); if (s?.hull && side === 'me') this.onHull?.();
+    const q = s ? s.at : at!, n = s?.n; if (s?.hull) s.hull.hurt(arm?.harm ?? 200, 'rocket'); if (s?.man) this.x.war.hit(s.man.s, 400, 'body', v, 9, s.at, side); const [r, hole] = arm?.burst ?? [5.6, 2]; this.burst(new Vector3(q.x + (n?.x ?? 0) * 0.15, q.y + (n?.y ?? 0) * 0.15, q.z + (n?.z ?? 0) * 0.15), r, 1, side, hole); if (arm?.raze) this.x.ruin.raze(q); if (arm?.fire) this.x.blaze.light({ x: q.x + (n?.x ?? 0) * 0.5, y: q.y + (n?.y ?? 0) * 0.3, z: q.z + (n?.z ?? 0) * 0.5 }, ...arm.fire); if (arm?.swarm) this.scatter(arm, q, n ?? { x: 0, y: 1, z: 0 }); if (s?.hull && side === 'me') this.onHull?.();
+  }
+  /** Throws small charges out over the ground round a hit, away from what was struck. */
+  private scatter(arm: Arm, q: Vec3, n: Vec3) {
+    const s = arm.swarm!, k = Math.min(Math.round(s.n * this.share), Math.round(54 * this.share) - this.bombs.length), turn = Math.random() * 6.283; for (let i = 0; i < k; i++) { const a = turn + i * 2.39996, d = 2.2 + 7.6 * Math.sqrt((i + 0.6) / s.n); const m = this.slug(); m.scaling.setAll(0.75); this.bombs.push({ p: { x: q.x + n.x * 0.5, y: q.y + n.y * 0.5 + 0.5, z: q.z + n.z * 0.5 }, v: { x: Math.cos(a) * d + n.x * 4, y: 6.5 + Math.random() * 4.5, z: Math.sin(a) * d + n.z * 4 }, age: 0, m, arm, fuse: 0 }); }
+  }
+  /** Their fall. They go off one after another, never two in one moment, so a phone keeps up. */
+  private rain(dt: number) {
+    this.beat -= dt; if (!this.bombs.length) return; for (const b of this.bombs) {
+      b.age += dt; if (b.fuse) { b.fuse += dt; continue; } const a = { ...b.p }; b.v.y -= 15 * dt; b.p = { x: a.x + b.v.x * dt, y: a.y + b.v.y * dt, z: a.z + b.v.z * dt }; const s = this.struck(a, b.p, 'ours'); if (s || b.age > 4) { if (s) b.p = { x: s.at.x + (s.n?.x ?? 0) * 0.15, y: s.at.y + (s.n?.y ?? 0) * 0.15, z: s.at.z + (s.n?.z ?? 0) * 0.15 }; b.fuse = 0.001; }
+      b.m.position.set(b.p.x, b.p.y, b.p.z); if (!b.fuse) b.m.lookAt(new Vector3(b.p.x + b.v.x, b.p.y + b.v.y, b.p.z + b.v.z));
+    }
+    if (this.beat > 0) return; const i = this.bombs.findIndex((b) => b.fuse > 0); if (i < 0) return; this.beat = BEAT; const b = this.bombs.splice(i, 1)[0]!, [r, hole] = b.arm.swarm!.burst; b.m.setEnabled(false); this.burst(new Vector3(b.p.x, b.p.y, b.p.z), r, 0.9, 'me', hole, 0.45);
   }
   /** Dust, splinters and a mark where a round struck. */
   chip(w: Ray, p: Vector3, dir: Vector3, harm: number, quiet = false) {
@@ -89,13 +105,14 @@ export class Arsenal {
   /** Something heavy lost the roof under it and broke up on the way down. */
   fell(i: number) { const p = this.x.town.plan.props[i]!, s = this.x.town.plan.solids[p.solid]!; if (!s.live) return; s.live = false; this.x.view.prop(i, false); const q = new Vector3(p.x, p.y, p.z); this.x.debris.burst('stone', q, 10, 2.5, Vector3.Zero(), 2, 0.6); this.x.debris.burst('shardblock', q, 4, 1.5, Vector3.Zero(), 0.8, 0.5); this.x.audio.thud(q, this.x.war.player.eye, true); }
   /** Boom, light, holes in walls, and harm to everyone near. */
-  burst(p: Vector3, r: number, power: number, by: Side | 'me' | null, holes = r * 0.3) {
-    const x = this.x, eye = x.war.player.eye, d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), under = x.town.under(p.x, p.y, p.z); x.fx.blast(p, r * 0.62, null, { x: 0.6, z: 0.3 }, this.calm); x.audio.boom(p, eye, r * 1.1); if (!this.calm) this.onShake?.(clamp((r * 3.4) / Math.max(d, 4), 0, 1.4));
-    if (!under) { if (p.y - land(p.x, p.z) < 1.8) x.marks.scorch(p.x, p.z, r * 0.42); if (holes > 0) x.ruin.burst(p, holes); } x.debris.blow(p, 22, 9 + r * 2, 1.1 + r * 0.14, ['stone'], this.calm);
+  burst(p: Vector3, r: number, power: number, by: Side | 'me' | null, holes = r * 0.3, share = 1) {
+    const x = this.x, eye = x.war.player.eye, d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), under = x.town.under(p.x, p.y, p.z); x.fx.blast(p, r * 0.62, null, { x: 0.6, z: 0.3 }, this.calm, null, share); x.audio.boom(p, eye, r * 1.1); if (!this.calm) this.onShake?.(clamp((r * 3.4) / Math.max(d, 4), 0, 1.4));
+    if (!under) { if (p.y - land(p.x, p.z) < 1.8) x.marks.scorch(p.x, p.z, r * 0.42); if (holes > 0) x.ruin.burst(p, holes); } x.debris.blow(p, Math.round(22 * share), 9 + r * 2, 1.1 + r * 0.14, ['stone'], this.calm);
     for (const s of [...x.town.near(p.x, p.z, r * 0.7)]) if (s.hp !== undefined) { const q = Math.hypot((s.x0 + s.x1) / 2 - p.x, (s.y0 + s.y1) / 2 - p.y, (s.z0 + s.z1) / 2 - p.z); if (q < r * 0.75) this.wear(s, 260 * (1.1 - q / r)); }
     const n = x.war.blast(p, r, power, by); if (by === 'me' && n) this.onHit?.(true, 'blast');
   }
   update(dt: number) {
+    this.rain(dt);
     for (const t of this.tracers) if ((t.t -= dt) <= 0) t.m.setEnabled(false); this.tracers = this.tracers.filter((t) => t.t > 0); const eye = this.x.war.player.eye;
     for (const f of this.flying) {
       const a = { ...f.pos }; let left = Math.min(dt, 0.1); while (left > 0) { stepProjectile(f, f.spec.shot, { x: 0, z: 0 }, Math.min(left, 1 / 120)); left -= 1 / 120; } const s = this.struck(a, f.pos, f.side === 'army' ? 'army' : 'ours'), v = new Vector3(f.vel.x, f.vel.y, f.vel.z).normalize();
