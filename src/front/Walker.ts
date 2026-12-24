@@ -26,7 +26,7 @@ export class Walker {
   get eye() { return lerp(1.64, 1.02, this.crouch) + this.dip; }
   /** The shaft within reach, from below or from above. */
   near(blocked: (id: string) => boolean = () => false): { exit: Exit; up: boolean } | null {
-    if (this.gait !== 'walk') return null; const p = this.pos; for (const e of EXITS) { if (e.kind !== 'ladder' || blocked(e.id)) continue; const d = Math.hypot(e.x - p.x, e.z - p.z); if (p.y < -3 ? d < 1.35 : p.y < 1.2 && p.y > -0.5 && d < 1.9) return { exit: e, up: p.y < -3 }; } return null;
+    if (this.gait !== 'walk') return null; const p = this.pos; for (const e of EXITS) { if (e.kind !== 'ladder' || blocked(e.id)) continue; const d = Math.hypot(e.x - p.x, e.z - p.z); if (p.y < -3 ? d < 1.7 : p.y < 1.2 && p.y > -0.5 && d < 1.9) return { exit: e, up: p.y < -3 }; } return null;
   }
   climb(e: Exit, up: boolean) {
     this.exit = e; this.up = up; this.gait = 'climb'; this.t = 0; this.from = { ...this.pos }; this.ducked = false; this.running = false; this.speed = 0;

@@ -7,7 +7,7 @@ import { ROUTES, War, type Level, type Role, type Soldier } from './War';
 export interface Step { key: string; /** Things done and wanted, for the count on the screen. */ now?: () => [number, number]; done: () => boolean; mark?: () => Vec3 | null; start?: () => void; tick?: (dt: number) => void }
 export interface Field { war: War; cars: Machines; say(key: string, who: string): void; spare(): void }
 export interface Begin { x: number; z: number; y: number; yaw: number; arm: number; team: Role[] }
-const ROOF: Record<string, { x: number; z: number; y: number; yaw: number }> = { M: { x: 30, z: -10.2, y: 4 * STOREY, yaw: -0.9 }, K: { x: -45, z: -28, y: 4 * STOREY, yaw: 0.4 }, P: { x: 47, z: -28, y: 3 * STOREY, yaw: -0.8 }, A: { x: -49, z: 10, y: 3 * STOREY, yaw: 1.5 }, B: { x: -31, z: 10.2, y: 4 * STOREY, yaw: 2.4 } };
+const ROOF: Record<string, { x: number; z: number; y: number; yaw: number }> = { M: { x: 28.3, z: -10.7, y: 4 * STOREY, yaw: -0.9 }, K: { x: -45, z: -28, y: 4 * STOREY, yaw: 0.4 }, P: { x: 47, z: -28, y: 3 * STOREY, yaw: -0.8 }, A: { x: -49, z: 10, y: 3 * STOREY, yaw: 1.5 }, B: { x: -31, z: 10.2, y: 4 * STOREY, yaw: 2.4 } };
 const BASE = { x: -28.5, z: -13, y: -5, yaw: Math.PI / 2 }, STORES = { x: 37, z: -13.2, y: -5, yaw: -Math.PI / 2 }, HALL = { x: -8.6, z: 24.2, y: -5, yaw: Math.PI };
 
 /** The course of one mission: who stands where, what is asked, and when it is over. No drawing here. */

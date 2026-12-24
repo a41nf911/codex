@@ -54,6 +54,14 @@ export const LEGS: Leg[] = [
   ...LINKS.map(([a, b]) => ({ a: deep(a), b: deep(b), w: 0.92, h: 2.2 })),
   { a: deep('yard1'), b: { x: -23, y: 0.1, z: -38 }, w: 0.95, h: 2.3 }, { a: deep('garage1'), b: { x: -53, y: 0.1, z: 39 }, w: 0.95, h: 2.3 },
 ];
+/** Shortest way through the tunnels to an exit: the corners still ahead, and the distance left. */
+export function tunnelWay(x: number, z: number, exit: string): { way: [number, number][]; m: number } {
+  const end = P[exit] ? exit : `${exit}1`, far = new Map<string, number>([[end, 0]]), open = [end]; while (open.length) { const n = open.shift()!, a = P[n]!, d = far.get(n)!; for (const [p, q] of LINKS) { const o = p === n ? q : q === n ? p : ''; if (!o) continue; const b = P[o]!, k = d + Math.hypot(a[0] - b[0], a[1] - b[1]); if (k < (far.get(o) ?? 1e9)) { far.set(o, k); open.push(o); } } }
+  let side = 1e9, from = end; for (const [p, q] of LINKS) { const a = P[p]!, b = P[q]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), t = clamp(((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / (l * l), 0, 1), off = Math.hypot(a[0] + (b[0] - a[0]) * t - x, a[1] + (b[1] - a[1]) * t - z); if (off < side - 0.01) { side = off; from = far.get(p)! + t * l < far.get(q)! + (1 - t) * l ? p : q; } }
+  const way: [number, number][] = [P[from]!]; for (let n = from; n !== end;) { const at = P[n]!, d = far.get(n)!, link = LINKS.find(([p, q]) => { const o = p === n ? q : q === n ? p : ''; return o && Math.abs(far.get(o)! + Math.hypot(P[o]![0] - at[0], P[o]![1] - at[1]) - d) < 0.01; }); if (!link) break; n = link[0] === n ? link[1] : link[0]; way.push(P[n]!); }
+  if (end !== exit) { const e = EXITS.find((q) => q.id === exit)!; way.push([e.x, e.z]); } while (way.length > 1 && Math.hypot(way[0]![0] - x, way[0]![1] - z) < 1.7) way.shift();
+  let m = 0, px = x, pz = z; for (const [a, b] of way) { m += Math.hypot(a - px, b - pz); px = a; pz = b; } return { way, m };
+}
 export interface Room { id: string; x: number; z: number; w: number; d: number; h: number }
 /** Half sizes. */
 export const ROOMS: Room[] = [{ id: 'base', x: -30, z: -14, w: 4, d: 3, h: 2.6 }, { id: 'stores', x: 38, z: -14, w: 2.8, d: 2.4, h: 2.5 }, { id: 'library0', x: -8.5, z: 23.5, w: 2.4, d: 2, h: 2.5 }];

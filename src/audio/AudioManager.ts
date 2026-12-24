@@ -61,6 +61,8 @@ export class AudioManager {
     this.bus.environment.gain.setTargetAtTime(s.volEnvironment, t, 0.05); this.bus.ui.gain.setTargetAtTime(s.volUi, t, 0.05); this.bus.music.gain.setTargetAtTime(s.volMusic, t, 0.4); this.bus.voice.gain.setTargetAtTime(s.volVoice, t, 0.05);
     this.comfort.gain.setTargetAtTime(s.softImpacts ? -9 : 0, t, 0.05);
   }
+  /** Gives the sound device back: phones allow only a few at once. */
+  close() { const c = this.ctx; this.ctx = null; void c?.close().catch(() => undefined); }
   suspend(v: boolean) { if (!this.ctx) return; if (v) void this.ctx.suspend(); else void this.ctx.resume(); }
   listener(p: Vec3, f: Vec3) {
     const c = this.ctx; if (!c) return; const l = c.listener, t = c.currentTime;

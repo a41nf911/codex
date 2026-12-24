@@ -471,7 +471,7 @@ return highLift(sp.shot, Math.max(4, Math.hypot(dir.x, dir.z) * dist), dir.y * d
     if (settings.get().perfMonitor) game.set({ perf: { fps: Math.round(1000 / this.perf.ms), ms: Math.round(this.perf.ms * 10) / 10, w: e.getRenderWidth(), h: e.getRenderHeight(), draws: this.scene.getActiveMeshes().length, tris: Math.round(this.scene.getActiveIndices() / 3), mem: Math.round(mem / 1048576), preset: this.quality.name } });
   }
   get rangeView() { return this.rangeUp; } get rangePower() { return this.rangeZoom; } get modeRun() { return this.run; }
-  dispose() { this.disposed = true; clearInterval(this.guard); window.removeEventListener('pageshow', this.wake); window.removeEventListener('focus', this.wake); window.removeEventListener('pointerdown', this.wake, true); this.input.dispose(); window.removeEventListener('resize', this.resize); document.removeEventListener('visibilitychange', this.visibility); this.scene.dispose(); this.handle.engine.dispose(); }
+  dispose() { this.disposed = true; this.audio.close(); clearInterval(this.guard); window.removeEventListener('pageshow', this.wake); window.removeEventListener('focus', this.wake); window.removeEventListener('pointerdown', this.wake, true); this.input.dispose(); window.removeEventListener('resize', this.resize); document.removeEventListener('visibilitychange', this.visibility); this.scene.dispose(); this.handle.engine.dispose(); }
 }
 const fetchJson = (name: string): Promise<unknown> => { const p = fetch(`assets/models/${name}.json`).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.json() as Promise<unknown>; }); p.catch(() => undefined); return p; };
 export const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

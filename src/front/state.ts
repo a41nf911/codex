@@ -10,12 +10,12 @@ export interface FrontResult { won: boolean; mission: MissionId; kills: number; 
 export interface FrontState {
   stage: Stage; mission: MissionId; level: Level; free: FreeSetup; map: boolean; done: Partial<Record<MissionId, number>>; bestWave: number;
   hp: number; under: boolean; ducked: boolean; detect: number; spotted: boolean; prompt: null | 'up' | 'down' | 'blocked' | 'supply'; arm: number; arms: number[]; reserve: number;
-  step: string; count: number; total: number; clock: number; wave: number; left: number; order: Order; team: number; radio: { id: number; who: string; key: string } | null; exits: Record<string, ExitState>; result: FrontResult | null; dark: boolean; mark: { id: number; kind: 'hit' | 'down' | 'hull' } | null; hurt: number;
+  step: string; count: number; total: number; clock: number; wave: number; left: number; order: Order; team: number; radio: { id: number; who: string; key: string } | null; exits: Record<string, ExitState>; result: FrontResult | null; dark: boolean; /** Exit chosen on the map, to be guided to. */ route: string | null; mark: { id: number; kind: 'hit' | 'down' | 'hull' } | null; hurt: number;
 }
 const KEY = 'prx.front.v1';
 const saved = (() => { try { const o = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { done?: Record<string, number>; best?: number; seen?: boolean }; return { done: Object.fromEntries(Object.entries(o.done ?? {}).filter(([, v]) => typeof v === 'number')) as FrontState['done'], best: typeof o.best === 'number' ? o.best : 0, seen: !!o.seen }; } catch { return { done: {}, best: 0, seen: false }; } })();
 export const front = new Store<FrontState>({
   stage: saved.seen ? 'menu' : 'notice', mission: 'exit', level: 1, free: { men: 12, cars: 1, drones: 1, team: 2, arms: [0, 1, 2, 3, 4] }, map: false, done: saved.done, bestWave: saved.best,
-  hp: 100, under: true, ducked: false, detect: 0, spotted: false, prompt: null, arm: 0, arms: [0, 1, 2, 3, 4], reserve: 0, step: '', count: 0, total: 0, clock: 0, wave: 0, left: 0, order: 'cover', team: 0, radio: null, exits: {}, result: null, dark: false, mark: null, hurt: 0,
+  hp: 100, under: true, ducked: false, detect: 0, spotted: false, prompt: null, arm: 0, arms: [0, 1, 2, 3, 4], reserve: 0, step: '', count: 0, total: 0, clock: 0, wave: 0, left: 0, order: 'cover', team: 0, radio: null, exits: {}, result: null, dark: false, route: null, mark: null, hurt: 0,
 });
 export function keep() { const f = front.get(); try { localStorage.setItem(KEY, JSON.stringify({ done: f.done, best: f.bestWave, seen: f.stage !== 'notice' })); } catch { /* storage may be blocked */ } }

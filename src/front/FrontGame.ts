@@ -31,7 +31,7 @@ import type { Fighter } from './hold';
 import { eye, installFrontLight } from './light';
 import { Machines, SIZE } from './Machines';
 import { MachineView } from './MachineView';
-import { EXITS, land, ROOMS, Town, Ways } from './plan';
+import { EXITS, land, ROOMS, Town, tunnelWay, Ways } from './plan';
 import { Self } from './Self';
 import { front, keep, type MissionId, type Stage } from './state';
 import { TownView } from './TownView';
@@ -104,7 +104,7 @@ export class FrontGame {
   play(id: MissionId = front.get().mission) {
     const f = front.get(); this.audio.unlock(); this.clear(); const seed = 1 + Math.floor(Math.random() * 1e6); this.rng = new Rng(seed); this.war.clear(seed); this.cars.clear();
     const c = (this.run = new Campaign(id, f.level, { war: this.war, cars: this.cars, say: (k, w) => this.say(k, w), spare: () => { this.spare = LOADOUT.map((a) => a.spare); } }, f.free)), b = c.begin, w = this.walker; w.place(b.x, b.z, b.y, b.yaw); this.yaw = b.yaw; this.pitch = 0; this.war.player.hp = 100; this.war.player.dead = false; this.war.player.under = true;
-    this.spare = LOADOUT.map((a) => a.spare); this.held = LOADOUT.map((a) => EQUIPMENT[a.index]!.capacity); this.shots = this.hits = this.downed = this.wrecks = 0; this.overT = 0; this.fallen = 0; this.sinceHurt = 9; this.wasUnder = true; const arms = id === 'free' && f.free.arms.length ? f.free.arms : [0, 1, 2, 3, 4]; front.set({ mission: id, arms, hp: 100, hurt: 0, order: 'cover', result: null, map: false, radio: null, mark: null, exits: {}, spotted: false, detect: 0, prompt: null, wave: 0 });
+    this.spare = LOADOUT.map((a) => a.spare); this.held = LOADOUT.map((a) => EQUIPMENT[a.index]!.capacity); this.shots = this.hits = this.downed = this.wrecks = 0; this.overT = 0; this.fallen = 0; this.sinceHurt = 9; this.wasUnder = true; const arms = id === 'free' && f.free.arms.length ? f.free.arms : [0, 1, 2, 3, 4]; front.set({ mission: id, arms, hp: 100, hurt: 0, order: 'cover', result: null, map: false, route: null, radio: null, mark: null, exits: {}, spotted: false, detect: 0, prompt: null, wave: 0 });
     this.self.show(true); this.armAt = -1; this.arm(arms.includes(b.arm) ? b.arm : arms[0]!); for (const r of b.team) { const s = this.war.add('ours', r, b.x, b.z, { away: true }); s.away = true; } c.start(); this.view.flush(); this.setScreen('play');
   }
   /** Takes another weapon in hand, keeping what is loaded in the last one. */
@@ -208,9 +208,14 @@ export class FrontGame {
   }
   /** Where things are on the screen, in percent, for the marks drawn over the picture. */
   onPoints: ((goal: { x: number; y: number; off: boolean; m: number } | null, mates: { x: number; y: number }[]) => void) | null = null;
+  /** Where to go next: the goal itself in the open, the next corner while below. */
+  private lead(e: Vec3): (Vec3 & { m: number }) | null {
+    const f = front.get(), goal = this.run?.step?.mark?.() ?? null, P = this.war.player, far = (p: Vec3) => ({ ...p, m: Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) }); if (!P.under) { if (f.route) front.set({ route: null }); return goal && far(goal); } if (this.run?.step?.key === 'withdraw') return null;
+    let id = f.route; if (!id && goal) { let best = 1e9; for (const x of EXITS) { const d = Math.hypot(x.x - goal.x, x.z - goal.z); if (this.war.exits.get(x.id) !== 'blocked' && d < best) { best = d; id = x.id; } } } if (!id) return null; const r = tunnelWay(e.x, e.z, id), n = r.way[0]!; return { x: n[0], y: Math.min(e.y, 0) - 1.9, z: n[1], m: r.m };
+  }
   private pointers(live: boolean) {
     if (!this.onPoints) return; if (!live || !this.run || this.war.player.dead) { this.onPoints(null, []); return; } const c = this.camera, inv = c.getWorldMatrix().clone().invert(), tan = Math.tan(c.fov / 2), wide = this.handle.engine.getAspectRatio(c), see = (p: Vec3) => { const v = Vector3.TransformCoordinates(new Vector3(p.x, p.y, p.z), inv); return { x: 50 + ((v.x / Math.max(0.1, Math.abs(v.z))) / tan / wide) * 50, y: 50 - (v.y / Math.max(0.1, Math.abs(v.z)) / tan) * 50, back: v.z < 0.1 }; };
-    const q = this.run.step?.mark?.(), on = q && this.gear.aim < 0.5; let goal = null; if (on) { const m = Math.hypot(q.x - c.position.x, q.y - c.position.y, q.z - c.position.z), up = see({ x: q.x, y: q.y + 1.9, z: q.z }), x = up.back ? (up.x > 50 ? 97 : 3) : up.x; goal = { x: clamp(x, 5, 95), y: clamp(up.back ? 55 : up.y, 14, 80), off: up.back || up.x < 5 || up.x > 95, m }; }
+    const q = this.lead(c.position), on = q && this.gear.aim < 0.5; let goal = null; if (on) { const m = q.m, up = see({ x: q.x, y: q.y + 1.9, z: q.z }), x = up.back ? (up.x > 50 ? 97 : 3) : up.x; goal = { x: clamp(x, 5, 95), y: clamp(up.back ? 55 : up.y, 14, 80), off: up.back || up.x < 5 || up.x > 95, m }; }
     const mates = this.gear.aim < 0.5 ? this.war.men.filter((s) => s.side === 'ours' && !s.down && !s.away).map((s) => see({ x: s.p.x, y: s.p.y + 2.05 - 0.5 * s.move.crouch, z: s.p.z })).filter((p) => !p.back && p.x > 1 && p.x < 99 && p.y > 2 && p.y < 98) : []; this.onPoints(goal, mates);
   }
   /** Things worked out ten times a second. */
@@ -236,7 +241,7 @@ export class FrontGame {
     const p = this.camera.position, under = p.y < land(p.x, p.z) - 0.35; eye.probe = probe(this.town, p.x, p.y, p.z); this.view.update(under); this.view.show(p.y < 1.2 || EXITS.some((e) => Math.hypot(e.x - p.x, e.z - p.z) < 9), p.y > -4.3 || eye.probe > 0);
     this.lighting.update(this.weather.state, dt); const goal = eye.probe > 0 ? clamp(1.25 / (0.35 + eye.probe * 0.9), 0.95, 2.3) : 4.2; this.adapted = dt ? damp(this.adapted, goal, goal > this.adapted ? 0.9 : 1.7, dt) : goal; const aim = this.fly ? 0 : this.gear.aim; this.post.update(this.adapted, smoothstep(0.4, 1, aim), 0.5 * this.lensShare() * 1.12, 0);
   }
-  dispose() { this.disposed = true; this.audio.suspend(true); clearInterval(this.guard); this.handle.engine.stopRenderLoop(); for (const f of this.off) f(); this.input.dispose(); setGround(null); this.scene.dispose(); this.handle.engine.dispose(); }
+  dispose() { this.disposed = true; this.audio.close(); clearInterval(this.guard); this.handle.engine.stopRenderLoop(); for (const f of this.off) f(); this.input.dispose(); setGround(null); this.scene.dispose(); this.handle.engine.dispose(); }
 }
 const json = <T>(name: string): Promise<T> => { const p = fetch(`assets/models/${name}.json`).then((r) => { if (!r.ok) throw new Error(`${name}: ${r.status}`); return r.json() as Promise<T>; }); p.catch(() => undefined); return p; };
 type Pack = PackedBody & Fighter;

@@ -38,7 +38,7 @@ test('instruments follow the simulated weather and reset', async ({ page }) => {
   expect(r.hud).toBeGreaterThan(3); expect(r.after).toBeLessThan(r.n); expect(r.shots).toBe(1);
 });
 test('sound plays below clipping and respects mute', async ({ page }) => {
-  await open(page); await page.locator('.menu nav button').nth(1).click();
+  await open(page); await page.locator('.menu nav button').nth(2).click();
   const r = await page.evaluate(async () => { const a = g.audio, c = a.master.context as AudioContext; await c.resume(); const an = c.createAnalyser(); an.fftSize = 32768; a.master.connect(an); const peak = async (ms: number) => { let p = 0; const b = new Float32Array(an.fftSize); for (let t = 0; t < ms; t += 100) { await new Promise((x) => setTimeout(x, 100)); an.getFloatTimeDomainData(b); for (const v of b) p = Math.max(p, Math.abs(v)); } return p; }; for (let i = 0; i < 60; i++) g.update(1 / 60); g.act('fire'); const loud = await peak(700); settings.set({ volMaster: 0 }); await peak(1500); const mute = await peak(300); return { state: c.state, loud, mute }; });
   expect(r.state).toBe('running'); expect(r.loud).toBeGreaterThan(0.01); expect(r.loud).toBeLessThan(4); expect(r.mute).toBeLessThan(0.01);
 });

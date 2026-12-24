@@ -3,6 +3,8 @@ import type { PresetName } from '../graphics/quality';
 
 export type Lang = 'en' | 'ar';
 export type ControlId = 'fire' | 'aim' | 'breath' | 'reload' | 'stance' | 'device' | 'pause' | 'zoom';
+/** Buttons of Tunnel Front, placed on their own. */
+export type FrontControl = `front-${'fire' | 'aim' | 'breath' | 'reload' | 'stance' | 'zoom' | 'arm' | 'order' | 'use' | 'map' | 'pause'}`;
 export interface ButtonLayout { x: number; y: number; size: number }
 import type { PlaceId } from '../sim/terrain';
 export interface Settings {
@@ -11,9 +13,9 @@ export interface Settings {
   backend: 'auto' | 'webgl';
   volMaster: number; volEquipment: number; volEnvironment: number; volUi: number; volMusic: number; /** Shouts and cries of the soldiers. */ volVoice: number; quiet: boolean; softImpacts: boolean;
   mouseSens: number; aimSens: number; touchSens: number; padSens: number; invertY: boolean; gyro: boolean; haptics: boolean; toggleAim: boolean;
-  leftHanded: boolean; buttonSize: number; buttonOpacity: number; layout: Partial<Record<ControlId, ButtonLayout>>;
+  leftHanded: boolean; buttonSize: number; buttonOpacity: number; layout: Partial<Record<ControlId | FrontControl, ButtonLayout>>;
   hud: boolean; envHud: boolean; hints: boolean; fontScale: number; contrast: boolean; reducedMotion: boolean; colorVision: 'none' | 'deutan' | 'protan' | 'tritan';
-  sway: number; fov: number; reticle: number; reticleLight: number; reticleColor: string; trace: boolean; bulletCam: boolean; aimRange: boolean; fineAim: boolean; aimHelp: boolean; /** Blood and loose parts on the animals. */ blood: boolean; /** Marks over far animals. */ spotter: boolean; place: PlaceId;
+  sway: number; fov: number; reticle: number; reticleLight: number; reticleColor: string; trace: boolean; bulletCam: boolean; aimRange: boolean; fineAim: boolean; aimHelp: boolean; /** Blood and loose parts. */ blood: boolean; /** Marks over far animals. */ spotter: boolean; place: PlaceId;
   keys: Record<KeyAction, string>;
 }
 export type KeyAction = 'forward' | 'back' | 'left' | 'right' | 'breath' | 'reload' | 'stance' | 'inspect' | 'meter' | 'range' | 'chrono' | 'zoomIn' | 'zoomOut' | 'photo' | 'hud' | 'light' | 'swap';
