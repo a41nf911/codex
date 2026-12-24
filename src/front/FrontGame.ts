@@ -210,7 +210,7 @@ export class FrontGame {
   onPoints: ((goal: { x: number; y: number; off: boolean; m: number } | null, mates: { x: number; y: number }[]) => void) | null = null;
   /** Where to go next: the goal itself in the open, the next corner while below. */
   private lead(e: Vec3): (Vec3 & { m: number }) | null {
-    const f = front.get(), goal = this.run?.step?.mark?.() ?? null, P = this.war.player, far = (p: Vec3) => ({ ...p, m: Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) }); if (!P.under) { if (f.route) front.set({ route: null }); return goal && far(goal); } if (this.run?.step?.key === 'withdraw') return null;
+    if (this.walker.gait === 'climb') return null; const f = front.get(), goal = this.run?.step?.mark?.() ?? null, P = this.war.player, far = (p: Vec3) => ({ ...p, m: Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) }); if (!P.under) { if (f.route) front.set({ route: null }); return goal && far(goal); } if (this.run?.step?.key === 'withdraw') return null;
     let id = f.route; if (!id && goal) { let best = 1e9; for (const x of EXITS) { const d = Math.hypot(x.x - goal.x, x.z - goal.z); if (this.war.exits.get(x.id) !== 'blocked' && d < best) { best = d; id = x.id; } } } if (!id) return null; const r = tunnelWay(e.x, e.z, id), n = r.way[0]!; return { x: n[0], y: Math.min(e.y, 0) - 1.9, z: n[1], m: r.m };
   }
   private pointers(live: boolean) {
