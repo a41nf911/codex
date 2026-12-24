@@ -23,6 +23,7 @@
 - Never run on a real phone. Checks used a software graphics processor and an emulated iPhone, so its smoothness there is unknown.
 - One district so far. All people, forces, places and vehicles are invented; weapon and vehicle behaviour are simple game rules.
 - Sounds, including voices, are synthesised. They were checked to play without errors, not judged by ear.
+- Walls come down by a simple rule about what carries what, not by real structure. Heaps of rubble are for the eye only: they do not block the way or stop shots, and the oldest disappear.
 - Soldiers fall by a scripted motion, not a full joint simulation. Loose parts come only from explosions and very heavy hits, and the blood switch turns them off.
 - Teammates travel underground out of sight: they leave by one exit and appear at another.
 - No replay or photo mode in this mode, and health, ammunition and mission state are not saved when leaving.

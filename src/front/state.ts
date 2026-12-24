@@ -4,6 +4,8 @@ import type { ExitState, Level, Order } from './War';
 export type MissionId = 'exit' | 'roofs' | 'convoy' | 'district' | 'free' | 'waves' | 'train' | 'snipe';
 /** Where the hidden sniper lies: a roof, a window, or a heap of rubble. */
 export type HideId = 'roof' | 'window' | 'rubble';
+/** Every weapon of the mode, by its place in the loadout, in the order offered: rifles and automatics, then what opens walls, then light. */
+export const KIT = [1, 0, 5, 7, 2, 13, 14, 3, 9, 8, 10, 4, 6, 12, 11];
 export const STORY: MissionId[] = ['exit', 'roofs', 'convoy', 'district'];
 /** What the menus of this mode show while the game itself waits. */
 export type Stage = 'notice' | 'menu' | 'brief' | 'setup';
@@ -17,7 +19,7 @@ export interface FrontState {
 const KEY = 'prx.front.v1';
 const saved = (() => { try { const o = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { done?: Record<string, number>; best?: number; shot?: number; seen?: boolean }; return { done: Object.fromEntries(Object.entries(o.done ?? {}).filter(([, v]) => typeof v === 'number')) as FrontState['done'], best: typeof o.best === 'number' ? o.best : 0, shot: typeof o.shot === 'number' ? o.shot : 0, seen: !!o.seen }; } catch { return { done: {}, best: 0, shot: 0, seen: false }; } })();
 export const front = new Store<FrontState>({
-  stage: saved.seen ? 'menu' : 'notice', mission: 'exit', level: 1, free: { men: 12, cars: 1, drones: 1, team: 2, arms: [0, 1, 2, 3, 4] }, map: false, done: saved.done, bestWave: saved.best, hide: 'roof', kit: [0, 5, 6, 1, 2, 3, 4], bestShot: saved.shot, shot: null,
-  hp: 100, under: true, ducked: false, dash: false, detect: 0, spotted: false, prompt: null, arm: 0, arms: [0, 1, 2, 3, 4], reserve: 0, step: '', count: 0, total: 0, clock: 0, wave: 0, left: 0, order: 'cover', team: 0, radio: null, exits: {}, result: null, dark: false, quiet: false, route: null, mark: null, hurt: 0,
+  stage: saved.seen ? 'menu' : 'notice', mission: 'exit', level: 1, free: { men: 12, cars: 1, drones: 1, team: 2, arms: [...KIT] }, map: false, done: saved.done, bestWave: saved.best, hide: 'roof', kit: [...KIT], bestShot: saved.shot, shot: null,
+  hp: 100, under: true, ducked: false, dash: false, detect: 0, spotted: false, prompt: null, arm: 0, arms: [...KIT], reserve: 0, step: '', count: 0, total: 0, clock: 0, wave: 0, left: 0, order: 'cover', team: 0, radio: null, exits: {}, result: null, dark: false, quiet: false, route: null, mark: null, hurt: 0,
 });
 export function keep() { const f = front.get(); try { localStorage.setItem(KEY, JSON.stringify({ done: f.done, best: f.bestWave, shot: f.bestShot, seen: f.stage !== 'notice' })); } catch { /* storage may be blocked */ } }

@@ -19,6 +19,8 @@ export class MarkManager {
   pit(at: Vector3, normal: { x: number; y: number; z: number }, size: number) {
     const n = new Vector3(-normal.x, -normal.y, -normal.z), q = new Quaternion(); Quaternion.FromUnitVectorsToRef(Vector3.Forward(), n, q); const s = size * (0.8 + Math.random() * 0.5); Matrix.Compose(new Vector3(s, s, 1), q.multiply(Quaternion.RotationAxis(Vector3.Forward(), Math.random() * 6.283)), at.subtract(n.scale(0.012))).copyToArray(this.buf, this.next * 16); this.next = (this.next + 1) % HOLES; this.holes.thinInstanceBufferUpdated('matrix'); this.holes.setEnabled(true);
   }
+  /** Takes away the pits for which `gone` holds. */
+  lift(gone: (x: number, y: number, z: number) => boolean) { let n = 0; for (let k = 0; k < HOLES; k++) { const o = k * 16; if (this.buf[o + 15] && gone(this.buf[o + 12]!, this.buf[o + 13]!, this.buf[o + 14]!)) { this.buf.fill(0, o, o + 16); n++; } } if (n) this.holes.thinInstanceBufferUpdated('matrix'); }
   /** Scorched ground that follows the shape of the land. */
   scorch(x: number, z: number, r: number) { this.lay(this.burns[this.burn]!, x, z, r); this.burn = (this.burn + 1) % BURNS; }
   /** Dark wet patch where an animal fell. */

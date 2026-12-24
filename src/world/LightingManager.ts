@@ -62,6 +62,8 @@ export class LightingManager {
 
   addCaster(...m: AbstractMesh[]) { for (const x of m) { this.casters.push(x); this.shadows?.addShadowCaster(x, false); } }
 
+  removeCaster(m: AbstractMesh) { const i = this.casters.indexOf(m); if (i >= 0) this.casters.splice(i, 1); this.shadows?.removeShadowCaster(m, false); }
+
   private buildShadows() {
     this.shadows?.dispose(); this.shadows = null;
     if (!this.q.shadowSize || !CascadedShadowGenerator.IsSupported) return;

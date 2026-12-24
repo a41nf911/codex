@@ -41,6 +41,8 @@ export class Troops {
   private dress(m: Soldier): Suit | null {
     const fit = this.suits.filter((s) => this.lookOf(s) === m.look); let s = fit.find((q) => !q.for) ?? fit.filter((q) => q.for!.down && q.for!.settled).sort((a, b) => a.for!.downAt - b.for!.downAt)[0]; if (!s) { if (this.suits.length >= 30) return null; s = this.suit(m.look, this.suits.length); this.suits.push(s); this.onSuit?.(s.body.mesh); } this.free(s); s.for = m; s.body.gone.clear(); s.torn.gone.clear(); const g = this.gun(m.role); if (s.gun.geometry !== g.geometry) g.geometry!.applyToMesh(s.gun); s.gun.setEnabled(true); s.body.mesh.setEnabled(true); return s;
   }
+  /** The ground under someone who has fallen is gone: they go on falling. */
+  wake(m: Soldier) { const s = this.suitOf(m); if (!s) return; m.settled = false; m.vel.y = 0; for (const p of m.parts) if (p) p.still = false; if (s.drop) s.drop.still = false; }
   onSuit: ((m: Mesh) => void) | null = null;
   suitOf(m: Soldier) { return this.suits.find((s) => s.for === m); }
 

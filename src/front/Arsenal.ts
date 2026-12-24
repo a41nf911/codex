@@ -11,22 +11,24 @@ import type { BeamManager } from '../world/BeamManager';
 import type { Debris } from '../world/Debris';
 import type { EffectsManager } from '../world/EffectsManager';
 import type { MarkManager } from '../world/MarkManager';
+import type { Ruin } from './Ruin';
 import type { TownView } from './TownView';
 import { land, type Ray, type Solid, type Town, type Ways } from './plan';
 import type { Harm, Side, War } from './War';
 
-/** The weapons of the mode, as places in the catalogue, with what each does to a person and how much is carried. */
-export interface Arm { index: number; key: string; harm: number; kind: Harm; force: number; spare: number }
+/** The weapons of the mode, as places in the catalogue, with what each does to a person, to a wall, and how much is carried. */
+export interface Arm { index: number; key: string; harm: number; kind: Harm; force: number; spare: number; /** Wear on masonry: a cell gives way at 100. */ wall: number; /** How far round the hit that wear reaches, in metres. */ gap: number; /** For what goes off: reach of the burst, and of the breach it makes. */ burst?: [number, number] }
 const at = (id: EquipmentSpec['id']) => EQUIPMENT.findIndex((e) => e.id === id);
 export const LOADOUT: Arm[] = [
-  { index: at('jabal'), key: 'sniper', harm: 135, kind: 'heavy', force: 2.1, spare: 40 }, { index: at('barq'), key: 'gun', harm: 38, kind: 'round', force: 0.85, spare: 240 }, { index: at('nathr'), key: 'shotgun', harm: 24, kind: 'pellet', force: 1.9, spare: 36 }, { index: at('sahm'), key: 'rocket', harm: 400, kind: 'rocket', force: 7, spare: 6 }, { index: at('wamid'), key: 'laser', harm: 62, kind: 'laser', force: 1.7, spare: 160 },
-  // Two more long rifles, for the hidden sniper alone.
-  { index: at('hajar'), key: 'heavy', harm: 230, kind: 'heavy', force: 3.2, spare: 25 }, { index: at('shuaa'), key: 'ray', harm: 150, kind: 'laser', force: 1.9, spare: 40 },
+  { index: at('jabal'), key: 'sniper', harm: 135, kind: 'heavy', force: 2.1, spare: 40, wall: 105, gap: 0.35 }, { index: at('barq'), key: 'gun', harm: 38, kind: 'round', force: 0.85, spare: 240, wall: 35, gap: 0.3 }, { index: at('nathr'), key: 'shotgun', harm: 24, kind: 'pellet', force: 1.9, spare: 36, wall: 17, gap: 0.45 }, { index: at('sahm'), key: 'rocket', harm: 400, kind: 'rocket', force: 7, spare: 8, wall: 0, gap: 0, burst: [5.6, 2.3] }, { index: at('wamid'), key: 'laser', harm: 62, kind: 'laser', force: 1.7, spare: 160, wall: 45, gap: 0.35 },
+  { index: at('hajar'), key: 'heavy', harm: 230, kind: 'heavy', force: 3.2, spare: 25, wall: 190, gap: 0.75 }, { index: at('shuaa'), key: 'ray', harm: 150, kind: 'laser', force: 1.9, spare: 40, wall: 130, gap: 0.45 },
+  { index: at('raad'), key: 'mounted', harm: 52, kind: 'heavy', force: 1.4, spare: 300, wall: 60, gap: 0.45 }, { index: at('zilzal'), key: 'grenades', harm: 230, kind: 'rocket', force: 5, spare: 30, wall: 0, gap: 0, burst: [4.2, 1.5] }, { index: at('burkan'), key: 'demolition', harm: 560, kind: 'rocket', force: 8, spare: 6, wall: 0, gap: 0, burst: [6.8, 3.3] }, { index: at('nayzak'), key: 'mortar', harm: 420, kind: 'rocket', force: 8, spare: 10, wall: 0, gap: 0, burst: [8, 2.7] }, { index: at('saiqa'), key: 'nova', harm: 320, kind: 'laser', force: 5.5, spare: 9, wall: 0, gap: 0, burst: [4.6, 2] }, { index: at('tayf'), key: 'prism', harm: 58, kind: 'laser', force: 1.8, spare: 42, wall: 60, gap: 0.45 },
+  { index: at('shihab'), key: 'quick', harm: 25, kind: 'round', force: 0.7, spare: 360, wall: 22, gap: 0.25 }, { index: at('khanjar'), key: 'side', harm: 46, kind: 'round', force: 0.8, spare: 75, wall: 30, gap: 0.25 },
 ];
-/** What every mission carries, and what can be taken into the hide, long rifles first. */
-export const COMMON = [0, 1, 2, 3, 4], KIT = [0, 5, 6, 1, 2, 3, 4], LONG = [0, 5, 6];
+/** The long rifles, whose glass is used further. */
+export const LONG = [0, 5, 6];
 interface Flying extends ProjectileState { spec: EquipmentSpec; arm: Arm | null; side: Side | 'me'; trace: Mesh; slug: Mesh | null; prev: Vector3; smoke: number; harm: number; whizzed: boolean }
-export interface Tools { town: Town; ways: Ways; view: TownView; war: War; fx: EffectsManager; marks: MarkManager; debris: Debris; beams: BeamManager; audio: AudioManager; gear: EquipmentManager }
+export interface Tools { town: Town; ways: Ways; view: TownView; war: War; fx: EffectsManager; marks: MarkManager; debris: Debris; beams: BeamManager; audio: AudioManager; gear: EquipmentManager; ruin: Ruin }
 
 /** What happens after the trigger: flight, what is struck, and bursts that open walls. */
 export class Arsenal {
@@ -45,7 +47,7 @@ export class Arsenal {
 
   /** One pull of the trigger by the player. */
   fire(arm: Arm, eye: Vector3, dir: Vector3, up: Vector3, right: Vector3, loose: number, rnd: () => number) {
-    const sp = EQUIPMENT[arm.index]!, n = sp.pellets?.n ?? 1, g = () => rnd() + rnd() + rnd() - 1.5, mouth = this.x.gear.muzzle(); if (sp.laser) { this.beam(arm, sp, eye, dir.add(right.scale(g() * loose)).add(up.scale(g() * loose)).normalize(), mouth); return; }
+    const sp = EQUIPMENT[arm.index]!, n = sp.pellets?.n ?? 1, g = () => rnd() + rnd() + rnd() - 1.5, mouth = this.x.gear.muzzle(); if (sp.laser) { for (let i = 0; i < n; i++) this.beam(arm, sp, eye, dir.add(right.scale(g() * loose + (sp.laser.fan ?? 0) * (i - (n - 1) / 2))).add(up.scale(g() * loose)).normalize(), mouth, i); return; }
     // The town is small, so the shot is laid on whatever the sight rests on and then flies by the usual rules.
     const far = eye.add(dir.scale(220)), seen = this.x.town.cast(eye, far), man = this.x.war.test(eye, far, 'ours'), d = clamp(Math.min(seen?.t ?? 1, man?.t ?? 1) * 220, 4, 220), T = d / sp.shot.speed, aim = eye.add(dir.scale(d)).add(up.scale(0.5 * sp.shot.pull * T * T * (sp.launcher ? 1 : 0.9))), o = sp.launcher ? mouth : eye.add(up.scale(-SCOPE.y)).add(dir.scale(0.3)), line = aim.subtract(o).normalize();
     for (let i = 0; i < n; i++) { const c = i ? (sp.pellets?.cone ?? 0) * 1.7 * Math.sqrt(rnd()) : 0, a = rnd() * 6.283, v = line.add(up.scale(g() * loose + Math.sin(a) * c)).add(right.scale(g() * loose + Math.cos(a) * c)).normalize(); this.launch(sp, arm, 'me', o, v); }
@@ -54,8 +56,8 @@ export class Arsenal {
   /** A shell or rocket from the other side. */
   shell(from: Vec3, dir: Vec3, side: Side) { this.launch(EQUIPMENT[LOADOUT[3]!.index]!, null, side, new Vector3(from.x, from.y, from.z), new Vector3(dir.x, dir.y, dir.z)); }
 
-  private beam(arm: Arm, sp: EquipmentSpec, eye: Vector3, d: Vector3, mouth: Vector3) {
-    const far = eye.add(d.scale(260)), s = this.struck(eye, far, 'ours'), end = s ? new Vector3(s.at.x, s.at.y, s.at.z) : far, ray = sp.laser!; this.x.beams.fire(mouth, end, ray.tints[0]!, ray.width, 0.16); this.x.beams.flash(mouth, ray.tints[0]!, 0.1); if (!s) return; this.x.beams.boom(end, 0.35, ray.tints[0]!, this.calm); this.land(s, arm, d, arm.harm, null);
+  private beam(arm: Arm, sp: EquipmentSpec, eye: Vector3, d: Vector3, mouth: Vector3, i: number) {
+    const far = eye.add(d.scale(260)), s = this.struck(eye, far, 'ours'), end = s ? new Vector3(s.at.x, s.at.y, s.at.z) : far, ray = sp.laser!, tint = ray.tints[i % ray.tints.length]!; this.x.beams.fire(mouth, end, tint, ray.width, ray.charge ? 0.45 : 0.16); if (!i) this.x.beams.flash(mouth, tint, ray.charge ? 0.3 : 0.1); if (!s) return; this.x.beams.boom(end, arm.burst ? 1.5 : 0.35, tint, this.calm); if (arm.burst) this.goOff(s, arm, d, 'me'); else this.land(s, arm, d, arm.harm, null);
   }
   /** Nearest of the walls, the people and the vehicles on a line. */
   private struck(a: Vec3, b: Vec3, side: Side | null) {
@@ -64,7 +66,11 @@ export class Arsenal {
   private land(s: NonNullable<ReturnType<Arsenal['struck']>>, arm: Arm | null, dir: Vector3, harm: number, by: Side | 'me' | null) {
     const p = new Vector3(s.at.x, s.at.y, s.at.z), me = by === null || by === 'me'; if (s.man) { const down = this.x.war.hit(s.man.s, harm, s.man.zone, { x: dir.x, y: dir.y, z: dir.z }, arm?.force ?? 1, s.at, me ? 'me' : by); if (me) this.onHit?.(down, s.man.zone); return; }
     if (s.hull) { s.hull.hurt(harm, arm?.kind ?? 'round'); this.x.fx.impact('steel', p, { x: 0, z: 0 }, 0); this.x.audio.impact('steel', p, this.x.war.player.eye, 1.3); this.x.debris.burst('ember', p, 3, 3, new Vector3(s.hull.n.x * 2, 2, s.hull.n.z * 2), 0.5, 0.03); if (me) this.onHull?.(); return; }
-    this.chip(s.wall!, p, dir, harm);
+    this.chip(s.wall!, p, dir, harm); if (me && arm?.wall) this.x.ruin.shot(s.wall!.solid, s.at, arm.wall * (harm / arm.harm), arm.gap);
+  }
+  /** What a round that goes off does where it lands. */
+  private goOff(s: ReturnType<Arsenal['struck']>, arm: Arm | null, v: Vector3, side: Side | 'me', at: Vec3 | null = null) {
+    const q = s ? s.at : at!, n = s?.n; if (s?.hull) s.hull.hurt(arm?.harm ?? 200, 'rocket'); if (s?.man) this.x.war.hit(s.man.s, 400, 'body', v, 9, s.at, side); const [r, hole] = arm?.burst ?? [5.6, 2]; this.burst(new Vector3(q.x + (n?.x ?? 0) * 0.15, q.y + (n?.y ?? 0) * 0.15, q.z + (n?.z ?? 0) * 0.15), r, 1, side, hole); if (s?.hull && side === 'me') this.onHull?.();
   }
   /** Dust, splinters and a mark where a round struck. */
   chip(w: Ray, p: Vector3, dir: Vector3, harm: number, quiet = false) {
@@ -76,10 +82,12 @@ export class Arsenal {
   private wear(s: Solid, harm: number) {
     if (s.hp === undefined || !s.live) return; s.hp -= harm; if (s.hp > 0) return; s.live = false; const i = this.owners.get(s.id); if (i === undefined) return; this.x.view.prop(i, false); const p = new Vector3((s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, (s.z0 + s.z1) / 2), k = this.x.town.plan.props[i]!.kind; this.x.ways.refresh(s.x0 - 1, s.z0 - 1, s.x1 + 1, s.z1 + 1); this.x.debris.burst(k === 'crate' ? 'wood' : k === 'bags' ? 'stone' : 'paint', p, 16, 4, new Vector3(0, 3, 0), 1.5, 0.4); this.x.fx.impact('ground', p, { x: 0, z: 0 }, 0); if (k === 'drum') this.burst(p, 4.4, 0.75, 'me');
   }
+  /** Something heavy lost the roof under it and broke up on the way down. */
+  fell(i: number) { const p = this.x.town.plan.props[i]!, s = this.x.town.plan.solids[p.solid]!; if (!s.live) return; s.live = false; this.x.view.prop(i, false); const q = new Vector3(p.x, p.y, p.z); this.x.debris.burst('stone', q, 10, 2.5, Vector3.Zero(), 2, 0.6); this.x.debris.burst('shardblock', q, 4, 1.5, Vector3.Zero(), 0.8, 0.5); this.x.audio.thud(q, this.x.war.player.eye, true); }
   /** Boom, light, holes in walls, and harm to everyone near. */
-  burst(p: Vector3, r: number, power: number, by: Side | 'me' | null, holes = r * 0.36) {
+  burst(p: Vector3, r: number, power: number, by: Side | 'me' | null, holes = r * 0.3) {
     const x = this.x, eye = x.war.player.eye, d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z), under = x.town.under(p.x, p.y, p.z); x.fx.blast(p, r * 0.62, null, { x: 0.6, z: 0.3 }, this.calm); x.audio.boom(p, eye, r * 1.1); if (!this.calm) this.onShake?.(clamp((r * 3.4) / Math.max(d, 4), 0, 1.4));
-    if (!under) { if (p.y - land(p.x, p.z) < 1.8) x.marks.scorch(p.x, p.z, r * 0.42); for (const i of x.town.breach(p, holes)) x.view.sheet(i); x.ways.refresh(p.x - r, p.z - r, p.x + r, p.z + r); } x.debris.blow(p, 22, 9 + r * 2, 1.1 + r * 0.14, ['stone'], this.calm);
+    if (!under) { if (p.y - land(p.x, p.z) < 1.8) x.marks.scorch(p.x, p.z, r * 0.42); if (holes > 0) x.ruin.burst(p, holes); } x.debris.blow(p, 22, 9 + r * 2, 1.1 + r * 0.14, ['stone'], this.calm);
     for (const s of [...x.town.near(p.x, p.z, r * 0.7)]) if (s.hp !== undefined) { const q = Math.hypot((s.x0 + s.x1) / 2 - p.x, (s.y0 + s.y1) / 2 - p.y, (s.z0 + s.z1) / 2 - p.z); if (q < r * 0.75) this.wear(s, 260 * (1.1 - q / r)); }
     const n = x.war.blast(p, r, power, by); if (by === 'me' && n) this.onHit?.(true, 'blast');
   }
@@ -89,7 +97,7 @@ export class Arsenal {
       const a = { ...f.pos }; let left = Math.min(dt, 0.1); while (left > 0) { stepProjectile(f, f.spec.shot, { x: 0, z: 0 }, Math.min(left, 1 / 120)); left -= 1 / 120; } const s = this.struck(a, f.pos, f.side === 'army' ? 'army' : 'ours'), v = new Vector3(f.vel.x, f.vel.y, f.vel.z).normalize();
       // A rocket at the player's chest goes off as well.
       const me = f.side === 'army' && f.spec.launcher && Math.hypot(f.pos.x - eye.x, f.pos.y - eye.y, f.pos.z - eye.z) < 1.1;
-      if (s || me || f.age > 5) { f.trace.setEnabled(false); f.slug?.setEnabled(false); f.age = 99; if (f.spec.launcher && (s || me)) { const q = s ? s.at : f.pos, n = s?.n; if (s?.hull) s.hull.hurt(f.arm?.harm ?? 200, 'rocket'); if (s?.man) this.x.war.hit(s.man.s, 400, 'body', v, 9, s.at, f.side); this.burst(new Vector3(q.x + (n?.x ?? 0) * 0.15, q.y + (n?.y ?? 0) * 0.15, q.z + (n?.z ?? 0) * 0.15), 5.6, 1, f.side); if (s?.hull && f.side === 'me') this.onHull?.(); } else if (s) { const far = Math.hypot(s.at.x - f.prev.x, s.at.z - f.prev.z); void far; this.land(s, f.arm, v, f.harm * (f.spec.pellets ? clamp(1.25 - f.age * 6, 0.3, 1) : 1), f.side); } continue; }
+      if (s || me || f.age > 5) { f.trace.setEnabled(false); f.slug?.setEnabled(false); f.age = 99; if (f.spec.launcher && (s || me)) this.goOff(s, f.arm, v, f.side, f.pos); else if (s) this.land(s, f.arm, v, f.harm * (f.spec.pellets ? clamp(1.25 - f.age * 6, 0.3, 1) : 1), f.side); continue; }
       const p = new Vector3(f.pos.x, f.pos.y, f.pos.z); f.trace.position.copyFrom(p); f.trace.lookAt(p.add(v)); f.trace.setEnabled(f.age > 0.012 && !f.spec.launcher); const w = 1.4 + Vector3.Distance(p, new Vector3(eye.x, eye.y, eye.z)) * 0.03; f.trace.scaling.set(w, w, 1.8); if (f.slug) { f.slug.position.copyFrom(p); f.slug.lookAt(p.add(v)); if ((f.smoke -= dt) <= 0) { f.smoke = 0.02; this.x.fx.smoke(p, 1.5, v); } }
     }
     this.flying = this.flying.filter((f) => f.age < 50);

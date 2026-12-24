@@ -37,6 +37,7 @@
 `game.world` says which of the two games is alive. `main.tsx` disposes of one before it starts the other, so a phone never holds both. `FrontGame` owns the frame; the screens are in `src/ui/front/` and load on demand.
 
 - **Plan.** `plan.ts` is the one description of the district: walls, floors, tunnels, exits, props. Drawing (`TownView`, `build`), collisions, sight lines, shots and the map all read it, so a wall that is opened is open for everyone.
+- **Destruction.** Walls and floors are sheets of cells. `Town.strike` and `Town.breach` open them, `Town.settle` lets go of what nothing carries any more, and `Ruin` turns that into falling blocks, dust, heaps and harm. A broken wall is drawn by itself (`TownView`) until it has been left alone, so its whole block is not made anew for every shot. Stairs and the sniper's hide never fall.
 - **Rules without drawing.** `War` (soldiers, senses, exits), `Machines` (vehicles), `Walker` (the player's body) and `Campaign` (missions) run in unit tests without a scene.
 - **Drawing.** `Troops` and `hold` pose the people, `Self` the player's own arms, `MachineView` the vehicles, `Arsenal` what happens after the trigger, `Fires` smoke and flame.
 - **Light.** `light.ts` replaces the range's shading plugin: light baked per corner, plus a probe that opens and closes the eye between tunnel and daylight.

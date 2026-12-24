@@ -81,6 +81,15 @@ export class War {
     s.down = true; s.downAt = this.time; s.hp = 0; s.settled = false; const f = Math.sin(s.yaw) * dir.x + Math.cos(s.yaw) * dir.z; s.tipTo = f > 0 ? 1 : -1; s.spinV = this.rng.range(-0.7, 0.7) * Math.min(3, 0.5 + force * 0.4); const k = Math.min(9, 0.7 + force * 1.15); s.vel = { x: Math.sin(s.yaw) * s.move.speed * 0.6 + dir.x * k, y: force > 2.2 ? 1.2 + force * 0.55 : 0, z: Math.cos(s.yaw) * s.move.speed * 0.6 + dir.z * k }; s.blown = force > 2.2; this.on.cry(s, force > 2.2 ? 'blown' : 'die'); this.on.fall(s, dir, force, at, zone, apart);
     for (const q of this.men) if (q !== s && !q.down && !q.away && q.side === s.side && q.mood === 'calm' && dist(q.p, s.p) < 26 && this.town.sees(this.eye(q), this.chest(s))) { this.notice(q, s.p, 4); break; }
   }
+  /** The wall beside someone is gone: they know, turn to it and look for other cover. */
+  exposed(s: Soldier, at: Vec3) {
+    if (s.down || s.away) return; if (s.mood === 'fight') { if (!s.fixed) { s.cover = null; s.path = []; this.hide(s); } else { s.up = false; s.peek = this.rng.range(0.8, 1.6); } return; }
+    const h = this.player.hidden, p = this.player.p, from = h || this.player.under ? null : p; if (s.shout <= 0 && this.rng.next() < 0.5) { s.shout = 8; this.on.call('what', s); } this.notice(s, h ? this.decoy(s) : from ? { x: at.x + (from.x - at.x) * 0.5, y: at.y, z: at.z + (from.z - at.z) * 0.5 } : at, 3); s.wait = this.rng.range(0.1, 0.5); if (!s.fixed && s.seen) this.hide(s); else s.crouch = 1;
+  }
+  /** Masonry on someone. */
+  crushed(s: Soldier, cells: number, flat: boolean) { const c = this.chest(s); this.hit(s, cells * (flat ? 40 : 30), 'body', { x: this.rng.range(-0.3, 0.3), y: -0.6, z: this.rng.range(-0.3, 0.3) }, 1.1, c, 'me'); }
+  /** The floor under someone is gone. */
+  tumble(s: Soldier, drop: number, floor: number) { s.home.y = floor; s.path = []; if (this.hit(s, drop * 44, 'body', { x: this.rng.range(-0.4, 0.4), y: 0.1, z: this.rng.range(-0.4, 0.4) }, 1.2, this.chest(s), 'me')) return; s.fixed = false; s.home.x = s.p.x; s.home.z = s.p.z; s.crouch = 1; }
   /** A burst: hurts everyone it can reach, breaks what is near. The caller handles walls and sound. */
   blast(at: Vec3, r: number, power: number, by: Side | 'me' | null): number {
     let n = 0; for (const s of this.men) { if (s.down || s.away) continue; const c = this.chest(s), d = Math.hypot(c.x - at.x, c.y - at.y, c.z - at.z); if (d > r * 1.25) continue; const open = d < 1.4 || this.town.sees({ x: at.x, y: at.y + 0.35, z: at.z }, c), k = clamp(1.3 - d / r, 0, 1) * (open ? 1 : 0.22), l = d || 1; if (s.side === 'ours' && (by === 'ours' || by === 'me') && k < 0.6) continue; const f = power * k; if (this.hit(s, 190 * k, 'body', { x: (c.x - at.x) / l, y: 0.4, z: (c.z - at.z) / l }, f * 5.2, c, by)) n++; }

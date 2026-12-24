@@ -12,7 +12,7 @@ export type Mat = 'render' | 'cinder' | 'cast' | 'rubble' | 'rust' | 'armour' | 
 /** A solid block: stops feet, sight and shots. `hp` marks those that a burst can break. */
 export interface Solid { id: number; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; mat: Mat; live: boolean; hp?: number; /** Drawn by something else than the wall sheets. */ own?: string; /** Which wall or floor it belongs to. */ sheet?: number; /** Added during a round, when a wall was broken. */ late?: boolean }
 /** A flat wall or floor made of square cells, some of them missing. Axis is the direction it faces. */
-export interface Sheet { axis: 'x' | 'y' | 'z'; at: number; t: number; u: number; v: number; s: number; nu: number; nv: number; /** 0 hole, 1 whole, 2 bare block. */ cell: Uint8Array; /** Holes made by damage: their edges are drawn torn. */ torn: Uint8Array; mat: Mat; tint: number }
+export interface Sheet { axis: 'x' | 'y' | 'z'; at: number; t: number; u: number; v: number; s: number; nu: number; nv: number; /** 0 hole, 1 whole, 2 bare block. */ cell: Uint8Array; /** Holes made by damage: their edges are drawn torn. */ torn: Uint8Array; mat: Mat; tint: number; /** House it belongs to, what it is there, and which storey it closes above or stands on. */ of?: number; role?: 'n' | 's' | 'e' | 'w' | 'floor' | 'inner'; f?: number; /** Cells that never fall: round the stairs, so roofs can always be reached. */ fast?: Uint8Array }
 /** A sloped way up: height runs from `a` at the low side of its axis to `b` at the high side. */
 export interface Ramp { x0: number; z0: number; x1: number; z1: number; axis: 'x' | 'z'; a: number; b: number }
 export interface House { name: string; x0: number; z0: number; x1: number; z1: number; floors: number; ruin: number; tint: number }
@@ -139,7 +139,7 @@ export function plan(): Plan {
       for (const [d, along] of DOORS[b.name] ?? []) if (d === side) { const i = Math.round(along * 2); clear(s, i - 1, 0, i + 5, 5); for (let j = 0; j < 5; j++) for (const e of [i - 1, i + 4]) if (e >= 0 && e < s.nu) s.cell[j * s.nu + e] = 1; }
       // The ruin eats down from the top, more at one end.
       for (let i = 0; i < s.nu; i++) { const x = s.axis === 'z' ? b.x0 + i / 2 : s.at, z = s.axis === 'z' ? s.at : b.z0 + i / 2, k = b.ruin * (0.85 + 0.9 * noise.at(x * 0.11 + n * 7, z * 0.11)) - 0.12, lost = Math.round(Math.max(0, k) * rows * (0.9 + 0.35 * noise.at(x * 0.55, z * 0.55))); for (let j = Math.max(1, rows - lost); j < rows; j++) { const c = j * s.nu + i; if (s.cell[c]) { s.cell[c] = 0; s.torn[c] = 1; } } for (let j = Math.max(0, rows - lost - 2); lost > 0 && j < rows - lost; j++) if (s.cell[j * s.nu + i]) s.cell[j * s.nu + i] = 2; }
-      HITS.forEach(([h, d, u, v, r], q) => { if (h === b.name && d === side) blast(s, u, v, r, q); }); lay(s);
+      HITS.forEach(([h, d, u, v, r], q) => { if (h === b.name && d === side) blast(s, u, v, r, q); }); s.of = n; s.role = side; lay(s);
     }
     // Floors, with a stair that turns back on itself along the north wall.
     const sx = b.x0 + 1.2, sz = b.z1 - T - 2.7, run = 5.5;
@@ -153,10 +153,11 @@ export function plan(): Plan {
       }
       else { s.cell.fill(0); }
       if (b.name === 'C') for (const c of CUTS) for (let j = 0; j < s.nv; j++) for (let i = 0; i < s.nu; i++) { const x = s.u + (i + 0.5) * s.s, z = s.v + (j + 0.5) * s.s; if (x > c.x0 - 1.5 && x < c.x1 + 1.5 && z > c.z0 && z < c.z1 + 2) { s.cell[j * s.nu + i] = 0; s.torn[j * s.nu + i] = 1; } }
+      s.of = n; s.role = 'floor'; s.f = f; s.fast = new Uint8Array(s.nu * s.nv); for (let j = 0; j < s.nv; j++) for (let i = 0; i < s.nu; i++) if (s.u + (i + 0.5) * s.s < sx + run + 1.8 && s.v + (j + 0.5) * s.s > sz - 1.6) s.fast[j * s.nu + i] = 1;
       lay(s); if (b.name !== 'L' && (f < b.floors || b.ruin < 0.4)) ramps.push({ x0: sx, x1: sx + run - 0.7, z0: hole[1]!, z1: hole[3]!, axis: 'x', a: lane ? f * STOREY : (f - 1) * STOREY + (f === 1 ? 0.1 : 0), b: lane ? (f - 1) * STOREY : f * STOREY });
     }
     // One inner wall with a wide gap splits the larger floors.
-    if (W > 14 && b.name !== 'L' && b.name !== 'C') for (let f = 0; f < b.floors; f++) { if (b.ruin > 0.4 && f > 0) break; const x = b.x0 + Math.round(W * 0.56 * 2) / 2, s = makeSheet('x', x, 0.2, b.z0 + T, f * STOREY, 0.5, Math.round((D - 2 * T) * 2) , Math.round(slab * 2), 'render', b.tint); s.s = 0.5; s.nu = Math.floor((D - 2 * T) * 2); s.nv = 6; s.cell = new Uint8Array(s.nu * s.nv).fill(1); s.torn = new Uint8Array(s.nu * s.nv); const g = 3 + Math.floor(rng.next() * (s.nu - 12)); clear(s, g, 0, g + 4, 5); if (rng.next() < 0.5) blast(s, s.nu * 0.35, 1.6, 1.3, n + f); lay(s); if (Math.abs(slab - 3) > 0.01) solid(x, f * STOREY + 3, b.z0 + T, x + 0.2, f * STOREY + slab, b.z1 - T, 'cast', { own: 'lintel' }); }
+    if (W > 14 && b.name !== 'L' && b.name !== 'C') for (let f = 0; f < b.floors; f++) { if (b.ruin > 0.4 && f > 0) break; const x = b.x0 + Math.round(W * 0.56 * 2) / 2, s = makeSheet('x', x, 0.2, b.z0 + T, f * STOREY, 0.5, Math.round((D - 2 * T) * 2) , Math.round(slab * 2), 'render', b.tint); s.s = 0.5; s.nu = Math.floor((D - 2 * T) * 2); s.nv = 6; s.cell = new Uint8Array(s.nu * s.nv).fill(1); s.torn = new Uint8Array(s.nu * s.nv); const g = 3 + Math.floor(rng.next() * (s.nu - 12)); clear(s, g, 0, g + 4, 5); if (rng.next() < 0.5) blast(s, s.nu * 0.35, 1.6, 1.3, n + f); s.of = n; s.role = 'inner'; s.f = f; lay(s); if (Math.abs(slab - 3) > 0.01) solid(x, f * STOREY + 3, b.z0 + T, x + 0.2, f * STOREY + slab, b.z1 - T, 'cast', { own: 'lintel' }); }
   });
   // Loose cover. Crates and sacks give way to a burst; heavy blocks do not.
   const put = (kind: Prop['kind'], x: number, z: number, yaw = 0, size = 1, y = land(x, z)) => {
@@ -185,26 +186,57 @@ export interface Ray { t: number; at: Vec3; n: Vec3; solid: Solid | null; mat: M
 /** Answers what is underfoot, what stands in the way and what a line meets. */
 export class Town {
   readonly plan = plan(); private grid: Solid[][] = Array.from({ length: NX * NZ }, () => []); /** Moving or added blocks: vehicles and wrecks. */ readonly extra: Solid[] = []; private stamp: Int32Array; private mark = 0;
-  constructor() { for (const s of this.plan.solids) this.index(s); this.stamp = new Int32Array(32768); }
+  constructor() { for (const s of this.plan.solids) this.index(s); this.plan.sheets.forEach((s, i) => { if (s.of !== undefined) (this.byHouse[s.of] ??= []).push(i); }); this.stamp = new Int32Array(32768); }
   private index(s: Solid) { const c = (v: number, o: number, n: number) => clamp(Math.floor((v - o) / CELL), 0, n - 1); for (let k = c(s.z0, Z0, NZ); k <= c(s.z1, Z0, NZ); k++) for (let i = c(s.x0, X0, NX); i <= c(s.x1, X0, NX); i++) this.grid[k * NX + i]!.push(s); }
-  private late: Solid[] = []; private kept = new Map<number, { cell: Uint8Array; torn: Uint8Array }>();
+  private late: Solid[] = []; private pool: number[] = []; private byHouse: number[][] = []; private worn = new Map<number, Float32Array>(); private base = new Map<number, Uint8Array>(); private kept = new Map<number, { cell: Uint8Array; torn: Uint8Array }>();
   /** Puts everything back as it was. Returns the walls that had been broken. */
   reset(): number[] {
-    for (const s of this.plan.solids) s.live = true; this.extra.length = 0; if (this.late.length) { for (const g of this.grid) for (let i = g.length - 1; i >= 0; i--) if (g[i]!.late) g.splice(i, 1); this.late.length = 0; }
+    for (const s of this.plan.solids) s.live = true; this.extra.length = 0; if (this.late.length) { for (const g of this.grid) for (let i = g.length - 1; i >= 0; i--) if (g[i]!.late) g.splice(i, 1); this.late.length = 0; this.pool.length = 0; } this.worn.clear();
     const out = [...this.kept.keys()]; for (const [i, k] of this.kept) { const s = this.plan.sheets[i]!; s.cell.set(k.cell); s.torn.set(k.torn); } this.kept.clear(); return out;
   }
   /** A place no burst may open, so that the hidden sniper keeps the wall underfoot. */
   spared: Vec3 | null = null;
-  /** Knocks ragged holes into the walls a burst reaches. Floors hold, so nobody is dropped. Returns the walls that changed. */
+  /** Remembers a wall as it was, before the first harm to it. */
+  private keep(i: number) { if (this.kept.has(i)) return; const s = this.plan.sheets[i]!; if (!this.base.has(i) && s.of !== undefined) for (const m of this.byHouse[s.of]!) this.base.set(m, this.load(m)); this.kept.set(i, { cell: s.cell.slice(), torn: s.torn.slice() }); }
+  /** Middle of a cell in the town. */
+  middle(s: Sheet, k: number): Vec3 { const u = s.u + ((k % s.nu) + 0.5) * s.s, v = s.v + (Math.floor(k / s.nu) + 0.5) * s.s, w = s.at + s.t / 2; return s.axis === 'x' ? { x: w, y: v, z: u } : s.axis === 'y' ? { x: u, y: w, z: v } : { x: u, y: v, z: w }; }
+  private safe(s: Sheet, k: number) { if (s.fast?.[k]) return true; const h = this.spared; if (!h) return false; const p = this.middle(s, k); return Math.hypot(p.x - h.x, p.z - h.z) < 2.6; }
+  /** Wears a wall down where a shot lands: first the plaster goes, then the block behind it. True when it looks different, 'open' when there is a new hole. */
+  strike(i: number, at: Vec3, power: number, r: number): false | 'worn' | 'open' {
+    const s = this.plan.sheets[i]; if (!s || s.of === undefined) return false; this.keep(i); let w = this.worn.get(i); if (!w) this.worn.set(i, (w = new Float32Array(s.cell.length))); const u = ((s.axis === 'x' ? at.z : at.x) - s.u) / s.s, v = ((s.axis === 'y' ? at.z : at.y) - s.v) / s.s, R = Math.max(0.72, r / s.s), tough = s.axis === 'y' ? 280 : 100; let out: false | 'worn' | 'open' = false;
+    const ci = clamp(Math.floor(u), 0, s.nu - 1), cj = clamp(Math.floor(v), 0, s.nv - 1); for (let j = Math.max(0, Math.floor(v - R)); j <= Math.min(s.nv - 1, v + R); j++) for (let q = Math.max(0, Math.floor(u - R)); q <= Math.min(s.nu - 1, u + R); q++) { const k = j * s.nu + q, d = q === ci && j === cj ? 0 : Math.hypot(q + 0.5 - u, j + 0.5 - v); if (!s.cell[k] || d > R || this.safe(s, k)) continue; w[k]! += power * (1 - 0.55 * (d / R)); if (w[k]! >= tough) { s.cell[k] = 0; s.torn[k] = 1; out = 'open'; } else if (w[k]! > tough * 0.4 && s.cell[k] === 1) { s.cell[k] = 2; out ||= 'worn'; } } return out;
+  }
+  /** Knocks ragged holes into the walls and floors a burst reaches. Returns those that changed; `mend` has to follow. */
   breach(at: Vec3, r: number): number[] {
-    const out: number[] = [], k = this.spared; if (k && Math.hypot(at.x - k.x, at.z - k.z) < r + 1.8) return out; this.plan.sheets.forEach((s, i) => {
-      if (s.axis === 'y') return; const off = (s.axis === 'x' ? at.x : at.z) - s.at - s.t / 2; if (Math.abs(off) > r * 0.8) return; const u = (s.axis === 'x' ? at.z : at.x) - s.u, v = at.y - s.v, k = Math.sqrt(Math.max(0, r * r - off * off)); if (u < -k || v < -k || u > s.nu * s.s + k || v > s.nv * s.s + k) return;
-      const cell = s.cell.slice(), torn = s.torn.slice(); blast(s, u, v, k, at.x * 3.1 + at.z); if (!cell.some((c, n) => c !== s.cell[n])) return; if (!this.kept.has(i)) this.kept.set(i, { cell, torn }); this.rebuild(i); out.push(i);
+    const out: number[] = [], h = this.spared; if (h && Math.hypot(at.x - h.x, at.z - h.z) < r + 1.8) return out; this.plan.sheets.forEach((s, i) => {
+      const flat = s.axis === 'y', off = (s.axis === 'x' ? at.x : flat ? at.y : at.z) - s.at - s.t / 2, R = flat ? r * 0.8 : r; if (Math.abs(off) > R * 0.8) return; const u = (s.axis === 'x' ? at.z : at.x) - s.u, v = (flat ? at.z : at.y) - s.v, k = Math.sqrt(Math.max(0, R * R - off * off)); if (u < -k || v < -k || u > s.nu * s.s + k || v > s.nv * s.s + k) return;
+      this.keep(i); const cell = s.cell.slice(), torn = s.torn.slice(); blast(s, u, v, k, at.x * 3.1 + at.z); for (let q = 0; q < cell.length; q++) if (cell[q] && !s.cell[q] && this.safe(s, q)) { s.cell[q] = cell[q]!; s.torn[q] = torn[q]!; } if (cell.some((c, n) => c !== s.cell[n])) out.push(i);
     }); return out;
   }
-  private rebuild(i: number) {
-    const s = this.plan.sheets[i]!; for (const q of [...this.plan.solids, ...this.late]) if (q.sheet === i) q.live = false;
-    blocks(s, (u0, v0, u1, v1) => { const [a, b] = span(s, u0, v0, u1, v1), q: Solid = { id: this.plan.solids.length + 64 + this.late.length, x0: a[0], y0: a[1], z0: a[2], x1: b[0], y1: b[1], z1: b[2], mat: s.mat, live: true, sheet: i, late: true }; if (q.id >= this.stamp.length) return; this.late.push(q); this.index(q); });
+  /** How far each cell is from what carries it, in cells: walls stand on the ground, floors lie on walls. A game rule, not engineering. */
+  private load(i: number): Uint8Array {
+    const s = this.plan.sheets[i]!, n = s.cell.length, cost = new Uint8Array(n).fill(255), ring: number[][] = [[]], floor = s.axis === 'y'; const put = (k: number, c: number) => { if (s.cell[k] && c < cost[k]!) { cost[k] = c; (ring[c] ??= []).push(k); } };
+    if (!floor) for (let q = 0; q < s.nu; q++) put(q, 0);
+    else {
+      const mates = this.byHouse[s.of!]!.map((m) => this.plan.sheets[m]!), row = s.f! * 7 - 1, on = (w: Sheet, along: number) => { const q = clamp(Math.floor((along - w.u) / w.s), 0, w.nu - 1); return [row, row - 1].some((j) => j < w.nv && w.cell[j * w.nu + q]); };
+      for (const w of mates) { if (w.role === 'inner' && w.f === s.f! - 1) { const q = clamp(Math.floor((w.at - s.u) / s.s), 0, s.nu - 1); for (let j = 0; j < s.nv; j++) { const e = clamp(Math.floor((s.v + (j + 0.5) * s.s - w.u) / w.s), 0, w.nu - 1); if (w.cell[(w.nv - 1) * w.nu + e]) put(j * s.nu + q, 0); } continue; } if (w.role === 'n' || w.role === 's') { const j = w.role === 'n' ? s.nv - 1 : 0; for (let q = 0; q < s.nu; q++) if (on(w, s.u + (q + 0.5) * s.s)) put(j * s.nu + q, 0); } else if (w.role === 'e' || w.role === 'w') { const q = w.role === 'e' ? s.nu - 1 : 0; for (let j = 0; j < s.nv; j++) if (on(w, s.v + (j + 0.5) * s.s)) put(j * s.nu + q, 0); } }
+    }
+    for (let c = 0; c < ring.length; c++) for (let a = 0; a < (ring[c]?.length ?? 0); a++) { const k = ring[c]![a]!; if (cost[k] !== c) continue; const q = k % s.nu; if (k + s.nu < n) put(k + s.nu, floor ? c + 1 : c); if (c > 250) continue; if (k >= s.nu) put(k - s.nu, c + 1); if (q) put(k - 1, c + 1); if (q < s.nu - 1) put(k + 1, c + 1); } return cost;
+  }
+  /** Lets go of what nothing carries any more, lowest rows first, so a wall comes down over several steps. `slack` is how far, in cells, masonry holds itself up sideways: less after a burst. */
+  settle(i: number, slack = 3, rows = 5): Vec3[] {
+    const s = this.plan.sheets[i]!, out: Vec3[] = []; if (s.of === undefined) return out; this.keep(i); const was = this.base.get(i)!, now = this.load(i), floor = s.axis === 'y'; let low = -1;
+    for (let k = 0; k < now.length; k++) { if (!s.cell[k] || was[k] === 255 || now[k]! <= was[k]! + (floor ? 2 : 0) || now[k]! <= slack || this.safe(s, k)) continue; const j = Math.floor(k / s.nu); if (low < 0) low = j; if (!floor && j >= low + rows) break; s.cell[k] = 0; s.torn[k] = 1; out.push(this.middle(s, k)); } return out;
+  }
+  /** Sheets that lean on this one: a wall carries floors, a floor carries the inner walls on it. */
+  above(i: number): number[] { const s = this.plan.sheets[i]!; if (s.of === undefined) return []; return this.byHouse[s.of]!.filter((m) => m !== i && (s.axis === 'y' ? false : this.plan.sheets[m]!.axis === 'y' && (s.role !== 'inner' || this.plan.sheets[m]!.f === s.f! + 1))); }
+  /** Inner walls whose floor has gone lose their lowest row. */
+  undermine(i: number): number[] { const s = this.plan.sheets[i]!; if (s.axis !== 'y') return []; return this.byHouse[s.of!]!.filter((m) => { const w = this.plan.sheets[m]!; if (w.role !== 'inner' || w.f !== s.f) return false; this.keep(m); let hit = false; const q = clamp(Math.floor((w.at - s.u) / s.s), 0, s.nu - 1); for (let e = 0; e < w.nu; e++) if (w.cell[e] && !s.cell[clamp(Math.floor((w.u + (e + 0.5) * w.s - s.v) / s.s), 0, s.nv - 1) * s.nu + q]) { w.cell[e] = 0; w.torn[e] = 1; hit = true; } return hit; }); }
+  /** Makes the solid blocks of a changed wall anew. */
+  mend(i: number) {
+    const s = this.plan.sheets[i]!; for (const q of this.plan.solids) if (q.sheet === i) q.live = false; const c = (v: number, o: number, n: number) => clamp(Math.floor((v - o) / CELL), 0, n - 1);
+    this.late = this.late.filter((q) => { if (q.sheet !== i) return true; q.live = false; this.pool.push(q.id); for (let k = c(q.z0, Z0, NZ); k <= c(q.z1, Z0, NZ); k++) for (let e = c(q.x0, X0, NX); e <= c(q.x1, X0, NX); e++) { const g = this.grid[k * NX + e]!, at = g.indexOf(q); if (at >= 0) { g[at] = g[g.length - 1]!; g.pop(); } } return false; });
+    blocks(s, (u0, v0, u1, v1) => { const [a, b] = span(s, u0, v0, u1, v1), q: Solid = { id: this.pool.pop() ?? this.plan.solids.length + 64 + this.late.length, x0: a[0], y0: a[1], z0: a[2], x1: b[0], y1: b[1], z1: b[2], mat: s.mat, live: true, sheet: i, late: true }; if (q.id >= this.stamp.length) return; this.late.push(q); this.index(q); });
   }
   /** Whether anything solid stands within L along a direction. Quick, for light. */
   blocked(ax: number, ay: number, az: number, dx: number, dy: number, dz: number, L: number): boolean {
