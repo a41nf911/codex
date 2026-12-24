@@ -64,7 +64,7 @@ interface Bomb { p: Vector3; v: Vector3; age: number; m: Mesh; fuse: boolean; r:
 /** Time between two small charges going off: never two in one frame. */
 const BEAT = 0.05;
 /** Seconds a reload takes with endless ammunition. */
-export const QUICK = 0.28;
+export const QUICK = 0.15;
 /** How far energy beams reach, metres. */
 const REACH = 3200;
 /** Longest flight of a launched round, seconds. */

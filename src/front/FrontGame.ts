@@ -215,7 +215,7 @@ export class FrontGame {
   private body(dt: number) {
     const w = this.walker, P = this.war.player, y = w.pos.y; P.p = { ...w.pos }; P.eye = { x: w.pos.x, y: y + w.eye, z: w.pos.z }; P.chest = { x: w.pos.x, y: y + w.eye - 0.42, z: w.pos.z }; P.speed = w.speed; P.crouch = w.crouch; P.under = y < -1.2; this.sinceHurt += dt; if (P.dead) this.fallen = Math.min(1, this.fallen + dt * 0.9); else if (this.sinceHurt > 5) P.hp = Math.min(P.under ? 100 : Math.max(P.hp, 60), P.hp + dt * (P.under ? 14 : 7));
     if (P.under !== this.wasUnder) { this.wasUnder = P.under; if (!P.under) { const e = EXITS.slice().sort((a, b) => Math.hypot(a.x - w.pos.x, a.z - w.pos.z) - Math.hypot(b.x - w.pos.x, b.z - w.pos.z))[0]; if (this.war.order === 'withdraw') { this.war.order = 'cover'; front.set({ order: 'cover' }); } for (const s of this.war.men) if (s.side === 'ours' && !s.down && s.away) this.war.emerge(s, e?.id); } }
-    this.gear.quick = this.swift ? 0.28 : 0; if (this.safe || this.swift) this.spare = LOADOUT.map((a) => a.spare);
+    this.gear.quick = this.swift ? 0.15 : 0; if (this.safe || this.swift) this.spare = LOADOUT.map((a) => a.spare);
     if (P.under) for (const r of ROOMS) if (r.id !== 'library0' && Math.hypot(r.x - w.pos.x, r.z - w.pos.z) < 3.6) { let took = false; LOADOUT.forEach((a, i) => { if (this.spare[i]! < a.spare) { this.spare[i] = a.spare; took = true; } }); if (took) { this.audio.mechanism('magIn'); this.say('resupply', 'me'); } }
     // Dark ammunition boxes under cover are found by walking into the two store rooms; nothing is left lying in the streets.
     this.settle();

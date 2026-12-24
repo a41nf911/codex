@@ -57,7 +57,7 @@ export class EquipmentManager {
     if (id === 'zilzal') { this.spun = damp(this.spun, (this.turn * Math.PI) / 3, 16, dt); m.magazine.position.y = -0.026 - out * 0.12; m.magazine.rotation.x = out * 0.4; m.magazine.rotation.z = this.spun; }
     this.trig = damp(this.trig, 0, 9, dt); m.trigger.rotation.x = -this.trig * 0.28;
 
-    this.aim = damp(this.aim, pose === 'aim' && (this.reloading <= 0 || this.quick) ? 1 : 0, pose === 'aim' ? 9 : 12, dt); this.back = damp(this.back, 0, 13, dt); this.rise = damp(this.rise, 0, 7, dt); this.kick = damp(this.kick, 0, 8, dt);
+    this.aim = damp(this.aim, pose === 'aim' && (this.reloading <= 0.18 || this.quick) ? 1 : 0, pose === 'aim' ? 9 : 12, dt); this.back = damp(this.back, 0, 13, dt); this.rise = damp(this.rise, 0, 7, dt); this.kick = damp(this.kick, 0, 8, dt);
     const L = reduced ? 0 : 1; this.lag.x = damp(this.lag.x, clamp(look.x * 1.1, -0.09, 0.09) * L, 9, dt); this.lag.y = damp(this.lag.y, clamp(look.y * 1.1, -0.07, 0.07) * L, 9, dt); this.bob += speed * dt * 4; const bw = Math.min(1, speed) * L;
     let p: [number, number, number] = [0.105, -0.13, 0.23], r: [number, number, number] = [0.02, -0.035, 0.02];
     if (s.compact) { p = id === 'khanjar' ? [0.085, -0.135, 0.36] : id === 'nayzak' ? [0.16, -0.16, 0.42] : s.mounted ? [0.06, -0.17, 0.33] : id === 'burkan' || id === 'sahm' ? [0.12, -0.13, 0.27] : id === 'saiqa' ? [0.125, -0.135, 0.3] : [0.11, -0.145, 0.27]; r = [0.015, s.mounted ? -0.02 : -0.075, 0.03]; }
