@@ -70,6 +70,8 @@ export class Machines implements Hull {
   }
   /** Where the gun sits, high enough to look over its own body. */
   gunAt(m: Machine): Vec3 { return { x: m.p.x, y: m.p.y + (m.kind === 'tank' ? 1.95 : m.kind === 'carrier' ? 2.35 : 2.45), z: m.p.z }; }
+  /** The player is out of sight from now on. */
+  forget() { for (const m of this.list) { m.seen = null; m.sense = 0; } }
   private look(m: Machine) {
     const war = this.war, e = this.gunAt(m), P = war.player, foes = [...(P.under || P.dead || P.hidden ? [] : [{ c: P.chest, eye: P.eye, s: P.speed, q: P.crouch }]), ...war.men.filter((s) => s.side === 'ours' && !s.down && !s.away).map((s) => ({ c: war.chest(s), eye: war.eye(s), s: s.move.speed, q: s.move.crouch }))]; let best = 1e9, at: Vec3 | null = null;
     for (const f of foes) { const d = Math.hypot(f.c.x - e.x, f.c.y - e.y, f.c.z - e.z), off = Math.abs(wrap(Math.atan2(f.c.x - e.x, f.c.z - e.z) - m.yaw - m.aim)); if (d > 62 || d > best || (off > 0.85 && d > 6 && m.sense < 1)) continue; const c = war.town.sees(e, f.c); if (!c && !war.town.sees(e, f.eye)) continue; best = d; at = c ? f.c : f.eye; }
@@ -84,7 +86,7 @@ export class Machines implements Hull {
     if (m.mg <= 0) { if (m.burst <= 0) m.burst = m.kind === 'carrier' ? 8 : 6; m.burst--; m.mg = m.burst > 0 ? 0.13 : war.rng.range(1.6, 2.8) * ease; if (m.kind === 'carrier') m.kick = 0.5; const d = dir(0.032 * ease), a = from(d, m.kind === 'tank' ? 1.2 : 1.9), b = from(d, 80); this.round(m, a, b, d); }
   }
   private round(m: Machine, a: Vec3, b: Vec3, d: Vec3) {
-    const war = this.war, wall = war.town.cast(a, b), man = war.test(a, b, 'army'), P = war.player; let t = wall?.t ?? 1; const me = !P.dead && !P.under ? close(a, b, P.p, P.eye) : null; if (man && man.t < t && !(me && me.d < 0.24 && me.t < man.t)) { war.hit(man.s, 20, man.zone, d, 0.8, man.at, 'army'); t = man.t; } else if (me && me.d < 0.24 && me.t < t) { war.on.hurt(11 * [0.6, 0.95, 1.3][war.level]!, a); t = me.t; } this.on?.shot(m, a, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }); war.hear(a, 50, 'army');
+    const war = this.war, wall = war.town.cast(a, b), man = war.test(a, b, 'army'), P = war.player; let t = wall?.t ?? 1; const me = !P.dead && !P.under && !P.hidden ? close(a, b, P.p, P.eye) : null; if (man && man.t < t && !(me && me.d < 0.24 && me.t < man.t)) { war.hit(man.s, 20, man.zone, d, 0.8, man.at, 'army'); t = man.t; } else if (me && me.d < 0.24 && me.t < t) { war.on.hurt(11 * [0.6, 0.95, 1.3][war.level]!, a); t = me.t; } this.on?.shot(m, a, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t }); war.hear(a, 50, 'army');
   }
   /** Small watcher in the air: it never shoots, it tells the others. */
   private fly(m: Machine, dt: number) {

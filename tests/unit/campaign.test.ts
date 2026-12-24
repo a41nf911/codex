@@ -8,15 +8,16 @@ import { word, WORDS } from '../../src/front/words';
 
 const town = new Town(), ways = new Ways(town), free = { men: 10, cars: 1, drones: 1, team: 2, arms: [0, 1] };
 /** Plays the course with a player who is where the step asks and whose shots never miss: only the rules are on trial. */
-function course(id: MissionId, limit = 400) {
-  const war = new War(town, ways, 7), cars = new Machines(war), said: string[] = [], c = new Campaign(id, 1, { war, cars, say: (k) => said.push(k), spare: () => said.push('spare') }, free), steps: string[] = [], at = (x: number, y: number, z: number) => { war.player = { p: { x, y, z }, eye: { x, y: y + 1.6, z }, chest: { x, y: y + 1.2, z }, speed: 0, crouch: 0, hp: 100, under: y < -1.2, dead: false }; };
-  at(c.begin.x, c.begin.y, c.begin.z); c.start(); let t = 0, wait = 0; for (; t < limit && !c.over; t += 1 / 20) {
+function course(id: MissionId, limit = 400, hidden = false) {
+  const war = new War(town, ways, 7), cars = new Machines(war), said: string[] = [], c = new Campaign(id, 1, { war, cars, say: (k) => said.push(k), spare: () => said.push('spare') }, free), steps: string[] = []; let hurt = 0, found = 0; const at = (x: number, y: number, z: number) => { war.player = { p: { x, y, z }, eye: { x, y: y + 1.6, z }, chest: { x, y: y + 1.2, z }, speed: 0, crouch: 0, hp: 100, under: y < -1.2, dead: false, hidden }; };
+  war.on = { ...war.on, hurt: () => { hurt++; } }; at(c.begin.x, c.begin.y, c.begin.z); c.start(); let t = 0, wait = 0; for (; t < limit && !c.over; t += 1 / 20) {
     const k = c.step?.key ?? ''; if (steps.at(-1) !== k) { steps.push(k); wait = 0; } wait += 1 / 20; war.player.hp = 100; if (wait > 1) { if (k === 'emerge') at(-24, 0.1, 6); else if (k === 'climb_roof') at(-30, 14.1, 14); else if (k === 'hold_post') at(36, 0.2, 31); else if (k === 'withdraw') at(-24.5, -5.2, 0); }
-    if (wait > 2 && k !== 'hold_post') { const s = war.men.find((q) => q.side === 'army' && !q.down); if (s) war.hit(s, 300, 'body', { x: 1, y: 0, z: 0 }, 1, s.p, 'me'); const m = cars.list.find((q) => !q.dead); if (m) cars.hurt(m, 'hull', 'rocket', 9); wait = 1.5; } war.update(1 / 20); cars.update(1 / 20); c.update(1 / 20); }
-  return { c, steps, said, war, t };
+    if (wait > 2 && k !== 'hold_post') { const s = war.men.find((q) => q.side === 'army' && !q.down); if (s) war.hit(s, 300, 'body', { x: 1, y: 0, z: 0 }, 1, s.p, 'me'); const m = cars.list.find((q) => !q.dead); if (m) cars.hurt(m, 'hull', 'rocket', 9); wait = 1.5; } war.update(1 / 20); cars.update(1 / 20); c.update(1 / 20); for (const s of war.men) if (s.foe === -2) found++; }
+  return { hurt, found, c, steps, said, war, t };
 }
 describe('missions', () => {
   for (const id of ['exit', 'roofs', 'convoy', 'district', 'free'] as const) it(`${id} can be finished, with every line written`, () => { const r = course(id); expect(r.c.over).toBe('won'); for (const k of [...r.steps, ...r.said].filter((x) => x && x !== 'spare')) expect(word(k, 'ar').length, k).toBeGreaterThan(0); });
+  for (const id of ['exit', 'roofs', 'convoy', 'district', 'free', 'waves'] as const) it(`${id} runs its course in stealth, and nobody finds or hits the player`, () => { const r = course(id, id === 'waves' ? 200 : 400, true); if (id === 'waves') expect(r.c.wave).toBeGreaterThanOrEqual(3); else expect(r.c.over).toBe('won'); expect(r.found).toBe(0); expect(r.hurt).toBe(0); });
   it('are lost when the player falls', () => { const war = new War(town, ways, 3), c = new Campaign('exit', 1, { war, cars: new Machines(war), say: () => {}, spare: () => {} }, free); c.start(); war.player.dead = true; c.update(0.1); expect(c.over).toBe('lost'); });
   it('training never ends by itself, and brings a new group only when asked', () => { const r = course('train', 120); expect(r.c.over).toBe(null); expect(r.c.clear).toBe(true); const n = r.war.men.length; r.c.more(); expect(r.war.reserve + r.war.alive('army')).toBe(10); for (let i = 0; i < 900; i++) r.war.update(1 / 20); expect(r.war.men.length).toBeGreaterThan(n); expect(r.war.men.slice(0, n).filter((s) => s.side === 'army').every((s) => s.down)).toBe(true); expect(word('train_start', 'ar')).not.toBe(''); });
   for (const id of ['roof', 'window', 'rubble'] as HideId[]) it(`the ${id} hide sees the streets, and nobody finds it however much is fired from it`, () => {

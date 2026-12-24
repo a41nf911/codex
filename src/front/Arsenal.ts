@@ -100,7 +100,7 @@ export class Arsenal {
     for (const f of this.flying) {
       const a = { ...f.pos }; let left = Math.min(dt, 0.1); while (left > 0) { stepProjectile(f, f.spec.shot, { x: 0, z: 0 }, Math.min(left, 1 / 120)); left -= 1 / 120; } const s = this.struck(a, f.pos, f.side === 'army' ? 'army' : 'ours'), v = new Vector3(f.vel.x, f.vel.y, f.vel.z).normalize();
       // A rocket at the player's chest goes off as well.
-      const me = f.side === 'army' && f.spec.launcher && Math.hypot(f.pos.x - eye.x, f.pos.y - eye.y, f.pos.z - eye.z) < 1.1;
+      const me = f.side === 'army' && !this.x.war.player.hidden && f.spec.launcher && Math.hypot(f.pos.x - eye.x, f.pos.y - eye.y, f.pos.z - eye.z) < 1.1;
       if (s || me || f.age > 5) { f.trace.setEnabled(false); f.slug?.setEnabled(false); f.age = 99; if (f.spec.launcher && (s || me)) this.goOff(s, f.arm, v, f.side, f.pos); else if (s) this.land(s, f.arm, v, f.harm * (f.spec.pellets ? clamp(1.25 - f.age * 6, 0.3, 1) : 1), f.side); continue; }
       const p = new Vector3(f.pos.x, f.pos.y, f.pos.z); f.trace.position.copyFrom(p); f.trace.lookAt(p.add(v)); f.trace.setEnabled(f.age > 0.012 && !f.spec.launcher); const w = 1.4 + Vector3.Distance(p, new Vector3(eye.x, eye.y, eye.z)) * 0.03; f.trace.scaling.set(w, w, 1.8); if (f.slug) { f.slug.position.copyFrom(p); f.slug.lookAt(p.add(v)); if ((f.smoke -= dt) <= 0) { f.smoke = 0.02; this.x.fx.smoke(p, f.arm?.raze ? 2.3 : 1.5, v); if (f.arm?.fire) this.x.debris.burst('ember', p, 1, 1, Vector3.Zero(), 0.8, 0.05); } }
     }
