@@ -43,7 +43,7 @@ export function FrontHud() {
     {!map && s.hud && <><Marks /><Objective /><Detection /><HitMark /><Shot />{!h.aiming && <div className="dot" aria-hidden />}
       {h.aiming && <div className="aimbar" dir="ltr"><span>{num(h.zoom, 1)}×</span><i style={{ '--v': h.breath } as React.CSSProperties} /></div>}
       {h.aiming && s.aimRange && <div className={`sight${h.sightOn ? ' on' : ''}`} dir="ltr" role="img" aria-label={`${t('sight_range')} ${num(h.sight)}`} style={{ '--l': `${h.lens * 100}vh`, '--s': s.leftHanded ? 0.4 : -0.4 } as React.CSSProperties}>{h.sight ? num(h.sight) : '---'}<small>m</small></div>}
-      <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr"><small dir="auto">{own ? w(own) : t(spec.id)}</small><b>{h.reloading ? '…' : h.ammo}</b><span>/ {reserve}</span>{spec.auto && <i className={`heat${h.hot ? ' hot' : ''}`} style={{ '--v': h.heat } as React.CSSProperties} />}</div>
+      <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr"><small dir="auto">{own ? w(own) : t(spec.id)}</small><b>{h.reloading ? '…' : h.ammo}</b><span>/ {reserve < 0 ? '∞' : reserve}</span>{spec.auto && <i className={`heat${h.hot ? ' hot' : ''}`} style={{ '--v': h.heat } as React.CSSProperties} />}</div>
       {prompt && (!touch || prompt === 'blocked') && <p className="prompt">{prompt !== 'blocked' && <kbd dir="ltr">{h.input === 'gamepad' ? (h.pad === 'ps' ? '✕' : 'A') : 'F'}</kbd>}{w(prompt)}</p>}
       {quiet && (step === 'train_all' || step === 'snipe_all') && <div className="notice again" role="status">{w('all_down')}<Button kind="primary" onClick={() => g?.more()}>{w('more_men')}</Button></div>}
       {s.hints && <Keys />}</>}

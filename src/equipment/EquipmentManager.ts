@@ -11,6 +11,7 @@ export type Pose = 'hip' | 'aim' | 'lowered' | 'inspect' | 'showroom' | 'hidden'
 
 /** Owns the held equipment: poses, recoil, bolt and reload motion, finishes, and the showroom stand. */
 export class EquipmentManager {
+  /** Seconds a reload takes at most, and no heat, when set. */ quick = 0; /** How long the present reload takes. */ span = 1;
   index = 0; finish = 0; ammo = 0; reloading = 0; cycle = 0; aim = 0; kick = 0; lift = 0;
   yaw = 0.5; pitch = 0.1; dist = 1; autoSpin = true;
   readonly rig: TransformNode;
@@ -42,13 +43,13 @@ export class EquipmentManager {
   muzzle(side = 0): Vector3 { return Vector3.TransformCoordinates(side || !this.spec.launcher?.mouth ? new Vector3(side, 0, this.model.muzzleZ) : new Vector3(...this.spec.launcher.mouth), this.model.root.computeWorldMatrix(true)); }
   /** Where spent cases leave, and which way. */
   port(): { at: Vector3; dir: Vector3 } { const w = this.model.root.computeWorldMatrix(true); return { at: Vector3.TransformCoordinates(new Vector3(0.025, 0.006, 0.05), w), dir: Vector3.TransformNormal(new Vector3(1, 0.7, -0.25), w) }; }
-  reload(): boolean { if (this.reloading > 0 || this.ammo >= this.spec.capacity) return false; this.reloading = this.spec.reload; this.audio.mechanism('magOut'); return true; }
+  reload(): boolean { if (this.reloading > 0 || this.ammo >= this.spec.capacity) return false; this.reloading = this.span = this.quick ? Math.min(this.quick, this.spec.reload) : this.spec.reload; this.audio.mechanism('magOut'); return true; }
 
   update(dt: number, pose: Pose, look: { x: number; y: number }, speed: number, reduced: boolean): void {
-    this.t += dt; const s = this.spec, m = this.model, prevCycle = this.cycle, prevReload = this.reloading; this.carry = this.cycle > 0 && s.auto ? clamp(dt - this.cycle, 0, s.cycle * 0.8) : 0; this.cycle = Math.max(0, this.cycle - dt); this.heat = Math.max(0, this.heat - dt * (this.hot ? 0.34 : this.cycle > 0 ? 0.02 : 0.16)); if (this.hot && this.heat < 0.25) this.hot = false; this.reloading = Math.max(0, this.reloading - dt); this.swap = damp(this.swap, 1, 5, dt);
+    this.t += dt; const s = this.spec, m = this.model, prevCycle = this.cycle, prevReload = this.reloading; this.carry = this.cycle > 0 && s.auto ? clamp(dt - this.cycle, 0, s.cycle * 0.8) : 0; this.cycle = Math.max(0, this.cycle - dt); this.heat = Math.max(0, this.heat - dt * (this.hot ? 0.34 : this.cycle > 0 ? 0.02 : 0.16)); if (this.quick) this.heat = Math.min(this.heat, 0.6); if (this.hot && (this.quick || this.heat < 0.25)) this.hot = false; this.reloading = Math.max(0, this.reloading - dt); this.swap = damp(this.swap, 1, 5, dt);
     const manual = !!s.bolt, f = 1 - this.cycle / s.cycle; const at = (a: number, prev: number, now: number, total: number) => 1 - prev / total < a && 1 - now / total >= a;
     if (prevCycle > 0 && manual) { if (at(0.3, prevCycle, this.cycle, s.cycle)) this.audio.mechanism('open'); if (at(0.66, prevCycle, this.cycle, s.cycle)) this.audio.mechanism('close'); } else if (!s.auto && !s.laser && prevCycle > 0 && at(0.45, prevCycle, this.cycle, s.cycle)) this.audio.mechanism('close');
-    const g = 1 - this.reloading / s.reload; if (prevReload > 0) { if (at(0.62, prevReload, this.reloading, s.reload)) this.audio.mechanism('magIn'); if (at(0.86, prevReload, this.reloading, s.reload)) this.audio.mechanism('close'); if (this.reloading === 0) this.ammo = s.capacity; }
+    const g = 1 - this.reloading / this.span; if (prevReload > 0) { if (at(0.62, prevReload, this.reloading, this.span)) this.audio.mechanism('magIn'); if (at(0.86, prevReload, this.reloading, this.span)) this.audio.mechanism('close'); if (this.reloading === 0) this.ammo = s.capacity; }
 
     // Bolt, magazine and trigger parts.
     let b = this.cycle > 0 ? smoothstep(0.28, 0.46, f) * (1 - smoothstep(0.6, 0.78, f)) : 0, lift = this.cycle > 0 && manual ? smoothstep(0.18, 0.3, f) * (1 - smoothstep(0.78, 0.9, f)) : 0; if (this.reloading > 0) { b = smoothstep(0.02, 0.1, g) * (1 - smoothstep(0.82, 0.9, g)); lift = manual ? b : 0; }
@@ -56,7 +57,7 @@ export class EquipmentManager {
     if (s.id === 'zilzal') { this.spun = damp(this.spun, (this.turn * Math.PI) / 3, 16, dt); m.magazine.position.y = -0.026 - out * 0.12; m.magazine.rotation.x = out * 0.4; m.magazine.rotation.z = this.spun; }
     this.trig = damp(this.trig, 0, 9, dt); m.trigger.rotation.x = -this.trig * 0.28;
 
-    this.aim = damp(this.aim, pose === 'aim' && this.reloading <= 0 ? 1 : 0, pose === 'aim' ? 9 : 12, dt); this.back = damp(this.back, 0, 13, dt); this.rise = damp(this.rise, 0, 7, dt); this.kick = damp(this.kick, 0, 8, dt);
+    this.aim = damp(this.aim, pose === 'aim' && (this.reloading <= 0 || this.quick) ? 1 : 0, pose === 'aim' ? 9 : 12, dt); this.back = damp(this.back, 0, 13, dt); this.rise = damp(this.rise, 0, 7, dt); this.kick = damp(this.kick, 0, 8, dt);
     const L = reduced ? 0 : 1; this.lag.x = damp(this.lag.x, clamp(look.x * 1.1, -0.09, 0.09) * L, 9, dt); this.lag.y = damp(this.lag.y, clamp(look.y * 1.1, -0.07, 0.07) * L, 9, dt); this.bob += speed * dt * 4; const bw = Math.min(1, speed) * L;
     let p: [number, number, number] = [0.105, -0.13, 0.23], r: [number, number, number] = [0.02, -0.035, 0.02];
     if (s.compact) { p = s.id === 'khanjar' ? [0.085, -0.135, 0.36] : s.id === 'nayzak' ? [0.16, -0.16, 0.42] : s.mounted ? [0.06, -0.17, 0.33] : s.id === 'burkan' || s.id === 'sahm' ? [0.12, -0.13, 0.27] : s.id === 'saiqa' ? [0.125, -0.135, 0.3] : [0.11, -0.145, 0.27]; r = [0.015, s.mounted ? -0.02 : -0.075, 0.03]; }

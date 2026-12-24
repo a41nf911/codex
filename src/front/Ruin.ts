@@ -22,14 +22,14 @@ export interface Rubble { town: Town; ways: Ways; view: TownView; war: War; fx: 
  */
 export class Ruin {
   private queue = new Map<number, number>(); private slack = new Map<number, number>(); private piles: Pile[] = []; private spare: InstancedMesh[] = []; private heaps: Mesh[] = []; private quiet = 0; /** Fewer flying pieces and no shaking. */ calm = false; onShake: ((k: number) => void) | null = null; /** A crate, tank or sack wall lost what it stood on. */ onProp: ((i: number) => void) | null = null;
-  private charges: { t: number; p: Vec3; loud: boolean }[] = [];
+  private razed = new Set<number>(); private charges: { t: number; p: Vec3; loud: boolean }[] = [];
   /** Cells that have come down since the round began. */ fallen = 0;
   constructor(scene: Scene, private x: Rubble) {
     const rng = new Rng(31), heap = (n: number, r: number, h: number) => { const b: Bufs = {}; for (let i = 0; i < n; i++) { const a = i * 2.4, d = r * Math.sqrt(i / n), s = 0.24 + 0.34 * rng.next(), k = 0.85 + 0.15 * rng.next(), up = h * (1 - (d / r) ** 1.5) * rng.next(); chunk(b, 'cinder', Math.cos(a) * d, up + s * 0.12, Math.sin(a) * d, i % 4 ? [s, s * 0.75, s * 0.9] : [s * 1.9, s * 0.4, s * 1.4], rng, [0.95 * k, 0.9 * k, 0.83 * k], 0.62 + 0.2 * rng.next()); } return b; };
     [heap(20, 0.95, 0.4), heap(24, 1.15, 0.55), heap(16, 0.8, 0.3)].forEach((b, i) => { const m = x.view.model(`heap${i}`, b); m.receiveShadows = true; m.isVisible = false; this.heaps.push(m); });
     const one: Bufs = {}; chunk(one, 'cinder', 0, 0, 0, [0.42, 0.34, 0.38], rng, [0.95, 0.9, 0.84], 0.8); x.debris.adopt('shardblock', x.view.model('block', one)); void scene;
   }
-  clear() { this.queue.clear(); this.slack.clear(); this.charges = []; for (const p of this.piles) this.put(p); this.piles = []; this.fallen = 0; }
+  clear() { this.queue.clear(); this.slack.clear(); this.charges = []; this.razed.clear(); for (const p of this.piles) this.put(p); this.piles = []; this.fallen = 0; }
   private put(p: Pile) { p.m.setEnabled(false); this.spare.push(p.m); }
 
   /** A shot into a wall. True when it went through. */
@@ -40,8 +40,8 @@ export class Ruin {
   burst(at: Vec3, r: number) { const l = this.x.town.breach(at, r); for (const i of l) { this.x.town.mend(i); this.x.view.sheet(i); } if (!l.length) return; for (const i of l) { this.queue.set(i, 0.14); this.slack.set(i, 3); } this.near(at, r + 1); this.reveal(at, r + 5); }
   /** Brings a whole house down from the ground up, working outwards from the hit. Only the stairs and what holds them stay. */
   raze(at: Vec3): boolean {
-    const h = HOUSES.find((q) => at.x > q.x0 - 1.5 && at.x < q.x1 + 1.5 && at.z > q.z0 - 1.5 && at.z < q.z1 + 1.5 && at.y < q.floors * STOREY + 2); if (!h) return false; const l: Vec3[] = [], W = h.x1 - h.x0, D = h.z1 - h.z0, nx = Math.ceil(W / 4.2), nz = Math.ceil(D / 4.2), stairs = (x: number, z: number) => x < h.x0 + 8.4 && z > h.z1 - 5.6; const add = (x: number, z: number) => { if (!stairs(x, z)) l.push({ x, y: 1.7, z }); };
-    for (let i = 0; i < nx; i++) for (const z of [h.z0 + 0.15, h.z1 - 0.15]) add(h.x0 + ((i + 0.5) * W) / nx, z); for (let i = 0; i < nz; i++) for (const x of [h.x0 + 0.15, h.x1 - 0.15]) add(x, h.z0 + ((i + 0.5) * D) / nz); add(h.x0 + W * 0.56, h.z0 + D * 0.4); l.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z)); this.charges = l.map((p, i) => ({ t: 0.25 + i * 0.13, p, loud: i % 3 === 0 })); return true;
+    const h = HOUSES.find((q) => at.x > q.x0 - 1.5 && at.x < q.x1 + 1.5 && at.z > q.z0 - 1.5 && at.z < q.z1 + 1.5 && at.y < q.floors * STOREY + 2); if (!h) return false; const k = HOUSES.indexOf(h); if (this.razed.has(k)) return false; this.razed.add(k); const l: Vec3[] = [], W = h.x1 - h.x0, D = h.z1 - h.z0, nx = Math.ceil(W / 4.2), nz = Math.ceil(D / 4.2), stairs = (x: number, z: number) => x < h.x0 + 8.4 && z > h.z1 - 5.6; const add = (x: number, z: number) => { if (!stairs(x, z)) l.push({ x, y: 1.7, z }); };
+    for (let i = 0; i < nx; i++) for (const z of [h.z0 + 0.15, h.z1 - 0.15]) add(h.x0 + ((i + 0.5) * W) / nx, z); for (let i = 0; i < nz; i++) for (const x of [h.x0 + 0.15, h.x1 - 0.15]) add(x, h.z0 + ((i + 0.5) * D) / nz); add(h.x0 + W * 0.56, h.z0 + D * 0.4); l.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z)); this.charges = [...this.charges, ...l.map((p, i) => ({ t: 0.25 + i * 0.13, p, loud: i % 3 === 0 }))].sort((a, b) => a.t - b.t); return true;
   }
   private opened(i: number, at: Vec3, r: number, n: number) { const p = new Vector3(at.x, at.y, at.z); this.x.debris.burst('shardblock', p, r > 0.6 ? n : 2, 2.6, new Vector3(0, 1, 0), 0.5, r * 0.6); this.x.debris.burst('stone', p, n, 3, new Vector3(0, 1.4, 0), 1.6, r * 0.5); this.queue.set(i, 0.1); this.slack.set(i, 6); this.near(at, r + 0.4); this.reveal(at, r + 3.5); }
   /** Marks on what is gone go too, and the ways round are looked at again. */

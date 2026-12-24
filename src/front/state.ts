@@ -13,7 +13,7 @@ export interface FreeSetup { men: number; cars: number; drones: number; team: nu
 export interface FrontResult { won: boolean; mission: MissionId; kills: number; cars: number; seconds: number; shots: number; hits: number; wave: number; best: boolean; stars: number }
 export interface FrontState {
   stage: Stage; mission: MissionId; level: Level; free: FreeSetup; map: boolean; done: Partial<Record<MissionId, number>>; bestWave: number; hide: HideId; /** Rounds are played unseen. */ stealth: boolean; /** Weapons taken into the hide. */ kit: number[]; /** Farthest kill from a hide, in metres. */ bestShot: number; /** The last kill from the hide. */ shot: { id: number; m: number; head: boolean; best: boolean } | null;
-  hp: number; under: boolean; ducked: boolean; /** The run button is on. */ dash: boolean; detect: number; spotted: boolean; prompt: null | 'up' | 'down' | 'blocked' | 'supply'; arm: number; arms: number[]; reserve: number;
+  hp: number; under: boolean; ducked: boolean; /** The run button is on. */ dash: boolean; detect: number; spotted: boolean; prompt: null | 'up' | 'down' | 'blocked' | 'supply'; arm: number; arms: number[]; /** Rounds left beside those loaded; below zero they never end. */ reserve: number;
   step: string; count: number; total: number; clock: number; wave: number; left: number; order: Order; team: number; radio: { id: number; who: string; key: string } | null; exits: Record<string, ExitState>; result: FrontResult | null; dark: boolean; /** Nobody left to fight. */ quiet: boolean; /** Exit chosen on the map, to be guided to. */ route: string | null; mark: { id: number; kind: 'hit' | 'down' | 'hull' } | null; hurt: number;
 }
 const KEY = 'prx.front.v1';
