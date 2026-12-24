@@ -5,7 +5,7 @@ export type MissionId = 'exit' | 'roofs' | 'convoy' | 'district' | 'free' | 'wav
 /** Where the hidden sniper lies: a roof, a window, or a heap of rubble. */
 export type HideId = 'roof' | 'window' | 'rubble';
 /** Every weapon of the mode, by its place in the loadout, in the order offered: rifles and automatics, then what opens walls, then light. */
-export const KIT = [1, 0, 5, 7, 2, 13, 14, 3, 9, 8, 10, 4, 6, 12, 11];
+export const KIT = [1, 0, 5, 7, 2, 13, 14, 3, 9, 16, 15, 8, 10, 4, 6, 12, 11];
 export const STORY: MissionId[] = ['exit', 'roofs', 'convoy', 'district'];
 /** What the menus of this mode show while the game itself waits. */
 export type Stage = 'notice' | 'menu' | 'brief' | 'setup';

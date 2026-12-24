@@ -10,7 +10,7 @@ interface Hot { meshes: Map<Skin, Mesh>; stale: boolean; quiet: number; fine: bo
 const HOT = mobile ? 14 : 26;
 /** Draws the town and the tunnels: a dozen blocks, each one mesh per material, redrawn when something in it breaks. */
 export class TownView {
-  readonly casters: Mesh[] = []; private parts: Map<string, Bufs>[] = Array.from({ length: CHUNKS }, () => new Map()); private meshes = new Map<string, Mesh>(); private mats = new Map<Skin, Material>(); private dirty = new Set<number>(); private lit: Map<number, number>[] = []; private bits: Bit[] = []; private hot = new Map<number, Hot>(); private wide = false; private below: Mesh[] = []; private over: Mesh[] = []; corners = 0;
+  readonly casters: Mesh[] = []; private parts: Map<string, Bufs>[] = Array.from({ length: CHUNKS }, () => new Map()); private meshes = new Map<string, Mesh>(); private mats = new Map<Skin, Material>(); private dirty = new Set<number>(); private lit: Map<number, number>[] = []; private bits: Bit[] = []; private hot = new Map<number, Hot>(); private wide = false; private pause = 0; private below: Mesh[] = []; private over: Mesh[] = []; corners = 0;
   constructor(private scene: Scene, private town: Town) {}
   /** The scratched steel of the town, shared with the vehicles. */
   skin(s: Skin) { return this.material(s) as PBRMaterial; }
@@ -54,7 +54,7 @@ export class TownView {
   prop(i: number, on: boolean) { const p = this.town.plan.props[i]!, c = chunkOf(p.x, p.z), id = `p${i}`; if (on === this.parts[c]!.has(id)) return; if (on) this.parts[c]!.set(id, propMesh(this.town, p, i)); else this.parts[c]!.delete(id); this.dirty.add(c); }
   /** One block or one wall a frame, so a big burst never costs more than a blink. */
   update(dt: number) {
-    let n = 1; for (const [i, h] of this.hot) { h.quiet += dt; if (h.stale && n > 0) { n--; this.paint(i, h, true); this.hot.delete(i); this.hot.set(i, h); } } if (n && !this.dirty.size) for (const [i, h] of this.hot) if (!h.fine && h.quiet > 0.7) { this.paint(i, h, false); n = 0; break; }
+    this.pause -= dt; let n = 1; for (const [i, h] of this.hot) { h.quiet += dt; if (h.stale && n > 0) { n--; this.paint(i, h, true); this.hot.delete(i); this.hot.set(i, h); } } if (n && !this.dirty.size && this.pause <= 0) for (const [i, h] of this.hot) if (!h.fine && h.quiet > 0.7) { this.paint(i, h, false); n = 0; this.pause = 0.12; break; }
     if (n && this.hot.size > HOT) for (const [i, h] of this.hot) if (h.quiet > 3) { this.cool(i, h); const c = sheetChunk(this.town.plan.sheets[i]!); this.dirty.delete(c); this.redraw(c); break; }
     if (n) for (const c of this.dirty) { this.dirty.delete(c); this.redraw(c); break; }
   }

@@ -86,8 +86,10 @@ export class War {
     if (s.down || s.away) return; if (s.mood === 'fight') { if (!s.fixed) { s.cover = null; s.path = []; this.hide(s); } else { s.up = false; s.peek = this.rng.range(0.8, 1.6); } return; }
     const h = this.player.hidden, p = this.player.p, from = h || this.player.under ? null : p; if (s.shout <= 0 && this.rng.next() < 0.5) { s.shout = 8; this.on.call('what', s); } this.notice(s, h ? this.decoy(s) : from ? { x: at.x + (from.x - at.x) * 0.5, y: at.y, z: at.z + (from.z - at.z) * 0.5 } : at, 3); s.wait = this.rng.range(0.1, 0.5); if (!s.fixed && s.seen) this.hide(s); else s.crouch = 1;
   }
+  /** Out of the fire. */
+  flee(s: Soldier, at: { x: number; z: number }) { if (s.down || s.away) return; if (s.mood === 'calm') s.mood = 'alert'; s.crouch = 0; if (s.fixed || (s.path.length && s.pace > 4)) return; const d = Math.hypot(s.p.x - at.x, s.p.z - at.z) || 1, a = Math.atan2(s.p.x - at.x, s.p.z - at.z) + this.rng.range(-0.5, 0.5), l = Math.max(6, 11 - d); s.cover = null; s.wait = 1; this.go(s, clamp(s.p.x + Math.sin(a) * l, -58, 58), clamp(s.p.z + Math.cos(a) * l, -43, 43), 4.3); }
   /** Masonry on someone. */
-  crushed(s: Soldier, cells: number, flat: boolean) { const c = this.chest(s); this.hit(s, cells * (flat ? 40 : 30), 'body', { x: this.rng.range(-0.3, 0.3), y: -0.6, z: this.rng.range(-0.3, 0.3) }, 1.1, c, 'me'); }
+  crushed(s: Soldier, cells: number, flat: boolean) { const c = this.chest(s); this.hit(s, cells * (flat ? 40 : 30) * (s.side === 'ours' ? 0.3 : 1), 'body', { x: this.rng.range(-0.3, 0.3), y: -0.6, z: this.rng.range(-0.3, 0.3) }, 1.1, c, 'me'); }
   /** The floor under someone is gone. */
   tumble(s: Soldier, drop: number, floor: number) { s.home.y = floor; s.path = []; if (this.hit(s, drop * 44, 'body', { x: this.rng.range(-0.4, 0.4), y: 0.1, z: this.rng.range(-0.4, 0.4) }, 1.2, this.chest(s), 'me')) return; s.fixed = false; s.home.x = s.p.x; s.home.z = s.p.z; s.crouch = 1; }
   /** A burst: hurts everyone it can reach, breaks what is near. The caller handles walls and sound. */

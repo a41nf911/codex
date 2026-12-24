@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { settings } from '../../core/settings';
 import { game } from '../../core/state';
 import { useStore } from '../../core/store';
+import { LOADOUT } from '../../front/Arsenal';
 import { front } from '../../front/state';
 import { useWords } from '../../front/words';
 import { EQUIPMENT } from '../../equipment/catalog';
@@ -36,13 +37,13 @@ function Keys() {
   return <ul className="hints">{rows.map(([a, b]) => <li key={a}><kbd dir="ltr">{a}</kbd>{b}</li>)}</ul>;
 }
 export function FrontHud() {
-  const g = useFront(), quiet = useStore(front, (f) => f.quiet), step = useStore(front, (f) => f.step), t = useT(), w = useWords(), s = useStore(settings, (x) => x), h = useStore(game, (x) => x), map = useStore(front, (f) => f.map), hp = useStore(front, (f) => f.hp), prompt = useStore(front, (f) => f.prompt), reserve = useStore(front, (f) => f.reserve), hurt = useStore(front, (f) => f.hurt), touch = h.input === 'touch', spec = EQUIPMENT[h.equipment]!;
+  const g = useFront(), quiet = useStore(front, (f) => f.quiet), step = useStore(front, (f) => f.step), t = useT(), w = useWords(), s = useStore(settings, (x) => x), h = useStore(game, (x) => x), map = useStore(front, (f) => f.map), hp = useStore(front, (f) => f.hp), prompt = useStore(front, (f) => f.prompt), reserve = useStore(front, (f) => f.reserve), hurt = useStore(front, (f) => f.hurt), touch = h.input === 'touch', spec = EQUIPMENT[h.equipment]!, own = LOADOUT[useStore(front, (f) => f.arm)]?.name;
   return <div className="hud front"><div className="wound" style={{ opacity: Math.max(0, 1 - hp / 62) * 0.9 }} aria-hidden />{hurt > 0 && <div className="flash" key={hurt} aria-hidden />}
     {map ? <TunnelMap /> : touch && <FrontTouch />}
     {!map && s.hud && <><Marks /><Objective /><Detection /><HitMark /><Shot />{!h.aiming && <div className="dot" aria-hidden />}
       {h.aiming && <div className="aimbar" dir="ltr"><span>{num(h.zoom, 1)}×</span><i style={{ '--v': h.breath } as React.CSSProperties} /></div>}
       {h.aiming && s.aimRange && <div className={`sight${h.sightOn ? ' on' : ''}`} dir="ltr" role="img" aria-label={`${t('sight_range')} ${num(h.sight)}`} style={{ '--l': `${h.lens * 100}vh`, '--s': s.leftHanded ? 0.4 : -0.4 } as React.CSSProperties}>{h.sight ? num(h.sight) : '---'}<small>m</small></div>}
-      <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr"><small dir="auto">{t(spec.id)}</small><b>{h.reloading ? '…' : h.ammo}</b><span>/ {reserve}</span>{spec.auto && <i className={`heat${h.hot ? ' hot' : ''}`} style={{ '--v': h.heat } as React.CSSProperties} />}</div>
+      <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr"><small dir="auto">{own ? w(own) : t(spec.id)}</small><b>{h.reloading ? '…' : h.ammo}</b><span>/ {reserve}</span>{spec.auto && <i className={`heat${h.hot ? ' hot' : ''}`} style={{ '--v': h.heat } as React.CSSProperties} />}</div>
       {prompt && (!touch || prompt === 'blocked') && <p className="prompt">{prompt !== 'blocked' && <kbd dir="ltr">{h.input === 'gamepad' ? (h.pad === 'ps' ? '✕' : 'A') : 'F'}</kbd>}{w(prompt)}</p>}
       {quiet && (step === 'train_all' || step === 'snipe_all') && <div className="notice again" role="status">{w('all_down')}<Button kind="primary" onClick={() => g?.more()}>{w('more_men')}</Button></div>}
       {s.hints && <Keys />}</>}

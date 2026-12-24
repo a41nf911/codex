@@ -182,6 +182,8 @@ export class AudioManager {
   answer(p: SoundProfile, from: Vec3) { const k = { crack: 0.3, heavy: 0.55, thump: 0.3, lob: 0.2, scatter: 0.36, nova: 0.4, beam: 0.18 }[p as string]; if (k) this.echo(from, from, k, 0.5); }
   /** Dry boards splitting, then prop coins on stone. */
   /** A body coming to the ground. */
+  /** Fire feeding on something: a low flutter and a few snaps. */
+  crackle(p: Vec3, from: Vec3, k: number) { if (!this.ctx || Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z) > 70) return; const t = this.ctx.currentTime, o = this.at(p, 7, 0.9); this.burst(o, t, 0.24, 0.1 + 0.12 * k, 'lowpass', 520, 260, 0.5, 0.08, this.pink); if (Math.random() < 0.55) this.burst(o, t + Math.random() * 0.12, 0.015, 0.3, 'bandpass', 1800 + Math.random() * 2400, 1500, 2); }
   /** Masonry coming down: a low roll under the clatter of blocks. */
   crumble(p: Vec3, from: Vec3, k: number) { if (!this.ctx) return; const t = this.ctx.currentTime + Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z) / 343, o = this.at(p, 40, 0.9); this.burst(o, t, 0.7 + k * 0.6, 0.34 + 0.3 * k, 'lowpass', 420, 90, 0.6, 0.05, this.pink); for (let i = 0; i < 3; i++) { const s = t + 0.05 + Math.random() * 0.4; this.burst(o, s, 0.08 + Math.random() * 0.08, 0.3 * (0.5 + k), 'bandpass', 500 + Math.random() * 1300, 260, 1.1, 0.003); } }
   thud(p: Vec3, from: Vec3, heavy: boolean) { if (!this.ctx) return; const t = this.ctx.currentTime + Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z) / 343, o = this.at(p, 26, 0.8), k = heavy ? 1 : 0.65; this.tone(o, t, 0.2, 0.7 * k, heavy ? 92 : 120, 40); this.burst(o, t, 0.16, 0.5 * k, 'lowpass', 700, 130, 0.6, 0.004); this.burst(o, t + 0.05, 0.4, 0.12 * k, 'bandpass', 1500, 700, 0.7, 0.05, this.pink); }

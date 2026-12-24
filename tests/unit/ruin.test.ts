@@ -4,6 +4,7 @@ import { Campaign } from '../../src/front/Campaign';
 import { EXITS, HOUSES, STOREY, Town, Ways } from '../../src/front/plan';
 import { LOADOUT } from '../../src/front/Arsenal';
 import { KIT } from '../../src/front/state';
+import { Blaze } from '../../src/front/Blaze';
 import { War } from '../../src/front/War';
 
 const town = new Town(), sheets = town.plan.sheets, S = sheets.findIndex((s) => s.of === 1 && s.role === 's'), wall = sheets[S]!;
@@ -37,4 +38,11 @@ describe('soldiers behind walls', () => {
   it('notice when the wall is gone, and fall with the floor', () => {
     town.reset(); const war = new War(town, new Ways(town), 3); war.player.under = false; war.player.p = { x: -30, y: 0, z: 0 }; const a = war.add('army', 'guard', -30, 11), b = war.add('army', 'guard', -30, 11, { y: STOREY + 0.2, fixed: true }); war.exposed(a, { x: -30, y: 1, z: 9 }); expect(a.mood).toBe('alert'); expect(a.path.length + (a.cover ? 1 : 0)).toBeGreaterThan(0); war.tumble(b, STOREY, 0.1); expect(b.down).toBe(true);
   });
+});
+describe('fire on the ground', () => {
+  const run = (b: Blaze, n: number, each = () => {}) => { for (let i = 0; i < n; i++) { b.update(1 / 20); each(); } };
+  it('burns those who stand in it, spreads a little, spares the team, and goes out', () => {
+    town.reset(); const war = new War(town, new Ways(town), 3), b = new Blaze(town, war); war.player.under = true; const a = war.add('army', 'guard', -10, 2, { fixed: true }), c = war.add('army', 'guard', 12, 2), m = war.add('ours', 'assault', -10.5, 1.4, { fixed: true }), hp = m.hp; b.light({ x: -10, y: 0.2, z: 2 }, 4.6, 16); const n = b.patches.length; expect(n).toBeGreaterThan(8); let most = n; run(b, 100, () => (most = Math.max(most, b.patches.length))); expect(most).toBeLessThanOrEqual(b.most); expect(a.down).toBe(true); expect(c.hp).toBe(100); expect(m.hp).toBe(hp); run(b, 420); expect(b.patches.length).toBe(0);
+  });
+  it('does not pass through a wall, nor burn in the tunnels', () => { town.reset(); const war = new War(town, new Ways(town), 3), b = new Blaze(town, war); b.light({ x: solid.x, y: 0.3, z: solid.z - 0.6 }, 2, 12); run(b, 60); expect(b.patches.some((p) => p.z < solid.z)).toBe(true); expect(b.patches.some((p) => p.z > solid.z + 0.3 && Math.abs(p.x - solid.x) < 1)).toBe(false); b.clear(); b.light({ x: -28.5, y: -4.5, z: -13 }, 4, 12); expect(b.patches.length).toBe(0); });
 });

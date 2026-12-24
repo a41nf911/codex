@@ -43,7 +43,7 @@ export function FrontTouch({ edit = false, onDone }: { edit?: boolean; onDone?: 
     {!still && btn('run', w('run'), { down: () => g?.toggleRun() }, dash, true)}
     {!still && btn('map', w('map'), { down: () => g?.toggleMap() })}{btn('pause', t('pause'), { down: () => g?.input.touchAct('pause') })}
     {menu && !edit && <div className={`devmenu ${flip ? 'l' : ''}`} onPointerDown={(e) => e.stopPropagation()}>{ORDERS.map((o) => <button type="button" key={o} aria-pressed={o === order} onClick={() => { setMenu(false); g?.order(o); }}>{w(`o_${o}`)}</button>)}</div>}
-    {rack && list && !edit && <div className={`devmenu guns ${flip ? 'l' : ''}`} onPointerDown={(e) => e.stopPropagation()}>{arms.map((i) => <button type="button" key={i} aria-pressed={i === arm} onClick={() => { setRack(false); g?.arm(i); }}>{t(EQUIPMENT[LOADOUT[i]!.index]!.id)}</button>)}</div>}
+    {rack && list && !edit && <div className={`devmenu guns ${flip ? 'l' : ''}`} onPointerDown={(e) => e.stopPropagation()}>{arms.map((i) => <button type="button" key={i} aria-pressed={i === arm} onClick={() => { setRack(false); g?.arm(i); }}>{LOADOUT[i]!.name ? w(LOADOUT[i]!.name) : t(EQUIPMENT[LOADOUT[i]!.index]!.id)}</button>)}</div>}
     {edit && <div className="editbar"><p>{t('edit_hint')}</p><Button onClick={() => { const l = { ...settings.get().layout }; for (const k of Object.keys(BASE) as Id[]) delete l[`front-${k}`]; setS({ layout: l }); }}>{t('reset_layout')}</Button><Button kind="primary" onClick={() => onDone?.()}>{t('done')}</Button></div>}
   </div>;
 }
