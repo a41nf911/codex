@@ -27,7 +27,7 @@ export interface Soldier {
   /** Below ground and out of the scene. */ away: boolean; climb: number; climbing: Exit | null;
   down: boolean; downAt: number; vel: Vec3; tip: number; tipTo: number; spin: number; spinV: number; settled: boolean; gone: Set<number>; parts: (Part | null)[]; bleed: number; blown: boolean;
 }
-export interface Player { p: Vec3; eye: Vec3; chest: Vec3; speed: number; crouch: number; hp: number; under: boolean; dead: boolean }
+export interface Player { p: Vec3; eye: Vec3; chest: Vec3; speed: number; crouch: number; hp: number; under: boolean; dead: boolean; /** Never found, whatever they hear: the hidden sniper. */ hidden?: boolean }
 export interface Strike { s: Soldier; zone: Zone; t: number; at: Vec3 }
 /** Things a shot or a burst can hurt that are not people. */
 export interface Hull { test(a: Vec3, b: Vec3): { t: number; at: Vec3; n: Vec3; hurt: (harm: number, kind: Harm) => void } | null; blast(at: Vec3, r: number, power: number): void; block?: (a: Vec3, b: Vec3) => boolean }
@@ -74,7 +74,7 @@ export class War {
   }
   /** Hurts one soldier. Returns true when that brought them down. */
   hit(s: Soldier, harm: number, zone: Zone, dir: Vec3, force: number, at: Vec3, by: Side | 'me' | null): boolean {
-    if (s.down) return false; s.hp -= harm * (zone === 'head' ? 3.4 : zone === 'body' ? 1 : zone === 'arm' ? 0.55 : 0.65); s.move.lean = 0.12; if (s.hp > 0) { this.on.cry(s, 'hurt'); this.on.fall(s, dir, Math.min(force, 0.8), at, zone, false); if (by !== null && s.mood !== 'fight') this.notice(s, { x: at.x - dir.x * 14, y: at.y, z: at.z - dir.z * 14 }, 5); if (this.rng.next() < 0.6) s.crouch = 1; return false; }
+    if (s.down) return false; s.hp -= harm * (zone === 'head' ? 3.4 : zone === 'body' ? 1 : zone === 'arm' ? 0.55 : 0.65); s.move.lean = 0.12; if (s.hp > 0) { this.on.cry(s, 'hurt'); this.on.fall(s, dir, Math.min(force, 0.8), at, zone, false); if (by !== null && s.mood !== 'fight') { if (this.player.hidden) this.notice(s, this.decoy(s), 4); else this.notice(s, { x: at.x - dir.x * 14, y: at.y, z: at.z - dir.z * 14 }, 5); } if (this.rng.next() < 0.6) s.crouch = 1; return false; }
     const apart = force >= 5 && (zone === 'body' || zone === 'head'); this.drop(s, dir, force, at, zone, apart); return true;
   }
   private drop(s: Soldier, dir: Vec3, force: number, at: Vec3, zone: Zone, apart: boolean) {
@@ -91,6 +91,10 @@ export class War {
   /* ----- noticing ----- */
   /** A sound in the open. Only those near enough look round, and only roughly the right way. */
   hear(at: Vec3, loud: number, side: Side | null) { for (const s of this.men) { if (s.down || s.away || s.side === side) continue; const d = Math.hypot(s.p.x - at.x, s.p.y - at.y, s.p.z - at.z); if (d > loud) continue; if (s.mood === 'fight' && this.time - s.seenAt < 3) continue; if (d > 24 && this.rng.next() < 0.35) continue; this.notice(s, at, 1.5 + d * 0.13); } }
+  /** Where they think a hidden shot came from: somewhere about them, never the hide. */
+  decoy(near: { p: Vec3 }): Vec3 { const p = this.player.p, a = this.rng.range(0, 6.28), d = this.rng.range(12, 20); let x = near.p.x + Math.cos(a) * d, z = near.p.z + Math.sin(a) * d; if (Math.hypot(x - p.x, z - p.z) < 16) { x = 2 * near.p.x - x; z = 2 * near.p.z - z; } return { x, y: 1.2, z }; }
+  /** The crack of a hidden shot: everyone in earshot looks for it in a different place. */
+  crack(loud: number) { for (const s of this.men) if (!s.down && !s.away && s.side === 'army' && s.mood === 'calm' && dist(s.p, this.player.p) < loud) this.notice(s, this.decoy(s), 4); }
   /** Something happened there: go and see. */
   notice(s: Soldier, at: Vec3, err: number) {
     if (s.down || s.away) return; const a = this.rng.range(0, 6.28), e = this.rng.range(0.2, 1) * err; s.seen = { x: clamp(at.x + Math.cos(a) * e, -TOWN.x, TOWN.x), y: at.y, z: clamp(at.z + Math.sin(a) * e, -TOWN.z, TOWN.z) }; s.seenAt = this.time - 2; if (s.mood === 'calm' || s.mood === 'watch' || s.mood === 'search') { if (s.side === 'army' && s.mood === 'calm' && s.shout <= 0) { s.shout = 8; this.on.call('what', s); } s.mood = 'alert'; s.path = []; s.wait = this.rng.range(0.3, 1.1); if (s.exit) { this.watch.delete(s.exit); if (this.exits.get(s.exit) === 'watched') this.mark(s.exit, 'safe'); s.exit = null; } } this.alarm = Math.max(this.alarm, 0.4);
@@ -98,7 +102,7 @@ export class War {
   private mark(id: string, st: ExitState) { if (this.exits.get(id) === st) return; this.exits.set(id, st); this.on.exit(id, st); }
   block(id: string) { this.mark(id, 'blocked'); }
   /** Everyone on the other side that could be looked at. -2 is the player. */
-  private foes(s: Soldier): { id: number; eye: Vec3; chest: Vec3; speed: number; crouch: number }[] { const out = []; if (s.side === 'army' && !this.player.under && !this.player.dead) out.push({ id: -2, eye: this.player.eye, chest: this.player.chest, speed: this.player.speed, crouch: this.player.crouch }); for (const q of this.men) if (q.side !== s.side && !q.down && !q.away) out.push({ id: q.id, eye: this.eye(q), chest: this.chest(q), speed: q.move.speed, crouch: q.move.crouch }); return out; }
+  private foes(s: Soldier): { id: number; eye: Vec3; chest: Vec3; speed: number; crouch: number }[] { const out = []; if (s.side === 'army' && !this.player.under && !this.player.dead && !this.player.hidden) out.push({ id: -2, eye: this.player.eye, chest: this.player.chest, speed: this.player.speed, crouch: this.player.crouch }); for (const q of this.men) if (q.side !== s.side && !q.down && !q.away) out.push({ id: q.id, eye: this.eye(q), chest: this.chest(q), speed: q.move.speed, crouch: q.move.crouch }); return out; }
   private look(s: Soldier, dt: number) {
     const e = this.eye(s), L = LEVELS[this.level], A = ARMS[s.role], keen = s.mood === 'calm' ? 1 : 1.9; let got = 0, best = -1, score = 0, chest: Vec3 | null = null; const list = this.foes(s).sort((a, b) => dist(a.eye, s.p) - dist(b.eye, s.p)).slice(0, 5);
     for (const f of list) {
@@ -126,6 +130,7 @@ export class War {
     }
     // Alert or searching: walk over, look about, then widen the search.
     if (s.path.length) return; if ((s.wait -= 0.2) > 0) return; if (!s.seen) { s.mood = 'calm'; return; } const d = dist(s.p, s.seen); if (s.fixed) { if (ago > 9) { s.mood = 'calm'; } return; }
+    if (s.mood === 'alert' && this.player.hidden && s.tries === 0) { s.tries = 1; this.hide(s); s.wait = r.range(1.6, 3.6); return; }
     if (s.mood === 'alert') { if (d > 2.2 && s.tries < 2) { s.tries++; if (!this.go(s, s.seen.x, s.seen.z, 2.1)) s.tries = 2; return; } s.mood = 'search'; s.tries = 0; s.wait = r.range(1.5, 3); return; }
     if (s.tries === 0 && this.lost && this.time - this.lost.t < 70) { const l = this.lost, e = EXITS.filter((q) => this.exits.get(q.id) === 'safe' && !this.watch.has(q.id) && dist(q, l.p) < 7 && dist(q, s.p) < 45)[0]; if (e) { s.exit = e.id; s.mood = 'watch'; this.watch.set(e.id, 0); const k = this.ways.settle(e.x - Math.sin(e.yaw) * 3.4, e.z - Math.cos(e.yaw) * 3.4), c = k >= 0 ? this.ways.spot(k) : e; this.go(s, c.x, c.z, 2.1); return; } }
     if (s.tries++ < 3) { const a = r.range(0, 6.28), q = r.range(4, 13); this.go(s, clamp(s.seen.x + Math.cos(a) * q, -58, 58), clamp(s.seen.z + Math.sin(a) * q, -43, 43), 1.7); s.wait = r.range(1.5, 3.5); return; } s.mood = 'calm'; s.sense = 0; s.tries = 0; s.path = [];
@@ -140,7 +145,7 @@ export class War {
   private walk(s: Soldier, dt: number) {
     const m = s.move, p = s.p; m.t += dt; let want = 0, face: number | null = null; const near = s.path[0];
     if (near) { const q = s.path[0]!, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d < (s.path.length > 1 ? 0.55 : 0.3)) s.path.shift(); else { want = s.pace * (s.side === 'ours' ? 1.3 : 1); face = Math.atan2(dx, dz); const o = { x: p.x, z: p.z }, v = m.speed; p.x += (dx / d) * v * dt; p.z += (dz / d) * v * dt; for (const o2 of this.men) { if (o2 === s || o2.down || o2.away) continue; const ax = p.x - o2.p.x, az = p.z - o2.p.z, l = Math.hypot(ax, az); if (l < 0.75 && l > 1e-3) { p.x += (ax / l) * (0.75 - l) * 0.35; p.z += (az / l) * (0.75 - l) * 0.35; } } this.town.push(p, 0.3, 1.7); if (Math.hypot(p.x - o.x, p.z - o.z) < v * dt * 0.3) { s.stuck += dt; if (s.stuck > 0.9) { s.path = []; s.cover = null; s.stuck = 0; } } else s.stuck = 0; } }
-    if (!s.path.length && s.mood === 'fight' && s.cover) { s.peek -= dt; if (s.peek <= 0) { s.up = !s.up; s.peek = s.up ? this.rng.range(1.6, 3) : this.rng.range(0.9, 2.1); if (s.up) s.tries++; else if (s.tries > 3 && !s.clearShot) { s.tries = 0; s.cover = null; } } s.crouch = s.up ? 0 : 1; } else if (s.mood === 'fight' && s.fixed) { s.peek -= dt; if (s.peek <= 0) { s.up = !s.up; s.peek = s.up ? this.rng.range(2, 4) : this.rng.range(1, 2.2); } s.crouch = s.up ? 0 : 1; } else if (s.path.length) s.crouch = 0; else if (s.mood !== 'fight') s.crouch = s.mood === 'watch' ? 1 : 0;
+    if (!s.path.length && s.mood === 'fight' && s.cover) { s.peek -= dt; if (s.peek <= 0) { s.up = !s.up; s.peek = s.up ? this.rng.range(1.6, 3) : this.rng.range(0.9, 2.1); if (s.up) s.tries++; else if (s.tries > 3 && !s.clearShot) { s.tries = 0; s.cover = null; } } s.crouch = s.up ? 0 : 1; } else if (s.mood === 'fight' && s.fixed) { s.peek -= dt; if (s.peek <= 0) { s.up = !s.up; s.peek = s.up ? this.rng.range(2, 4) : this.rng.range(1, 2.2); } s.crouch = s.up ? 0 : 1; } else if (s.path.length) s.crouch = 0; else if (s.mood !== 'fight') s.crouch = s.mood === 'watch' || (s.mood === 'alert' && !!s.cover && !!this.player.hidden) ? 1 : 0;
     m.speed = damp(m.speed, want, want > m.speed ? 4 : 7, dt); if (m.speed < 0.04) m.speed = 0; const was = Math.floor(m.phase * 2); m.phase += (m.speed / (m.speed > 2.4 ? 2.1 : 1.35)) * dt; if (Math.floor(m.phase * 2) !== was && m.speed > 0.4) this.on.step(s); m.crouch = damp(m.crouch, s.crouch, 6, dt); m.lean = damp(m.lean, m.speed > 2.4 ? 0.2 : 0, 5, dt);
     const aimed = s.seen && (s.mood === 'fight' || (s.mood === 'alert' && !s.path.length)); if (aimed && (s.clearShot || !s.path.length)) face = Math.atan2(s.seen!.x - p.x, s.seen!.z - p.z); else if (s.mood === 'watch' && !s.path.length && s.exit) { const e = EXITS.find((q) => q.id === s.exit)!; face = Math.atan2(e.x - p.x, e.z - p.z); } else if (face === null) face = s.mood === 'calm' && (s.fixed || !s.route.length) ? s.home.yaw + 0.5 * Math.sin(m.t * 0.35 + m.odd) : s.yaw + (s.mood === 'search' || s.mood === 'alert' ? Math.sin(m.t * 0.9 + m.odd) * 0.6 * dt * 3 : 0);
     s.yaw = wrap(s.yaw + clamp(wrap(face - s.yaw), -1, 1) * Math.min(1, dt * (s.mood === 'fight' ? 9 : 4.5))); m.look = damp(m.look, s.mood === 'fight' ? 0 : 0.5 * Math.sin(m.t * 0.7 + m.odd), 3, dt); const ready = s.mood === 'fight' || s.mood === 'watch' ? (m.speed > 2.6 && !s.clearShot ? 0.25 : 1) : s.mood === 'calm' ? 0 : 0.55; s.bear.ready = damp(s.bear.ready, ready, 7, dt); const up = aimed ? Math.atan2(s.seen!.y - (p.y + lerp(1.5, 0.95, m.crouch)), dist(p, s.seen!)) : 0; s.bear.aim = damp(s.bear.aim, clamp(up, -0.9, 0.9), 8, dt); s.bear.kick = damp(s.bear.kick, 0, 14, dt);
@@ -163,7 +168,7 @@ export class War {
   static readonly GATES = [{ x: -58, z: 0 }, { x: 58, z: -2 }, { x: 0, z: 43 }, { x: 2, z: -43 }];
   private arrive(dt: number) {
     if (this.reserve <= 0 || (this.nextIn -= dt) > 0) return; this.nextIn = this.alarm > 0.5 ? 9 : 16; let up = 0; for (const s of this.men) if (s.side === 'army' && !s.down) up++; if (up >= this.want) return; const p = this.player.p, g = War.GATES.map((q) => ({ q, d: dist(q, p) })).filter((q) => q.d > 26 && !this.town.sees({ x: q.q.x, y: 1.6, z: q.q.z }, this.player.eye)).sort((a, b) => a.d - b.d)[0]?.q ?? War.GATES.map((q) => ({ q, d: dist(q, p) })).sort((a, b) => b.d - a.d)[0]!.q;
-    const n = Math.min(3, this.reserve, this.want - up); for (let i = 0; i < n; i++) { this.reserve--; const s = this.add('army', i === 0 && this.rng.next() < 0.3 ? 'gunner' : 'patrol', g.x + this.rng.range(-1.8, 1.8), g.z + this.rng.range(-1.8, 1.8), { route: [...ROUTES[this.rng.int(ROUTES.length)]!] }); if (this.alarm > 0.3 && !this.player.under) this.notice(s, this.player.p, 14); } this.on.call('more', null);
+    const n = Math.min(3, this.reserve, this.want - up); for (let i = 0; i < n; i++) { this.reserve--; const s = this.add('army', i === 0 && this.rng.next() < 0.3 ? 'gunner' : 'patrol', g.x + this.rng.range(-1.8, 1.8), g.z + this.rng.range(-1.8, 1.8), { route: [...ROUTES[this.rng.int(ROUTES.length)]!] }); if (this.alarm > 0.3 && !this.player.under && !this.player.hidden) this.notice(s, this.player.p, 14); } this.on.call('more', null);
   }
   /** Teammates keep near the player, press on, hold, or go back below. True when that settles the moment. */
   private follow(s: Soldier): boolean {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { Campaign } from '../../src/front/Campaign';
+import { Campaign, HIDES } from '../../src/front/Campaign';
 import { Machines } from '../../src/front/Machines';
 import { EXITS, LINKS, NODES, Town, tunnelWay, Ways } from '../../src/front/plan';
-import type { MissionId } from '../../src/front/state';
+import type { HideId, MissionId } from '../../src/front/state';
 import { War } from '../../src/front/War';
 import { word, WORDS } from '../../src/front/words';
 
@@ -19,6 +19,13 @@ describe('missions', () => {
   for (const id of ['exit', 'roofs', 'convoy', 'district', 'free'] as const) it(`${id} can be finished, with every line written`, () => { const r = course(id); expect(r.c.over).toBe('won'); for (const k of [...r.steps, ...r.said].filter((x) => x && x !== 'spare')) expect(word(k, 'ar').length, k).toBeGreaterThan(0); });
   it('are lost when the player falls', () => { const war = new War(town, ways, 3), c = new Campaign('exit', 1, { war, cars: new Machines(war), say: () => {}, spare: () => {} }, free); c.start(); war.player.dead = true; c.update(0.1); expect(c.over).toBe('lost'); });
   it('training never ends by itself, and brings a new group only when asked', () => { const r = course('train', 120); expect(r.c.over).toBe(null); expect(r.c.clear).toBe(true); const n = r.war.men.length; r.c.more(); expect(r.war.reserve).toBe(10); for (let i = 0; i < 900; i++) r.war.update(1 / 20); expect(r.war.men.length).toBeGreaterThan(n); expect(r.war.men.slice(0, n).filter((s) => s.side === 'army').every((s) => s.down)).toBe(true); expect(word('train_start', 'ar')).not.toBe(''); });
+  for (const id of ['roof', 'window', 'rubble'] as HideId[]) it(`the ${id} hide sees the streets, and nobody finds it however much is fired from it`, () => {
+    const war = new War(town, ways, 11), cars = new Machines(war), said: string[] = [], c = new Campaign('snipe', 2, { war, cars, say: (k) => said.push(k), spare: () => {} }, { ...free, men: 16 }, id), b = c.begin, h = HIDES[id], y = town.floor(h.x, h.z, h.y), low = { x: h.x, y: y + 1.02, z: h.z }, hurt: number[] = []; expect(b.team).toEqual([]); expect(Math.abs(y - h.y)).toBeLessThan(0.3);
+    war.player = { p: { x: h.x, y, z: h.z }, eye: low, chest: { ...low, y: y + 0.7 }, speed: 0, crouch: 1, hp: 100, under: false, dead: false }; war.on = { ...war.on, hurt: (n) => hurt.push(n) }; c.start(); const seen = new Set<number>(), moods = new Set<string>(); let far = 0, t = 0, ducked = 0;
+    for (; t < 150; t += 1 / 20) { war.update(1 / 20); cars.update(1 / 20); c.update(1 / 20); if (Math.floor(t * 20) % 120 === 0) war.crack(85); for (const s of war.men) { moods.add(s.mood); expect(s.foe).not.toBe(-2); if (s.mood === 'alert' && s.crouch) ducked++; } if (Math.floor(t * 20) % 10 === 0) for (const s of war.men) if (town.sees(low, war.chest(s))) { seen.add(s.id); far = Math.max(far, Math.hypot(s.p.x - h.x, s.p.z - h.z)); } }
+    expect(hurt).toEqual([]); expect(cars.list.every((m) => !m.seen)).toBe(true); expect(moods.has('search')).toBe(true); expect(moods.has('fight')).toBe(false); expect(ducked).toBeGreaterThan(20); expect(seen.size).toBeGreaterThan(9); expect(far).toBeGreaterThan(id === 'rubble' ? 80 : 50); expect(c.over).toBe(null);
+    war.reserve = 0; for (const s of war.men) war.hit(s, 400, 'body', { x: 1, y: 0, z: 0 }, 1, s.p, 'me'); for (const m of cars.list) m.dead = true; expect(c.clear).toBe(true); c.more(); expect(war.reserve).toBe(16); expect(cars.working()).toBeGreaterThan(0); for (const k of said) expect(word(k, 'ar').length, k).toBeGreaterThan(0);
+  });
   it('waves grow, with a rest and fresh ammunition between them', () => { const r = course('waves', 200); expect(r.c.over).toBe(null); expect(r.c.wave).toBeGreaterThanOrEqual(3); expect(r.said).toContain('spare'); });
   it('rooftop marksmen stand on roofs and can be seen from the tall house', () => { const war = new War(town, ways, 3), c = new Campaign('roofs', 1, { war, cars: new Machines(war), say: () => {}, spare: () => {} }, free); c.start(); const l = war.men.filter((s) => s.role === 'sniper' && s.side === 'army'); expect(l.length).toBe(4); for (const s of l) { expect(town.floor(s.p.x, s.p.z, s.p.y + 0.3), `${s.p.x}`).toBeGreaterThan(9.5); let seen = false; for (let x = -38; x <= -21 && !seen; x += 0.5) for (let z = 10; z <= 20 && !seen; z += 0.5) { const y = town.floor(x, z, 14.4); if (y > 9.5 && town.sees({ x, y: y + 1.6, z }, war.chest(s))) seen = true; } expect(seen, `from ${s.p.x},${s.p.z}`).toBe(true); } });
 });

@@ -21,28 +21,30 @@ function Marks() {
   return <div className="fmarks" dir="ltr" aria-hidden><div className="goal" ref={goal} hidden><i /><b><span ref={far} /> {t('units_m')}</b></div><div className="mates" ref={mates}>{[0, 1, 2, 3].map((i) => <i key={i} hidden />)}</div><div className="foes" ref={foes}>{Array.from({ length: 14 }, (_, i) => <i key={i} hidden />)}</div><div className="round" ref={round}>{[0, 1, 2, 3].map((i) => <i key={i} hidden />)}</div><div className="harm" ref={harm}>{[0, 1, 2, 3].map((i) => <i key={i} />)}</div></div>;
 }
 function HitMark() { const m = useStore(front, (f) => f.mark); return m && <svg key={m.id} className={`hitmark ${m.kind}`} viewBox="-20 -20 40 40" aria-hidden><path d="M-15-15l8 8M15-15l-8 8M-15 15l8-8M15 15l-8-8" /></svg>; }
+/** How far the last one was, for a moment. */
+function Shot() { const w = useWords(), t = useT(), s = useStore(front, (f) => f.shot); return s && <p className={`fshot${s.best ? ' best' : ''}`} key={s.id} role="status"><b><span dir="ltr">{num(s.m)}</span> {t('units_m')}</b>{(s.best || s.head) && <span>{w(s.best ? 'farthest' : 'headshot')}</span>}</p>; }
 function Objective() {
   const w = useWords(), f = useStore(front, (x) => x), key = f.step === 'waves' ? 'waves_s' : f.step;
   return <div className="fobj"><strong>{f.step === 'waves' && f.wave > 0 ? <>{w('wave_n')} <span dir="ltr">{f.wave}</span></> : w(key)}</strong>{f.step === 'waves' ? <span>{f.wave === 0 || !f.total ? w('rest') : <><span dir="ltr">{f.total}</span> {w('men')}</>}</span> : f.total > 0 && <span dir="ltr">{f.count}/{f.total}</span>}
-    <div className={`life${f.hp < 35 ? ' low' : ''}`} role="meter" aria-label={w('health')} aria-valuenow={f.hp} aria-valuemin={0} aria-valuemax={100}><Icon n="heart" fill /><i style={{ '--v': f.hp / 100 } as React.CSSProperties} /></div>{f.team > 0 && <small>{w('team')} <span dir="ltr">{f.team}</span> · {w(`o_${f.order}`)}</small>}</div>;
+    {f.step === 'snipe_all' ? <small className="hid"><Icon n="eye" />{w('hidden')}</small> : <div className={`life${f.hp < 35 ? ' low' : ''}`} role="meter" aria-label={w('health')} aria-valuenow={f.hp} aria-valuemin={0} aria-valuemax={100}><Icon n="heart" fill /><i style={{ '--v': f.hp / 100 } as React.CSSProperties} /></div>}{f.team > 0 && <small>{w('team')} <span dir="ltr">{f.team}</span> · {w(`o_${f.order}`)}</small>}</div>;
 }
 function Detection() { const w = useWords(), d = useStore(front, (f) => f.detect), on = useStore(front, (f) => f.spotted); if (!on && d < 0.08) return null; return <div className={`detect${on ? ' on' : ''}`} role="status"><Icon n="eye" />{on ? <span>{w('spotted')}</span> : <i style={{ '--v': d } as React.CSSProperties} />}</div>; }
 function Radio() { const w = useWords(), r = useStore(front, (f) => f.radio); if (!r) return null; return <p className="radio" key={r.id} role="status"><b>{w(r.who)}</b> {w(r.key)}</p>; }
 function Keys() {
-  const w = useWords(), t = useT(), i = useStore(game, (g) => g.input), ps = useStore(game, (g) => g.pad) === 'ps', team = useStore(front, (f) => f.team); if (i === 'touch') return null;
-  const rows: [string, string][] = i === 'gamepad' ? [['✛ ↑', w('map')], ['✛ ↔', w('next_arm')], ...(team ? [['✛ ↓', w('orders')] as [string, string]] : []), [ps ? '○' : 'B', w('crouch')], [ps ? '□' : 'X', t('reload')]] : [['WASD', t('move')], ['Shift', w('run')], ['C', w('crouch')], ['R', t('reload')], ['1-5', w('arms')], ['M', w('map')], ...(team ? [['T', w('orders')] as [string, string]] : []), ['Esc', t('pause')]];
+  const w = useWords(), t = useT(), i = useStore(game, (g) => g.input), ps = useStore(game, (g) => g.pad) === 'ps', still = useStore(front, (f) => f.mission === 'snipe'), team = useStore(front, (f) => f.team); if (i === 'touch') return null;
+  const rows: [string, string][] = still ? (i === 'gamepad' ? [[ps ? '○' : 'B', w('crouch')], [ps ? '□' : 'X', t('reload')]] : [['Shift', t('breath')], ['C', w('crouch')], ['R', t('reload')], ['Esc', t('pause')]]) : i === 'gamepad' ? [['✛ ↑', w('map')], ['✛ ↔', w('next_arm')], ...(team ? [['✛ ↓', w('orders')] as [string, string]] : []), [ps ? '○' : 'B', w('crouch')], [ps ? '□' : 'X', t('reload')]] : [['WASD', t('move')], ['Shift', w('run')], ['C', w('crouch')], ['R', t('reload')], ['1-5', w('arms')], ['M', w('map')], ...(team ? [['T', w('orders')] as [string, string]] : []), ['Esc', t('pause')]];
   return <ul className="hints">{rows.map(([a, b]) => <li key={a}><kbd dir="ltr">{a}</kbd>{b}</li>)}</ul>;
 }
 export function FrontHud() {
   const g = useFront(), quiet = useStore(front, (f) => f.quiet), step = useStore(front, (f) => f.step), t = useT(), w = useWords(), s = useStore(settings, (x) => x), h = useStore(game, (x) => x), map = useStore(front, (f) => f.map), hp = useStore(front, (f) => f.hp), prompt = useStore(front, (f) => f.prompt), reserve = useStore(front, (f) => f.reserve), hurt = useStore(front, (f) => f.hurt), touch = h.input === 'touch', spec = EQUIPMENT[h.equipment]!;
   return <div className="hud front"><div className="wound" style={{ opacity: Math.max(0, 1 - hp / 62) * 0.9 }} aria-hidden />{hurt > 0 && <div className="flash" key={hurt} aria-hidden />}
     {map ? <TunnelMap /> : touch && <FrontTouch />}
-    {!map && s.hud && <><Marks /><Objective /><Detection /><HitMark />{!h.aiming && <div className="dot" aria-hidden />}
+    {!map && s.hud && <><Marks /><Objective /><Detection /><HitMark /><Shot />{!h.aiming && <div className="dot" aria-hidden />}
       {h.aiming && <div className="aimbar" dir="ltr"><span>{num(h.zoom, 1)}×</span><i style={{ '--v': h.breath } as React.CSSProperties} /></div>}
       {h.aiming && s.aimRange && <div className={`sight${h.sightOn ? ' on' : ''}`} dir="ltr" role="img" aria-label={`${t('sight_range')} ${num(h.sight)}`} style={{ '--l': `${h.lens * 100}vh`, '--s': s.leftHanded ? 0.4 : -0.4 } as React.CSSProperties}>{h.sight ? num(h.sight) : '---'}<small>m</small></div>}
       <div className={`hud-br${touch ? ' t' : ''}`} dir="ltr"><small dir="auto">{t(spec.id)}</small><b>{h.reloading ? '…' : h.ammo}</b><span>/ {reserve}</span>{spec.auto && <i className={`heat${h.hot ? ' hot' : ''}`} style={{ '--v': h.heat } as React.CSSProperties} />}</div>
       {prompt && (!touch || prompt === 'blocked') && <p className="prompt">{prompt !== 'blocked' && <kbd dir="ltr">{h.input === 'gamepad' ? (h.pad === 'ps' ? '✕' : 'A') : 'F'}</kbd>}{w(prompt)}</p>}
-      {quiet && step === 'train_all' && <div className="notice again" role="status">{w('all_down')}<Button kind="primary" onClick={() => g?.more()}>{w('more_men')}</Button></div>}
+      {quiet && (step === 'train_all' || step === 'snipe_all') && <div className="notice again" role="status">{w('all_down')}<Button kind="primary" onClick={() => g?.more()}>{w('more_men')}</Button></div>}
       {s.hints && <Keys />}</>}
     {!map && <Radio />}</div>;
 }
