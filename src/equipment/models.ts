@@ -3,7 +3,7 @@ import { noiseTexture } from '../world/noiseTexture';
 import { Color3, Mesh, MeshBuilder, PBRMaterial, Scene, TransformNode } from '../engine/babylon';
 import { Geo, smoothOutline } from '../engine/geo';
 import type { MaterialLibrary } from '../engine/materials';
-import type { EquipmentSpec, Finish } from './catalog';
+import { looks, type EquipmentSpec, type Finish } from './catalog';
 import { buildHeavy, buildStand, type Slot } from './heavyModels';
 import { buildLaser } from './laserModels';
 
@@ -17,6 +17,7 @@ export interface EquipmentModel {
 }
 
 export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialLibrary): EquipmentModel {
+  const shape = looks(spec);
   const root = new TransformNode(`eq:${spec.id}`, scene), body = new TransformNode('body', scene), bolt = new TransformNode('bolt', scene), trigger = new TransformNode('trigger', scene), magazine = new TransformNode('mag', scene);
   body.parent = root; bolt.parent = body; trigger.parent = body; magazine.parent = body;
   const own = (n: string, metal: number, rough: number) => { const m = new PBRMaterial(`${spec.id}:${n}`, scene); m.metallic = metal; m.roughness = rough; return m; };
@@ -36,7 +37,7 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
   if (spec.laser) { const c = spec.laser.tints[spec.laser.tints.length >> 1]!; mats.glow.albedoColor = Color3.Black(); mats.glow.emissiveColor = new Color3(...c).toLinearSpace(); }
   let muzzleZ = 0.7;
 
-  if (spec.id === 'jabal') {
+  if (shape === 'jabal') {
     // Bolt-operated precision frame: long receiver, fluted barrel, adjustable cheek rest.
     S.extrude(smoothOutline([[-0.05, -0.018, 1], [0.36, -0.018, 1], [0.375, -0.032], [0.36, -0.052], [0.2, -0.058], [0.125, -0.06, 1], [0.12, -0.066, 1], [0.012, -0.066, 1], [-0.004, -0.062], [-0.022, -0.078], [-0.046, -0.135], [-0.058, -0.158, 1], [-0.1, -0.15, 1], [-0.092, -0.12], [-0.084, -0.082], [-0.1, -0.064], [-0.16, -0.06], [-0.2, -0.066], [-0.255, -0.112], [-0.385, -0.128, 1], [-0.385, -0.018, 1], [-0.2, -0.016], [-0.1, -0.02]], 5), 0.046, 0.0105);
     A.at(0, -0.001, -0.262).rbox(0.04, 0.034, 0.16, 0.014, 0.012).pop();
@@ -59,7 +60,7 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
     emit(new Geo(6).at(0, -0.086, 0.066, 0.07).rbox(0.024, 0.062, 0.078, 0.005, 0.004).pop().at(0, -0.118, 0.063, 0.07).rbox(0.027, 0.008, 0.083, 0.003, 0.003).pop(), 'accent', magazine);
     emit(new Geo(6, 30).at(0, 0.006, -0.077).lathe([[-0.034, 0], [-0.034, 0.008], [-0.03, 0.0112], [0.0, 0.0112], [0.004, 0.0085], [0.1, 0.0085]], 20).pop()
       .tube([[0.009, 0.004, -0.058], [0.028, -0.004, -0.06], [0.046, -0.02, -0.066]], 0.0042, 10).at(0.0525, -0.0265, -0.0685, 0, 0, 0.9).lathe([[-0.0115, 0], [-0.0115, 0.005], [-0.006, 0.0092], [0.003, 0.0098], [0.0095, 0.006], [0.0115, 0]], 18).pop(), 'steel', bolt);
-  } else if (spec.id === 'falaj') {
+  } else if (shape === 'falaj') {
     // Air-powered sporter: sculpted stock, reservoir under a slim shrouded barrel.
     S.extrude(smoothOutline([[-0.062, -0.022, 1], [0.3, -0.026, 1], [0.322, -0.034], [0.318, -0.05], [0.24, -0.063], [0.1, -0.067], [0.028, -0.067, 1], [-0.012, -0.066], [-0.034, -0.082], [-0.052, -0.12], [-0.066, -0.142, 1], [-0.1, -0.14], [-0.112, -0.118], [-0.112, -0.09], [-0.142, -0.076], [-0.2, -0.082], [-0.3, -0.112], [-0.4, -0.136, 1], [-0.396, -0.022, 1], [-0.34, -0.002], [-0.24, 0.0], [-0.18, -0.014], [-0.13, -0.034], [-0.095, -0.03]], 6), 0.047, 0.0145, 5);
     S.at(0.012, -0.024, -0.285).rbox(0.045, 0.05, 0.15, 0.022, 0.014, 5).pop();
@@ -78,7 +79,7 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
     muzzleZ = 0.565;
     emit(new Geo(6, 30).at(0, 0.0125, 0.052, 0, Math.PI / 2).lathe([[-0.0195, 0], [-0.0195, 0.0145], [0.0195, 0.0145], [0.0195, 0]], 30).pop(), 'accent', magazine);
     emit(new Geo(6, 30).at(0.0195, 0.008, -0.03).rbox(0.006, 0.009, 0.05, 0.003, 0.002).pop().tube([[0.02, 0.008, -0.045], [0.034, 0.006, -0.047], [0.041, 0.002, -0.049]], 0.0036, 10).at(0.0445, -0.0005, -0.05).lathe([[-0.009, 0], [-0.009, 0.0045], [-0.004, 0.0078], [0.004, 0.0078], [0.009, 0.0045], [0.009, 0]], 16).pop(), 'steel', bolt);
-  } else if (spec.id === 'nasim') {
+  } else if (shape === 'nasim') {
     // Compact CO2 carbine: skeleton shoulder rest, slab-sided frame.
     S.extrude(smoothOutline([[-0.075, -0.012, 1], [0.24, -0.016, 1], [0.252, -0.026], [0.244, -0.046], [0.14, -0.054, 1], [0.03, -0.058, 1], [-0.006, -0.056], [-0.022, -0.074], [-0.042, -0.128], [-0.052, -0.146, 1], [-0.09, -0.14, 1], [-0.084, -0.1], [-0.072, -0.066], [-0.078, -0.05]], 5), 0.041, 0.009);
     S.at(0, -0.022, -0.2).rbox(0.03, 0.024, 0.24, 0.01, 0.007).pop(); S.at(0, -0.06, -0.316).rbox(0.034, 0.112, 0.026, 0.01, 0.008).pop(); S.at(0, -0.066, -0.235, 0.36).rbox(0.022, 0.016, 0.15, 0.007, 0.005).pop();
@@ -90,14 +91,14 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
     muzzleZ = 0.434;
     emit(new Geo(6).at(0, -0.092, 0.075, -0.06).rbox(0.024, 0.086, 0.036, 0.006, 0.005).pop().at(0, -0.137, 0.078, -0.06).rbox(0.028, 0.012, 0.044, 0.004, 0.004).pop(), 'accent', magazine);
     emit(new Geo(6).at(0.0195, 0.013, -0.02).rbox(0.007, 0.008, 0.03, 0.003, 0.002).pop().at(0.028, 0.013, -0.028).rbox(0.016, 0.008, 0.01, 0.003, 0.002).pop(), 'steel', bolt);
-  } else muzzleZ = (spec.laser ? buildLaser : buildHeavy)(spec.id, { S, K, A, R, D, B, T, G, bolt, magazine, emit });
+  } else muzzleZ = (spec.laser ? buildLaser : buildHeavy)(shape, { S, K, A, R, D, B, T, G, bolt, magazine, emit });
   // Trigger guard and blade.
-  const gy = { hajar: -0.074, barq: -0.055, shihab: -0.055, nasim: -0.055, khanjar: -0.03, nathr: -0.054, burkan: -0.066, sahm: -0.064, zilzal: -0.056, shuaa: -0.058, wamid: -0.056, saiqa: -0.056, tayf: -0.055 }[spec.id as string] ?? -0.064;
+  const gy = { hajar: -0.074, barq: -0.055, shihab: -0.055, nasim: -0.055, khanjar: -0.03, nathr: -0.054, burkan: -0.066, sahm: -0.064, zilzal: -0.056, shuaa: -0.058, wamid: -0.056, saiqa: -0.056, tayf: -0.055 }[shape as string] ?? -0.064;
   if (!spec.mounted) A.tube([[0, gy, 0.034], [0, gy - 0.018, 0.034], [0, gy - 0.0265, 0.027], [0, gy - 0.028, 0.006], [0, gy - 0.026, -0.014], [0, gy - 0.012, -0.026]], 0.0032, 10);
   trigger.position.set(0, gy + 0.004, 0.008);
   if (!spec.mounted) emit(new Geo(6).tube([[0, 0, 0], [0, -0.008, -0.0028], [0, -0.0155, -0.0022], [0, -0.0215, 0.0022]], 0.0027, 8), 'steel', trigger);
   // Fasteners.
-  if (['jabal', 'falaj', 'nasim'].includes(spec.id)) for (const [y, z] of [[-0.03, 0.1], [-0.035, -0.045], [-0.03, 0.2]] as const) for (const s of [-1, 1]) T.at(s * 0.0236, y, z, 0, Math.PI / 2).lathe([[-0.001, 0.0042], [0.001, 0.0038], [0.001, 0.0022], [-0.0005, 0.0022], [-0.0005, 0]], 14).pop();
+  if (['jabal', 'falaj', 'nasim'].includes(shape)) for (const [y, z] of [[-0.03, 0.1], [-0.035, -0.045], [-0.03, 0.2]] as const) for (const s of [-1, 1]) T.at(s * 0.0236, y, z, 0, Math.PI / 2).lathe([[-0.001, 0.0042], [0.001, 0.0038], [0.001, 0.0022], [-0.0005, 0.0022], [-0.0005, 0]], 14).pop();
 
   // Scope: hollow eyepiece, tube, bell, turrets, rings.
   const Y = SCOPE.y, O = new Geo(6, 30), O2 = new Geo(6, 30), I = new Geo(6);
@@ -133,7 +134,7 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
   const glass = new PBRMaterial('coating', scene); glass.albedoColor = new Color3(0.012, 0.008, 0.02); glass.metallic = 0; glass.roughness = 0.04; glass.clearCoat.isEnabled = true; glass.clearCoat.isTintEnabled = true; glass.clearCoat.tintColor = new Color3(0.75, 0.45, 1); objective.material = glass;
   if (long) all.push(objective); else objective.setEnabled(false);
   // The front end of automatic models warms up with use.
-  let barrel: PBRMaterial | null = null; if (spec.auto && !spec.laser) { barrel = own('barrel', 0.85, 0.42); const g = new Geo(6, 30); g.at(0, 0, muzzleZ - 0.055).lathe(spec.id === 'shihab' ? [[-0.1, 0.0197], [0.03, 0.0197]] : spec.id === 'raad' ? [[-0.42, 0.0299], [-0.14, 0.0282]] : [[-0.115, 0.0099], [-0.003, 0.0097]], 26).pop(); emit(g, 'metal').material = barrel; }
+  let barrel: PBRMaterial | null = null; if (spec.auto && !spec.laser) { barrel = own('barrel', 0.85, 0.42); const g = new Geo(6, 30); g.at(0, 0, muzzleZ - 0.055).lathe(shape === 'shihab' ? [[-0.1, 0.0197], [0.03, 0.0197]] : shape === 'raad' ? [[-0.42, 0.0299], [-0.14, 0.0282]] : [[-0.115, 0.0099], [-0.003, 0.0097]], 26).pop(); emit(g, 'metal').material = barrel; }
   let stand: TransformNode | null = null;
   if (spec.mounted && !spec.launcher) { stand = new TransformNode('stand', scene); const a = new Geo(6, 30), b = new Geo(6, 30); buildStand(a, b); emit(a, 'metal', stand); emit(b, 'dark', stand); }
 

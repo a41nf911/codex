@@ -28,7 +28,7 @@ export const MODES: Record<ModeId, ModeDef> = {
 };
 const SHIFTS: WeatherPreset[] = ['windy', 'cloudy', 'dusty', 'rainy', 'foggy'];
 
-export interface ModeResult { mode: ModeId; score: number; shots: number; hits: number; seconds: number; stars: number; best: boolean; bestScore: number; cleared: boolean }
+export interface ModeResult { mode: ModeId; score: number; shots: number; hits: number; seconds: number; stars: number; best: boolean; bestScore: number; cleared: boolean; /** Played with endless ammunition: not kept as a best. */ eased?: boolean }
 export interface ModeEvent { type: 'weather'; preset: WeatherPreset }
 
 /** Score, clock and finish rules for one run. No rendering, no timers of its own. */

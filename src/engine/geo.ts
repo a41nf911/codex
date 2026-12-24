@@ -163,25 +163,31 @@ export class Geo {
 
   data(): VertexData {
     const t = this.tris, nt = t.length / 9, fn = new Float32Array(nt * 3), cos = Math.cos((this.crease * Math.PI) / 180);
-    const buckets = new Map<string, number[]>(), key = (o: number) => `${Math.round(t[o]! * 2e4)},${Math.round(t[o + 1]! * 2e4)},${Math.round(t[o + 2]! * 2e4)}`;
+    // Corners at the same place get one number, found in two steps so that the keys stay whole numbers.
+    const M = 2 ** 25, half = M / 2, columns = new Map<number, number>(), spots = new Map<number, number>(), buckets: number[][] = [], corner = new Int32Array(nt * 3);
+    const spot = (o: number) => {
+      const a = (Math.round(t[o]! * 2e4) + half) * M + Math.round(t[o + 1]! * 2e4) + half; let c = columns.get(a); if (c === undefined) columns.set(a, (c = columns.size));
+      const b = c * M + Math.round(t[o + 2]! * 2e4) + half; let n = spots.get(b); if (n === undefined) { spots.set(b, (n = spots.size)); buckets.push([]); } return n;
+    };
     for (let i = 0; i < nt; i++) {
       const o = i * 9, ax = t[o + 3]! - t[o]!, ay = t[o + 4]! - t[o + 1]!, az = t[o + 5]! - t[o + 2]!, bx = t[o + 6]! - t[o]!, by = t[o + 7]! - t[o + 1]!, bz = t[o + 8]! - t[o + 2]!;
       const x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx; fn[i * 3] = x; fn[i * 3 + 1] = y; fn[i * 3 + 2] = z;
-      for (let k = 0; k < 3; k++) { const s = key(o + k * 3); const b = buckets.get(s); if (b) b.push(i); else buckets.set(s, [i]); }
+      for (let k = 0; k < 3; k++) { const n = spot(o + k * 3); corner[i * 3 + k] = n; buckets[n]!.push(i); }
     }
-    const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [], seen = new Map<string, number>();
+    const pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [], seen: number[][] = buckets.map(() => []);
     for (let i = 0; i < nt; i++) {
       const o = i * 9, l = Math.hypot(fn[i * 3]!, fn[i * 3 + 1]!, fn[i * 3 + 2]!); if (l < 1e-12) continue;
       const nx = fn[i * 3]! / l, ny = fn[i * 3 + 1]! / l, nz = fn[i * 3 + 2]! / l, ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz), face: number[] = [];
       for (let k = 0; k < 3; k++) {
-        const q = o + k * 3, s = key(q); let x = 0, y = 0, z = 0;
-        for (const j of buckets.get(s)!) { const jl = Math.hypot(fn[j * 3]!, fn[j * 3 + 1]!, fn[j * 3 + 2]!); if (jl > 1e-12 && (fn[j * 3]! * nx + fn[j * 3 + 1]! * ny + fn[j * 3 + 2]! * nz) / jl > cos) { x += fn[j * 3]!; y += fn[j * 3 + 1]!; z += fn[j * 3 + 2]!; } }
+        const q = o + k * 3, s = corner[i * 3 + k]!; let x = 0, y = 0, z = 0;
+        for (const j of buckets[s]!) { const jl = Math.hypot(fn[j * 3]!, fn[j * 3 + 1]!, fn[j * 3 + 2]!); if (jl > 1e-12 && (fn[j * 3]! * nx + fn[j * 3 + 1]! * ny + fn[j * 3 + 2]! * nz) / jl > cos) { x += fn[j * 3]!; y += fn[j * 3 + 1]!; z += fn[j * 3 + 2]!; } }
         const nl = Math.hypot(x, y, z) || 1; x /= nl; y /= nl; z /= nl;
         const px = t[q]!, py = t[q + 1]!, pz = t[q + 2]!, u = this.uvScale;
         const [U, V] = ax >= ay && ax >= az ? [pz * u, py * u] : ay >= az ? [pz * u, px * u] : [px * u, py * u];
-        const id = `${s}|${Math.round(x * 50)},${Math.round(y * 50)},${Math.round(z * 50)}|${Math.round(U * 500)},${Math.round(V * 500)}`;
-        let vi = seen.get(id);
-        if (vi === undefined) { vi = pos.length / 3; seen.set(id, vi); pos.push(px, py, pz); nor.push(x, y, z); uv.push(U, V); }
+        // Shares a vertex already made here when its normal and texture place agree. Kept in fours: vertex, normal, texture across and up.
+        const a = Math.round(x * 50) * 16384 + Math.round(y * 50) * 128 + Math.round(z * 50), ru = Math.round(U * 500), rv = Math.round(V * 500), l2 = seen[s]!; let vi = -1;
+        for (let e = 0; e < l2.length; e += 4) if (l2[e + 1] === a && l2[e + 2] === ru && l2[e + 3] === rv) { vi = l2[e]!; break; }
+        if (vi < 0) { vi = pos.length / 3; l2.push(vi, a, ru, rv); pos.push(px, py, pz); nor.push(x, y, z); uv.push(U, V); }
         face.push(vi);
       }
       idx.push(face[0]!, face[2]!, face[1]!);

@@ -4,6 +4,7 @@
 - **WebGPU** was checked by eye on a software adapter only. Phones use WebGL 2.
 - **Seven environments, one lane.** They share one lane and the same targets; the land, plants, light and weather differ.
 - **Equipment and flight are fictional.** Launcher sights solve their own arc for still air; no value matches a real product.
+- **On the range only the fort breaks apart**, not the shelter, the hall or the land. The first break costs one frame of about 50 ms on the test machine; real phones are not measured.
 - **No hands or body** are shown holding the equipment on the range (Tunnel Front shows them). There is no swimming or free climbing; movement stays inside the range.
 - **Textures are WebP and JPEG, not KTX2**, so they use more graphics memory than compressed textures would.
 - **The richer mountain surface costs more to draw**: about 1.4 times the frame work of the version before it, measured on a software graphics processor. Its cost on a real phone is unmeasured; automatic resolution lowers the picture size if frames run slow.

@@ -3,7 +3,9 @@ import type { ShotTuning } from '../sim/projectile';
 export type SoundProfile = 'crack' | 'air' | 'gas' | 'heavy' | 'mounted' | 'rapid' | 'hush' | 'scatter' | 'sidearm' | 'thump' | 'lob' | 'rocket' | 'mortar' | 'beam' | 'pulse' | 'nova' | 'prism';
 export interface Finish { id: string; stock: 'walnut' | 'polymer'; stockColor: string; metal: string; accent: string }
 export interface EquipmentSpec {
-  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'sahm' | 'nayzak' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf';
+  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'sahm' | 'nayzak' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf' | 'lahab' | 'haddad' | 'wabil';
+  /** Shares the looks and the moving parts of this one. */
+  base?: EquipmentSpec['id'];
   /** Fictional tuning; see sim/projectile.ts. */
   shot: ShotTuning; homeDistance: number; spread: number;
   capacity: number; cycle: number; reload: number;
@@ -15,7 +17,7 @@ export interface EquipmentSpec {
   /** Several small projectiles from one shot, and how far they spread. */
   pellets?: { n: number; cone: number };
   /** Throws a round that bursts on landing: burst radius, and the size of the visible round. The sight sets the arc for whatever it points at. */
-  launcher?: { radius: number; size: number; shape?: 'rocket' | 'shell'; /** Goes up steeply and drops on the mark from above. */ high?: boolean; /** Mouth of the tube, when it is not on the sight's axis. */ mouth?: [number, number, number] };
+  launcher?: { radius: number; size: number; shape?: 'rocket' | 'shell'; /** Goes up steeply and drops on the mark from above. */ high?: boolean; /** Mouth of the tube, when it is not on the sight's axis. */ mouth?: [number, number, number]; /** Leaves the ground burning: how far round, for how many seconds. */ fire?: [number, number]; /** Brings down a whole part of the fort. */ raze?: boolean; /** Throws this many smaller charges about, each with its own burst radius. */ swarm?: { n: number; radius: number } };
   /**
    * Fictional energy beam: reaches whatever is under the crosshair at once, however far, and bursts there.
    * Burst radius, beam colours, beam width, seconds of build-up before it fires, and the angle between neighbouring beams.
@@ -31,7 +33,7 @@ export interface EquipmentSpec {
   stats: { rate: number; reach: number; steadiness: number; handling: number; quietness: number };
   finishes: Finish[];
 }
-export const EQUIPMENT: EquipmentSpec[] = [
+const FIRST: EquipmentSpec[] = [
   {
     id: 'jabal', shot: { speed: 430, slowdown: 0.22, pull: 6.2, drift: 0.34 }, homeDistance: 100, spread: 0.00012, capacity: 10, cycle: 1.05, reload: 2.3,
     zoom: [4, 24], kick: 1, sway: 0.85, sound: 'crack', bolt: true, pace: 1, push: 1, flash: 0.5, stats: { rate: 14, reach: 95, steadiness: 84, handling: 58, quietness: 30 },
@@ -186,3 +188,15 @@ export const EQUIPMENT: EquipmentSpec[] = [
     ],
   },
 ];
+const like = (base: EquipmentSpec['id'], finish: number, own: Partial<EquipmentSpec> & Pick<EquipmentSpec, 'id'>): EquipmentSpec => { const b = FIRST.find((e) => e.id === base)!; return { ...b, base, ...own, finishes: [...b.finishes.slice(finish), ...b.finishes.slice(0, finish)] }; };
+/** The later three came with Tunnel Front. They borrow the looks of two launchers, each in its own finish. */
+export const EQUIPMENT: EquipmentSpec[] = [
+  ...FIRST,
+  like('burkan', 1, { id: 'lahab', shot: { speed: 210, slowdown: 0.02, pull: 4.4, drift: 0.1 }, homeDistance: 150, reload: 2.9, launcher: { radius: 7, size: 1.5, fire: [4.6, 16] }, stats: { rate: 5, reach: 100, steadiness: 56, handling: 24, quietness: 8 } }),
+  like('sahm', 1, { id: 'haddad', reload: 3.8, kick: 1.8, launcher: { radius: 9, size: 2.3, shape: 'rocket', raze: true }, stats: { rate: 4, reach: 100, steadiness: 52, handling: 18, quietness: 0 } }),
+  like('sahm', 2, { id: 'wabil', reload: 3.6, kick: 1.5, launcher: { radius: 8, size: 2.1, shape: 'rocket', swarm: { n: 18, radius: 5.2 } }, stats: { rate: 4, reach: 100, steadiness: 54, handling: 20, quietness: 2 } }),
+];
+/** Order in the lists: the newest, then energy equipment and launchers, then the rest. */
+export const RACK = EQUIPMENT.map((_, i) => i).sort((a, b) => { const k = (i: number) => { const e = EQUIPMENT[i]!; return e.base ? 0 : e.laser ? 1 : e.launcher ? 2 : 3; }; return k(a) - k(b) || a - b; });
+/** Whose model and motion a piece of equipment uses. */
+export const looks = (s: EquipmentSpec): EquipmentSpec['id'] => s.base ?? s.id;

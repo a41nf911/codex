@@ -143,7 +143,7 @@ export class TargetManager {
   /** Targets of these kinds that nobody has hit yet. */
   standing(counts: (k: TargetKind) => boolean) { return this.live.reduce((n, l) => n + (!l.down && !l.fly && counts(l.spec.kind) ? 1 : 0), 0); }
   /** Centres and sizes of everything standing, clays in the air included. */
-  *upright(): Generator<{ id: string; at: Vector3; r: number }> { for (const l of this.live) if (!l.down && !l.fly) yield { id: l.spec.id, at: l.face.getAbsolutePosition(), r: extent(l.spec.shape) }; for (const c of this.clays) if (c.alive) yield { id: `clay${c.mesh.uniqueId}`, at: c.pos, r: 0.16 }; }
+  *upright(): Generator<{ id: string; at: Vector3; r: number; kind: TargetKind }> { for (const l of this.live) if (!l.down && !l.fly) yield { id: l.spec.id, at: l.face.getAbsolutePosition(), r: extent(l.spec.shape), kind: l.spec.kind }; for (const c of this.clays) if (c.alive) yield { id: `clay${c.mesh.uniqueId}`, at: c.pos, r: 0.16, kind: 'clay' }; }
   /** Stands everything up again. Only a new round does this: a target that was hit stays down until then. */
   reset() {
     if (this.display) this.display.hits = [];

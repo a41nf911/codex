@@ -69,7 +69,7 @@ test('a launcher reaches a far drum and the camera follows', async ({ page }) =>
   expect(r.dist).toBeGreaterThan(400); expect(r.alive).toBe(false); expect(r.cine).toBe(true); expect(r.still).toBe(false); expect(r.hud).toBe(false); expect(r.score).toBeGreaterThan(20);
 });
 test('equipment can be changed on the range', async ({ page }) => {
-  await open(page); await page.keyboard.press('KeyG'); await expect(page.locator('.sheet')).toContainText('Change equipment'); await expect(page.locator('.gear li')).toHaveCount(17); await expect(page.locator('.gear li').first()).toContainText('Laser'); await page.locator('.gear button').nth(15).click(); await expect(page.locator('.rack')).toContainText('Nathr');
+  await open(page); await page.keyboard.press('KeyG'); await expect(page.locator('.sheet')).toContainText('Change equipment'); await expect(page.locator('.gear li')).toHaveCount(20); await expect(page.locator('.gear li').first()).toContainText('Lahab'); await page.locator('.gear button').nth(18).click(); await expect(page.locator('.rack')).toContainText('Nathr');
   const r = await page.evaluate(() => { step(60); g.act('fire'); step(200); return { shots: store.get().shots, id: g.gear.spec.id }; }); expect(r).toEqual({ shots: 1, id: 'nathr' });
 });
 test('the new challenges start with their own equipment and finish', async ({ page }) => {

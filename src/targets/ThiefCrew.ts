@@ -3,7 +3,7 @@ import { Geo } from '../engine/geo';
 import type { MaterialLibrary } from '../engine/materials';
 import { clamp, damp } from '../core/math';
 import { Rng } from '../core/rng';
-import { FORT, FORT_YAW, fortFloor, fortWorld, GATEWAY, POSTS, type Post } from '../sim/castle';
+import { cover, footing, FORT, FORT_YAW, fortFloor, fortWorld, GATEWAY, POSTS, tops, type Post } from '../sim/castle';
 import { gap } from '../sim/beasts';
 import { blank, poseMan, qmul, qx, qy, turn, type BonePose, type ManMove, type ManShape, type P3, type Q } from '../sim/pose';
 import { currentLand, terrainHeight } from '../sim/terrain';
@@ -14,7 +14,7 @@ import type { TargetHit } from './TargetManager';
 export interface Thief {
   post: Post; body: Puppet | null; shape: ManShape | null; pose: BonePose[]; move: ManMove; down: boolean; up: boolean; r: number; wait: number; phase: number;
   /** Feet in world space, facing, and tip of the whole body after a hit: below zero is backward. */
-  pos: Vector3; vel: Vector3; yaw: number; tip: number; spin: number; goal: number; fall: Vector3; settled: boolean; floor: number; sack: InstancedMesh | null;
+  pos: Vector3; vel: Vector3; yaw: number; tip: number; spin: number; goal: number; fall: Vector3; settled: boolean; floor: number; sack: InstancedMesh | null; /** Nothing left to hide behind. */ bare: boolean;
 }
 const POSES: ManMove['arms'][] = [1, 1, 2, 1, 3, 0, 2, 0, 2, 0, 1, 1, 2, 0, 0, 1];
 
@@ -31,7 +31,7 @@ export class ThiefCrew {
   constructor(private scene: Scene, lib: MaterialLibrary, private debris: Debris) {
     this.root = new TransformNode('crew', scene); this.debris.adopt('coin', new Geo(1, 30).lathe([[-0.004, 0], [-0.004, 0.03], [-0.002, 0.033], [0.002, 0.033], [0.004, 0.03], [0.004, 0]], 14).mesh('coin', scene, lib.metal('coin', '#d9a93a', 0.28)));
     this.loot = new Geo(1, 40).at(0, 0, 0, -Math.PI / 2).lathe([[-0.46, 0], [-0.45, 0.13], [-0.36, 0.2], [-0.2, 0.19], [-0.06, 0.1], [0, 0.045], [0.05, 0.075], [0.06, 0]], 18).pop().mesh('loot', scene, lib.scanned('fabric', 1.2, '#a88d60', 'sack')); this.loot.isVisible = false; this.loot.isPickable = false;
-    for (const [i, post] of POSTS.entries()) { const sack = POSES[i] === 3 ? this.loot.createInstance(`sack${i}`) : null; if (sack) { sack.parent = this.root; sack.isPickable = false; } this.boards.push({ post, body: null, shape: null, pose: blank(17), move: { speed: 0, phase: 0, crouch: 0, lean: 0, look: 0, nod: 0, t: i * 5.1, arms: POSES[i]!, climb: post.move === 'climb' ? 1 : 0, limp: 0, odd: i * 1.3 }, down: false, up: false, r: 0, wait: 0, phase: 0, pos: new Vector3(), vel: new Vector3(), yaw: 0, tip: 0, spin: 0, goal: 0, fall: new Vector3(), settled: false, floor: 0, sack }); }
+    for (const [i, post] of POSTS.entries()) { const sack = POSES[i] === 3 ? this.loot.createInstance(`sack${i}`) : null; if (sack) { sack.parent = this.root; sack.isPickable = false; } this.boards.push({ post, body: null, shape: null, pose: blank(17), move: { speed: 0, phase: 0, crouch: 0, lean: 0, look: 0, nod: 0, t: i * 5.1, arms: POSES[i]!, climb: post.move === 'climb' ? 1 : 0, limp: 0, odd: i * 1.3 }, down: false, up: false, r: 0, wait: 0, phase: 0, pos: new Vector3(), vel: new Vector3(), yaw: 0, tip: 0, spin: 0, goal: 0, fall: new Vector3(), settled: false, floor: 0, sack, bare: false }); }
     this.reset();
   }
   load(pack: (PackedBody & ManShape)[]) {
@@ -41,7 +41,7 @@ export class ThiefCrew {
   /** Follows the fort: gone where the land has none. */
   settle(base: number) { this.base = base; this.on = base > 0; this.reset(); }
   seed(n: number) { this.rng = new Rng(n + 17); }
-  reset() { this.boards.forEach((b, i) => { b.down = false; b.up = false; b.r = 0; b.wait = 0.4 + ((i * 7) % 11) * 0.32; b.phase = i * 1.7; b.tip = b.spin = 0; b.settled = false; Object.assign(b.move, { limp: 0, crouch: 0, lean: 0, arms: POSES[i]!, speed: 0, climb: b.post.move === 'climb' ? 1 : 0 }); b.body?.mesh.setEnabled(this.on); b.sack?.setEnabled(this.on); this.place(b, 0); this.show(b); }); }
+  reset() { this.boards.forEach((b, i) => { b.down = false; b.up = false; b.r = 0; b.wait = 0.4 + ((i * 7) % 11) * 0.32; b.phase = i * 1.7; b.tip = b.spin = 0; b.settled = b.bare = false; Object.assign(b.move, { limp: 0, crouch: 0, lean: 0, arms: POSES[i]!, speed: 0, climb: b.post.move === 'climb' ? 1 : 0 }); b.body?.mesh.setEnabled(this.on); b.sack?.setEnabled(this.on); this.place(b, 0); this.show(b); }); }
   standing() { return this.on ? this.boards.reduce((n, b) => n + (b.down ? 0 : 1), 0) : 0; }
 
   /** Puts the feet where the post and the moment ask for. */
@@ -62,10 +62,16 @@ export class ThiefCrew {
     if (!this.on || dt <= 0) return; const k = this.brisk ? 0.62 : 1;
     for (const b of this.boards) {
       b.move.t += dt; if (b.down) { if (!b.settled) this.drop(b, dt); continue; } if (b.post.move === 'cross') b.phase += dt * (this.brisk ? 0.95 : 0.62); else if (b.post.move === 'climb') b.phase += dt * (this.brisk ? 0.8 : 0.5);
-      else { if ((b.wait -= dt) <= 0) { b.up = !b.up; b.wait = b.up ? this.rng.range(4.2, 8) * k : this.rng.range(1.1, 3.2) * k; } b.r = clamp(b.r + (b.up ? 2.3 : -3.2) * dt, 0, 1); }
+      else if (b.bare) { b.up = true; b.r = clamp(b.r + 2.3 * dt, 0, 1); } else { if ((b.wait -= dt) <= 0) { b.up = !b.up; b.wait = b.up ? this.rng.range(4.2, 8) * k : this.rng.range(1.1, 3.2) * k; } b.r = clamp(b.r + (b.up ? 2.3 : -3.2) * dt, 0, 1); }
       const m = b.move; m.look = damp(m.look, 0.55 * Math.sin(m.t * 0.7 + m.odd), 2, dt); if (m.arms === 1) m.lean = 0.16; this.place(b, dt); this.show(b);
     }
   }
+  /** After part of the fort has gone: who has nothing under them any more, and who has lost their cover. Those already down fall further. */
+  lost(holds: (x: number, y: number, z: number) => boolean): { id: string; hit: TargetHit }[] {
+    if (!this.on) return []; const out: { id: string; hit: TargetHit }[] = []; for (const b of this.boards) { const c = cover(b.post); if (c && !holds(...c)) b.bare = true; const f = footing(b.post); if (f === null || (typeof f === 'number' ? tops[f]! >= b.post.y : holds(...f))) continue; if (!b.down) out.push({ id: b.post.id, hit: this.hit(b, this.centre(b), 0, 2) }); else if (b.floor > -1e8 || b.settled) { b.floor = -1e9; b.settled = false; } } return out;
+  }
+  /** Lets go of one whose footing went. */
+  tumble(id: string, push: Vector3) { this.smash(id, push, 1.1); const b = this.boards.find((q) => q.post.id === id); if (b) { b.floor = -1e9; b.body?.mesh.setEnabled(this.on); } }
   /** Thieves near a strike on the wall duck. */
   scare(at: Vector3) { for (const b of this.boards) if (!b.down && b.up && Vector3.Distance(at, this.centre(b)) < 1.7) { b.up = false; b.wait = this.rng.range(0.9, 1.8); } }
   /** Middle of the chest. */

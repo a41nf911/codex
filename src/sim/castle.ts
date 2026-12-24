@@ -67,24 +67,31 @@ export const TOOTH = { w: 0.72, h: 1.02, d: 0.46 } as const;
 export const towerTeeth = (t: Drum) => Array.from({ length: 11 }, (_, i) => { const a = Math.PI + ((i + 0.5) / 11) * Math.PI * 2; return { x: t.x + Math.sin(a) * (t.r1 - 0.2), z: t.z + Math.cos(a) * (t.r1 - 0.2), a }; });
 /** Stacked crates in the forecourt. */
 export const CRATES: Box[] = [{ x: -6.6, y: 0.5, z: -8.3, w: 1, h: 1, d: 1 }, { x: -5.5, y: 0.45, z: -8.2, w: 0.9, h: 0.9, d: 0.9 }, { x: 6.9, y: 0.5, z: -8.5, w: 1, h: 1, d: 1 }, { x: 8, y: 0.42, z: -8.3, w: 0.84, h: 0.84, d: 0.84 }];
-const SOLID: Box[] = [...MASONRY, ...TEETH.map((t) => ({ x: t.x, y: t.y + TOOTH.h / 2, z: t.z, w: TOOTH.w, h: TOOTH.h, d: TOOTH.d })), ...CRATES];
+/** A part of the fort as it stands now. `cells` are the pieces it is split into once some of it is gone. */
+export interface Block extends Box { wood: boolean; gone: boolean; cells: (Box & { live: boolean })[] | null }
+export const BLOCKS: Block[] = [...MASONRY, ...TEETH.map((t) => ({ x: t.x, y: t.y + TOOTH.h / 2, z: t.z, w: TOOTH.w, h: TOOTH.h, d: TOOTH.d })), ...CRATES].map((b, i, l) => ({ ...b, wood: i >= l.length - CRATES.length, gone: false, cells: null }));
+/** Present height of each tower. */
+export const tops = TOWERS.map((t) => t.h);
 
 export interface FortHit { at: Vec3; t: number; normal: Vec3; wood: boolean }
 /** First solid part of the fort met between two points in world space. */
 export function fortTest(a: Vec3, b: Vec3, land: number): FortHit | null {
   const base = fortBase(land); if (!base || Math.max(a.x, b.x) < FORT.x - 30 || Math.min(a.x, b.x) > FORT.x + 30 || Math.min(a.z, b.z) > FORT.z + 24 || Math.max(a.z, b.z) < FORT.z - 24 || Math.min(a.y, b.y) > base + 17) return null;
   const p = fortLocal(a.x, a.z), q = fortLocal(b.x, b.z), o = [p.x, a.y - base, p.z] as const, d = [q.x - p.x, b.y - a.y, q.z - p.z] as const; let best = 1.0001, n: [number, number, number] | null = null, wood = false;
-  SOLID.forEach((k, i) => {
+  const enter = (k: Box) => {
     const c = [k.x, k.y, k.z] as const, e = [k.w / 2, k.h / 2, k.d / 2] as const; let t0 = -Infinity, t1 = Infinity, ax = 0;
-    for (let j = 0; j < 3; j++) { const D = d[j]!, O = o[j]! - c[j]!; if (Math.abs(D) < 1e-9) { if (Math.abs(O) > e[j]!) return; continue; } let u = (-e[j]! - O) / D, v = (e[j]! - O) / D; if (u > v) [u, v] = [v, u]; if (u > t0) { t0 = u; ax = j; } t1 = Math.min(t1, v); if (t0 > t1) return; }
-    if (t0 < 0 || t0 >= best) return; best = t0; n = [0, 0, 0]; n[ax] = -Math.sign(d[ax]!); wood = i >= SOLID.length - CRATES.length;
-  });
-  for (const k of TOWERS) {
+    for (let j = 0; j < 3; j++) { const D = d[j]!, O = o[j]! - c[j]!; if (Math.abs(D) < 1e-9) { if (Math.abs(O) > e[j]!) return false; continue; } let u = (-e[j]! - O) / D, v = (e[j]! - O) / D; if (u > v) [u, v] = [v, u]; if (u > t0) { t0 = u; ax = j; } t1 = Math.min(t1, v); if (t0 > t1) return false; }
+    axis = ax; from = t0; return t1 >= 0 && t0 < best;
+  };
+  let axis = 0, from = 0; const strike = (k: Box, w: boolean) => { if (!enter(k) || from < 0) return; best = from; n = [0, 0, 0]; n[axis] = -Math.sign(d[axis]!); wood = w; };
+  for (const k of BLOCKS) { if (k.gone) continue; if (!k.cells) strike(k, k.wood); else if (enter(k)) for (const c of k.cells) if (c.live) strike(c, k.wood); }
+  for (const [i, k] of TOWERS.entries()) {
+    const h = tops[i]!;
     // The taper is followed by using the radius at the height where the path meets the drum.
     let r = k.r0, t = 2; const x = o[0] - k.x, z = o[2] - k.z, A = d[0] * d[0] + d[2] * d[2]; if (A < 1e-12) continue;
     for (let i = 0; i < 3; i++) { const B = x * d[0] + z * d[2], disc = B * B - A * (x * x + z * z - r * r); if (disc < 0) { t = 2; break; } t = (-B - Math.sqrt(disc)) / A; r = k.r0 + (k.r1 - k.r0) * clamp((o[1] + d[1] * t) / k.h, 0, 1); }
-    const y = o[1] + d[1] * t; if (t >= 0 && t < best && y > -2 && y < k.h) { best = t; n = [(x + d[0] * t) / r, 0, (z + d[2] * t) / r]; wood = false; }
-    const f = d[1] < -1e-6 ? (k.h - o[1]) / d[1] : 2; if (f >= 0 && f < best && Math.hypot(x + d[0] * f, z + d[2] * f) < k.r1) { best = f; n = [0, 1, 0]; wood = false; }
+    const y = o[1] + d[1] * t; if (t >= 0 && t < best && y > -2 && y < h) { best = t; n = [(x + d[0] * t) / r, 0, (z + d[2] * t) / r]; wood = false; }
+    const f = d[1] < -1e-6 ? (h - o[1]) / d[1] : 2; if (f >= 0 && f < best && Math.hypot(x + d[0] * f, z + d[2] * f) < k.r1) { best = f; n = [0, 1, 0]; wood = false; }
   }
   if (!n) return null; const [nx, ny, nz] = n as [number, number, number];
   return { at: { x: a.x + (b.x - a.x) * best, y: a.y + (b.y - a.y) * best, z: a.z + (b.z - a.z) * best }, t: best, normal: { x: nx * C + nz * S, y: ny, z: -nx * S + nz * C }, wood };
@@ -92,7 +99,8 @@ export function fortTest(a: Vec3, b: Vec3, land: number): FortHit | null {
 /** Height of the highest flat top below a point, or -Infinity. Falling pieces land on it. */
 export function fortFloor(x: number, y: number, z: number, land: number): number {
   const base = fortBase(land); if (!base || Math.abs(x - FORT.x) > 24 || Math.abs(z - FORT.z) > 22) return -Infinity; const p = fortLocal(x, z), h = y - base; let top = -Infinity;
-  for (const k of SOLID) { const t = k.y + k.h / 2; if (t > top && t < h + 0.35 && Math.abs(p.x - k.x) < k.w / 2 && Math.abs(p.z - k.z) < k.d / 2) top = t; } for (const k of TOWERS) if (k.h > top && k.h < h + 0.35 && Math.hypot(p.x - k.x, p.z - k.z) < k.r1) top = k.h;
+  const over = (k: Box) => { const t = k.y + k.h / 2; if (t > top && t < h + 0.35 && Math.abs(p.x - k.x) < k.w / 2 && Math.abs(p.z - k.z) < k.d / 2) top = t; };
+  for (const k of BLOCKS) if (k.gone) continue; else if (k.cells) { if (Math.abs(p.x - k.x) < k.w / 2 && Math.abs(p.z - k.z) < k.d / 2) for (const c of k.cells) if (c.live) over(c); } else over(k); TOWERS.forEach((k, i) => { const y = tops[i]!; if (y > top && y < h + 0.35 && Math.hypot(p.x - k.x, p.z - k.z) < k.r1) top = y; });
   return base + top;
 }
 /** Rough outline height for checking lines of sight past the fort. */
@@ -116,5 +124,9 @@ export const POSTS: Post[] = [
   { id: 'th13', x: 6, y: 0.9, z: WALL.z - WALL.t / 2 - 0.36, move: 'climb', size: 1.5, look: 1, points: 20 },
   { id: 'th14', x: -6.1, y: 0.55, z: -7.5, move: 'rise', size: 1.5, look: 2, points: 14 }, { id: 'th15', x: 7.5, y: 0.5, z: -7.6, move: 'rise', size: 1.5, look: 3, points: 14 },
 ];
+/** What a post stands on: a point in the masonry, or a tower by number. */
+export const footing = (p: Post): [number, number, number] | number | null => { const t = TOWERS.findIndex((k) => k.x === p.x); if (t >= 0) return t; if (p.z > 0) return [p.x, 10.4, KEEP.z - KEEP.d / 2 + KEEP.t / 2]; if (p.move === 'cross') return [0, 5, GATE.z]; if (p.y >= GATE.h) return [0, GATE.h - 0.3, GATE.z]; if (p.move === 'climb') return [p.x, WALL.h - 0.4, WALL.z]; return p.y >= WALL.h ? [p.x, WALL.h - 0.4, WALL.z] : p.y > 1 ? [p.x, 1, WALL.z] : null; };
+/** The bit of wall beside the window that a post hides behind. */
+export const cover = (p: Post): [number, number, number] | null => (p.move === 'left' || p.move === 'right' ? [p.x + (p.move === 'left' ? -1.1 : 1.1), p.y + 0.9, p.z > 0 ? KEEP.z - KEEP.d / 2 + KEEP.t / 2 : WALL.z] : null);
 /** Powder drums in the forecourt. */
 export const FORT_DRUMS: [number, number][] = [[-3.9, -7.6], [3.8, -7.9], [9.4, -7.7]];

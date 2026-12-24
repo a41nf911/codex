@@ -6,7 +6,7 @@
 |---|---|
 | `sim` | Pure rules with no rendering: projectile, target shapes, weather, terrain height. Unit tested. |
 | `world` | Terrain, plants and rocks (instanced), shelter and flags, sky and light, rain and dust. `ShadePlugin` gives every prop the same baked mountain shade as the ground. The mountain surface blends the scanned rock at three sizes with bedding ledges, scree and haze; `noiseTexture` is the one small map behind its variation, the rock tint and the wear on equipment (`equipment/finishPlugin`). |
-| `equipment`, `optics` | Seventeen procedural pieces of equipment, poses, heat and mechanics. `ScopeRenderer` draws the scene again from a second camera into a texture shown on the eyepiece. |
+| `equipment`, `optics` | Twenty procedural pieces of equipment, poses, heat and mechanics. `ScopeRenderer` draws the scene again from a second camera into a texture shown on the eyepiece. |
 | `instruments` | Weather meter, rangefinder and chronograph: 3D bodies, drawn LCDs, pressable keys. |
 | `targets`, `modes` | Targets that react and fly off, breakable props, clay thrower, Havok wooden blocks, challenge rules, replay from stored flight paths. |
 | `graphics` | Quality presets, post-processing (edge smoothing and sharpening share one pass), automatic resolution and preset reduction. |
@@ -21,6 +21,10 @@
 **Rounds.** A target that was hit stays down until `standUp` runs, which only a new round does. When `targetsLeft` reaches zero, a challenge ends early with a bonus for unused shots or seconds, and practice, which has no clock, waits for the New round button. Clay discs are launched continuously and are not counted.
 
 **Fort.** `sim/castle.ts` is one plan used by the ground height, the shot test, the drawing (`CastleManager`) and the bandits (`ThiefCrew`), so what is seen is what stops a shot. The bandits are invented characters. A hit makes one fall loose; there is no blood and nothing comes off.
+
+**Fort coming apart.** `sim/breach.ts` cuts the fort's walls into pieces about a metre wide. A burst or enough rounds remove pieces, `settle` lets go of what nothing carries, and the towers lose height in steps. `CastleManager` swaps the one large mesh for six parts at the first break and redraws only parts that changed. A bandit whose footing goes falls with it. `freshRound` restores everything.
+
+**Weapons shared with Tunnel Front.** `lahab`, `haddad` and `wabil` reuse shapes already in the catalogue (`base`). `Wildfire` keeps their burning ground, and `Game.scatter` and `rain` let cluster charges go off one after another. With `endless`, reloads take 0.28 s and a challenge result is marked `eased` and not kept as a best.
 
 **Living targets.** `tools/creatures` sculpts the animals from distance fields and dresses a public-domain body for the bandits, then packs them into `public/assets/models/beasts.json` and `people.json`. `sim/pose.ts` works out every joint from speed, stride and mood with plain numbers, so feet can be tested without drawing. `world/Puppet.ts` writes the result into bones and adds the coat in the shader without new textures. `sim/beasts.ts` finds ground that is level enough, in clear sight and out of the lane; `targets/BeastPack.ts` makes the animals roam, flee, fall and, with the setting on, come apart. Far things stand on `shownHeight`, the surface actually drawn, because distant triangles are wide.
 

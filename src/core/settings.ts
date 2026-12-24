@@ -2,7 +2,7 @@ import { Store } from './store';
 import type { PresetName } from '../graphics/quality';
 
 export type Lang = 'en' | 'ar';
-export type ControlId = 'fire' | 'aim' | 'breath' | 'reload' | 'stance' | 'device' | 'pause' | 'zoom';
+export type ControlId = 'fire' | 'aim' | 'breath' | 'reload' | 'stance' | 'device' | 'pause' | 'zoom' | 'arm';
 /** Buttons of Tunnel Front, placed on their own. */
 export type FrontControl = `front-${'fire' | 'aim' | 'breath' | 'reload' | 'stance' | 'zoom' | 'arm' | 'order' | 'use' | 'map' | 'run' | 'pause'}`;
 export interface ButtonLayout { x: number; y: number; size: number }
@@ -15,7 +15,7 @@ export interface Settings {
   mouseSens: number; aimSens: number; touchSens: number; padSens: number; invertY: boolean; gyro: boolean; haptics: boolean; toggleAim: boolean;
   leftHanded: boolean; buttonSize: number; buttonOpacity: number; layout: Partial<Record<ControlId | FrontControl, ButtonLayout>>;
   hud: boolean; envHud: boolean; hints: boolean; fontScale: number; contrast: boolean; reducedMotion: boolean; colorVision: 'none' | 'deutan' | 'protan' | 'tritan';
-  sway: number; fov: number; reticle: number; reticleLight: number; reticleColor: string; trace: boolean; bulletCam: boolean; aimRange: boolean; fineAim: boolean; aimHelp: boolean; /** Blood and loose parts. */ blood: boolean; /** Marks over far animals. */ spotter: boolean; /** Marks over opponents in Tunnel Front. */ foeMarks: boolean; place: PlaceId;
+  sway: number; fov: number; reticle: number; reticleLight: number; reticleColor: string; trace: boolean; bulletCam: boolean; aimRange: boolean; fineAim: boolean; aimHelp: boolean; /** Blood and loose parts. */ blood: boolean; /** Marks over far animals. */ spotter: boolean; /** Marks over opponents in Tunnel Front. */ foeMarks: boolean; /** Marks over what is left to hit on the range, with arrows to what is out of view. */ aimMarks: boolean; /** Range: reloads take no time to speak of, and nothing overheats. */ endless: boolean; place: PlaceId;
   keys: Record<KeyAction, string>;
 }
 export type KeyAction = 'forward' | 'back' | 'left' | 'right' | 'breath' | 'reload' | 'stance' | 'inspect' | 'meter' | 'range' | 'chrono' | 'zoomIn' | 'zoomOut' | 'photo' | 'hud' | 'light' | 'swap';
@@ -29,7 +29,7 @@ export const DEFAULTS: Settings = {
   mouseSens: 1, aimSens: 1, touchSens: 1, padSens: 1, invertY: false, gyro: false, haptics: true, toggleAim: false,
   leftHanded: false, buttonSize: 1, buttonOpacity: 0.75, layout: {},
   hud: true, envHud: true, hints: true, fontScale: 1, contrast: false, reducedMotion: false, colorVision: 'none',
-  sway: 1, fov: 68, reticle: 0, reticleLight: 0.5, reticleColor: '#ff4a36', trace: true, bulletCam: true, aimRange: true, fineAim: true, aimHelp: false, blood: true, spotter: true, foeMarks: true, place: 'mountain', keys: { ...DEFAULT_KEYS },
+  sway: 1, fov: 68, reticle: 0, reticleLight: 0.5, reticleColor: '#ff4a36', trace: true, bulletCam: true, aimRange: true, fineAim: true, aimHelp: false, blood: true, spotter: true, foeMarks: true, aimMarks: true, endless: false, place: 'mountain', keys: { ...DEFAULT_KEYS },
 };
 const KEY = 'prx.settings.v1';
 
