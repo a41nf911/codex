@@ -12,7 +12,7 @@ export class InputManager {
   aim = false; breath = false;
   /** True while any trigger is held. */
   get fire() { return this.held.size > 0; } private held = new Set<string>();
-  onAction: ((a: Action) => void) | null = null;
+  onAction: ((a: Action) => void) | null = null; /** Every key pressed during play, for modes with keys of their own. */ onKey: ((code: string) => void) | null = null;
   private keys = new Set<string>(); private touchMove = { x: 0, y: 0 }; private touchAim = false; private touchBreath = false; private mouseAim = false; private toggled = false;
   private padPrev: boolean[] = []; private gyro: { a: number; b: number } | null = null; private dragging = false;
   private off: (() => void)[] = [];
@@ -30,7 +30,7 @@ export class InputManager {
       const k = settings.get().keys, m: [KeyAction, Action][] = [['reload', 'reload'], ['stance', 'stance'], ['inspect', 'inspect'], ['meter', 'meter'], ['range', 'range'], ['chrono', 'chrono'], ['zoomIn', 'zoomIn'], ['zoomOut', 'zoomOut'], ['photo', 'photo'], ['hud', 'hud'], ['light', 'light'], ['swap', 'swap']];
       for (const [key, a] of m) if (k[key] === e.code) this.onAction?.(a);
       if (e.code === 'Escape') this.onAction?.('pause'); if (e.code === 'Space') { e.preventDefault(); this.held.add('key'); this.onAction?.('fire'); }
-      if (e.code === 'KeyF') this.onAction?.('interact');
+      if (e.code === 'KeyF') this.onAction?.('interact'); if (e.code === 'Tab' && this.onKey) e.preventDefault(); this.onKey?.(e.code);
     });
     on(window, 'keyup', (e) => { this.keys.delete(e.code); if (e.code === 'Space') this.held.delete('key'); }); on(window, 'blur', () => this.clear());
     on(canvas, 'mousedown', (e) => {

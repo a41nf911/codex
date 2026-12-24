@@ -25,7 +25,7 @@ export interface Bearing { /** 0 weapon low across the body .. 1 at the shoulder
 export interface Held { p: P3; q: Q }
 /** A soldier with a weapon in both hands. Returns where the weapon is, in the body's space. */
 export function poseSoldier(s: Fighter, m: ManMove, b: Bearing, out: BonePose[], gun: Held): Held {
-  poseMan(s, m, out); if (m.climb > 0) return gun; const J = s.joints, r = b.ready, c = out[2]!, limp = m.limp, H = s.height, eye = out[4]!.p, sway = Math.sin(m.phase * Math.PI * 4) * 0.012 * clamp(m.speed, 0, 2), right = add(c.p, turn(c.q, sub(J[5]!, J[2]!)));
+  poseMan(s, m, out); if (m.climb > 0) return gun; const J = s.joints, lift = m.limp > 0.5 ? 0 : Math.min(out[13]!.p[1] - J[13]![1], out[16]!.p[1] - J[16]![1]); if (lift > 0.004) for (const b of out) b.p = [b.p[0], b.p[1] - lift, b.p[2]]; const r = b.ready, c = out[2]!, limp = m.limp, H = s.height, eye = out[4]!.p, sway = Math.sin(m.phase * Math.PI * 4) * 0.012 * clamp(m.speed, 0, 2), right = add(c.p, turn(c.q, sub(J[5]!, J[2]!)));
   const low: P3 = [right[0] - 0.1, right[1] - 0.25 * (H / 1.8) + sway, right[2] + 0.13], up: P3 = [lerp(right[0], eye[0], 0.62), eye[1] - 0.005 + b.aim * 0.05, right[2] + 0.17 - b.kick * 0.035]; gun.p = [lerp(low[0], up[0], r), lerp(low[1], up[1], r), lerp(low[2], up[2], r)]; gun.q = qmul(qy(lerp(-0.85, 0, r)), qx(lerp(0.42, -b.aim - b.kick * 0.03, r)));
   if (limp < 0.05) { reach(out, s, 0, right, at(RIFLE.rear, gun.p, gun.q), [0.55, -1, -0.25]); reach(out, s, 1, add(c.p, turn(c.q, sub(J[8]!, J[2]!))), at(RIFLE.fore, gun.p, gun.q), [-0.5, -1, 0.1]); if (r > 0.5) out[4]!.q = qmul(qy(0.06 * r), qmul(qx(-b.aim * 0.8 + 0.06), out[4]!.q)); }
   return gun;

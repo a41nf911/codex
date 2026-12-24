@@ -70,7 +70,7 @@ export class AudioManager {
   private veil!: BiquadFilterNode; private veilVoice!: BiquadFilterNode; private depth = 0;
   /** 0 in the open, 1 deep in a tunnel: the world above turns dull and the walls start to ring. */
   bury(k: number) {
-    const c = this.ctx; if (!c) return; if (this.depth > 0.5 !== k > 0.5) { this.halls ??= { on: this.hallImpulse(), off: this.valley.buffer! }; this.valley.buffer = k > 0.5 ? this.halls.on : this.halls.off; } this.depth = k; const f = 20000 * Math.pow(0.021, k); this.veil.frequency.setTargetAtTime(f, c.currentTime, 0.06); this.veilVoice.frequency.setTargetAtTime(f * 1.3, c.currentTime, 0.06);
+    const c = this.ctx; if (!c) return; if (this.depth > 0.5 !== k > 0.5) { this.halls ??= { on: this.hallImpulse(), off: this.valley.buffer! }; this.valley.buffer = k > 0.5 ? this.halls.on : this.halls.off; } this.depth = k; const f = 20000 * Math.pow(0.021, k); this.veil.frequency.setTargetAtTime(f, c.currentTime, 0.06); this.veilVoice.frequency.setTargetAtTime(Math.min(20000, f * 1.3), c.currentTime, 0.06);
   }
   private halls: { on: AudioBuffer; off: AudioBuffer } | null = null;
   /** Someone else's weapon, somewhere in the streets. */

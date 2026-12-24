@@ -9,7 +9,7 @@ import { DEEP } from './plan';
 import type { Walker } from './Walker';
 
 /** Where the front hand rests on each piece of equipment: height and distance ahead, and how far it wraps round. */
-const FORE: Partial<Record<EquipmentSpec['id'], P3>> = { jabal: [0, -0.066, 0.25], hajar: [0, -0.07, 0.28], barq: [0, -0.052, 0.25], nathr: [0, -0.05, 0.27], sahm: [0, -0.085, 0.16], burkan: [0, -0.09, 0.16], wamid: [0, -0.055, 0.2], shuaa: [0, -0.062, 0.25] };
+const FORE: Partial<Record<EquipmentSpec['id'], P3>> = { jabal: [0.034, -0.058, 0.25], hajar: [0.034, -0.062, 0.28], barq: [0.034, -0.044, 0.25], nathr: [0.034, -0.042, 0.27], sahm: [0.034, -0.077, 0.16], burkan: [0.034, -0.082, 0.16], wamid: [0.034, -0.047, 0.2], shuaa: [0.034, -0.054, 0.25] };
 type Pack = PackedBody & Fighter;
 const V = new Vector3(), INV = new Matrix();
 

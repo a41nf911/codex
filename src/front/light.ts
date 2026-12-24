@@ -32,7 +32,7 @@ float fs=max(fl,0.0); float fb=max(-fl,0.0); float fd=smoothstep(0.0,0.04,fl); f
 #ifdef REFLECTION
 finalIrradiance*=fs*vec3(1.22,1.0,0.76); finalRadianceScaled*=fs*fs*vec3(1.1,1.0,0.88);
 #endif
-finalEmissive+=surfaceAlbedo.rgb*vec3(1.0,0.74,0.46)*fb*0.95;
+finalEmissive+=surfaceAlbedo.rgb*vec3(1.0,0.74,0.46)*fb*1.35+vec3(1.0,0.74,0.46)*fb*0.004;
 }`,
     };
   }

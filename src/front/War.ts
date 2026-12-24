@@ -11,7 +11,7 @@ export type Order = 'attack' | 'cover' | 'wait' | 'withdraw';
 export type Zone = 'head' | 'body' | 'arm' | 'leg';
 export type Level = 0 | 1 | 2;
 export interface Rifle { rate: number; burst: [number, number]; rest: [number, number]; spread: number; harm: number; range: number; sound: 'rapid' | 'crack' | 'mounted' | 'rocket' | 'scatter' }
-const ARMS: Record<Role, Rifle> = {
+export const ARMS: Record<Role, Rifle> = {
   patrol: { rate: 0.12, burst: [3, 5], rest: [0.8, 1.7], spread: 0.026, harm: 9, range: 58, sound: 'rapid' }, guard: { rate: 0.12, burst: [3, 5], rest: [0.8, 1.7], spread: 0.026, harm: 9, range: 58, sound: 'rapid' }, assault: { rate: 0.11, burst: [3, 7], rest: [0.7, 1.4], spread: 0.024, harm: 9, range: 55, sound: 'rapid' },
   sniper: { rate: 1.6, burst: [1, 1], rest: [2.2, 3.6], spread: 0.007, harm: 38, range: 120, sound: 'crack' }, gunner: { rate: 0.095, burst: [9, 18], rest: [1.4, 2.6], spread: 0.034, harm: 8, range: 70, sound: 'mounted' }, support: { rate: 0.095, burst: [7, 14], rest: [1.2, 2.2], spread: 0.032, harm: 8, range: 70, sound: 'mounted' }, rocket: { rate: 1, burst: [1, 1], rest: [7, 10], spread: 0.012, harm: 0, range: 90, sound: 'rocket' },
 };

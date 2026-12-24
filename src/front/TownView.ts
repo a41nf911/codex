@@ -9,6 +9,8 @@ import type { Town } from './plan';
 export class TownView {
   readonly casters: Mesh[] = []; private parts: Map<string, Bufs>[] = Array.from({ length: CHUNKS }, () => new Map()); private meshes = new Map<string, Mesh>(); private mats = new Map<Skin, Material>(); private dirty = new Set<number>(); private below: Mesh[] = []; private over: Mesh[] = []; corners = 0;
   constructor(private scene: Scene, private town: Town) {}
+  /** The scratched steel of the town, shared with the vehicles. */
+  skin(s: Skin) { return this.material(s) as PBRMaterial; }
   private tex(n: string, gamma = true) { const t = new Texture(textureUrl(n), this.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE); t.anisotropicFilteringLevel = mobile ? 4 : 8; t.gammaSpace = gamma; return t; }
   private material(s: Skin): Material {
     let m = this.mats.get(s) as PBRMaterial | undefined; if (m) return m; m = new PBRMaterial(skinName(s), this.scene); m.metallic = 0; m.roughness = 0.94; m.specularIntensity = 0.5; m.albedoColor = Color3.White();
