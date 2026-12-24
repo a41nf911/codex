@@ -100,6 +100,66 @@
   "licenseUrl": "https://polyhaven.com/license"
  },
  {
+  "asset": "green_metal_rust",
+  "use": "Tunnel Front: vehicles and barriers",
+  "output": "textures/armour_c.webp",
+  "bytes": 29838,
+  "source": "https://polyhaven.com/a/green_metal_rust",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-metal/tree/main/green_metal_rust",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "green_metal_rust",
+  "use": "Tunnel Front: vehicles and barriers",
+  "output": "textures/armour_n.webp",
+  "bytes": 11312,
+  "source": "https://polyhaven.com/a/green_metal_rust",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-metal/tree/main/green_metal_rust",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "concrete_wall_007",
+  "use": "Tunnel Front: floors, columns and tunnel lining",
+  "output": "textures/cast_c.webp",
+  "bytes": 91472,
+  "source": "https://polyhaven.com/a/concrete_wall_007",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/concrete_wall_007",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "concrete_wall_007",
+  "use": "Tunnel Front: floors, columns and tunnel lining",
+  "output": "textures/cast_n.webp",
+  "bytes": 57868,
+  "source": "https://polyhaven.com/a/concrete_wall_007",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/concrete_wall_007",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "concrete_wall_004",
+  "use": "Tunnel Front: bare block walls",
+  "output": "textures/cinder_c.webp",
+  "bytes": 106960,
+  "source": "https://polyhaven.com/a/concrete_wall_004",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/concrete_wall_004",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "concrete_wall_004",
+  "use": "Tunnel Front: bare block walls",
+  "output": "textures/cinder_n.webp",
+  "bytes": 302066,
+  "source": "https://polyhaven.com/a/concrete_wall_004",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/concrete_wall_004",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
   "asset": "rock_face_03",
   "use": "Mountain rock, colour and height",
   "output": "textures/cliff_ah.webp",
@@ -220,6 +280,26 @@
   "licenseUrl": "https://polyhaven.com/license"
  },
  {
+  "asset": "brown_mud_dry",
+  "use": "Tunnel Front: courtyards and tunnel floor",
+  "output": "textures/mud_c.webp",
+  "bytes": 348374,
+  "source": "https://polyhaven.com/a/brown_mud_dry",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain/tree/main/brown_mud_dry",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "brown_mud_dry",
+  "use": "Tunnel Front: courtyards and tunnel floor",
+  "output": "textures/mud_n.webp",
+  "bytes": 596810,
+  "source": "https://polyhaven.com/a/brown_mud_dry",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain/tree/main/brown_mud_dry",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
   "asset": "old_planks_02",
   "use": "Bench and target frames (diff)",
   "output": "textures/planks_c.webp",
@@ -276,6 +356,106 @@
   "bytes": 10538,
   "source": "https://polyhaven.com/a/clay_plaster",
   "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/clay_plaster",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "blue_plaster_weathered",
+  "use": "Tunnel Front: weathered plaster walls",
+  "output": "textures/render_c.webp",
+  "bytes": 89018,
+  "source": "https://polyhaven.com/a/blue_plaster_weathered",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/blue_plaster_weathered",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "blue_plaster_weathered",
+  "use": "Tunnel Front: weathered plaster walls",
+  "output": "textures/render_n.webp",
+  "bytes": 80060,
+  "source": "https://polyhaven.com/a/blue_plaster_weathered",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/blue_plaster_weathered",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "cracked_concrete",
+  "use": "Tunnel Front: broken road",
+  "output": "textures/road_c.webp",
+  "bytes": 108142,
+  "source": "https://polyhaven.com/a/cracked_concrete",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/cracked_concrete",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "cracked_concrete",
+  "use": "Tunnel Front: broken road",
+  "output": "textures/road_n.webp",
+  "bytes": 167670,
+  "source": "https://polyhaven.com/a/cracked_concrete",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/cracked_concrete",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "concrete_debris",
+  "use": "Tunnel Front: rubble",
+  "output": "textures/rubble_c.webp",
+  "bytes": 162052,
+  "source": "https://polyhaven.com/a/concrete_debris",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/concrete_debris",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "concrete_debris",
+  "use": "Tunnel Front: rubble",
+  "output": "textures/rubble_n.webp",
+  "bytes": 559440,
+  "source": "https://polyhaven.com/a/concrete_debris",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-concrete/tree/main/concrete_debris",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "rusty_metal_sheet",
+  "use": "Tunnel Front: sheet metal",
+  "output": "textures/rust_c.webp",
+  "bytes": 81038,
+  "source": "https://polyhaven.com/a/rusty_metal_sheet",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-metal/tree/main/rusty_metal_sheet",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "rusty_metal_sheet",
+  "use": "Tunnel Front: sheet metal",
+  "output": "textures/rust_n.webp",
+  "bytes": 6440,
+  "source": "https://polyhaven.com/a/rusty_metal_sheet",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-metal/tree/main/rusty_metal_sheet",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "excavated_soil_wall",
+  "use": "Tunnel Front: dug earth",
+  "output": "textures/soil_c.webp",
+  "bytes": 79304,
+  "source": "https://polyhaven.com/a/excavated_soil_wall",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-2/tree/main/excavated_soil_wall",
+  "license": "CC0-1.0",
+  "licenseUrl": "https://polyhaven.com/license"
+ },
+ {
+  "asset": "excavated_soil_wall",
+  "use": "Tunnel Front: dug earth",
+  "output": "textures/soil_n.webp",
+  "bytes": 478054,
+  "source": "https://polyhaven.com/a/excavated_soil_wall",
+  "retrievedFrom": "https://github.com/zuujis-cc0/polyhaven-textures-ground-and-terrain-2/tree/main/excavated_soil_wall",
   "license": "CC0-1.0",
   "licenseUrl": "https://polyhaven.com/license"
  },

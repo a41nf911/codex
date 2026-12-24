@@ -18,6 +18,12 @@ Creatures: `models/beasts.json` is sculpted by code in `tools/creatures`. `model
 | `models/shrub_green.glb` | Evergreen shrub | [searsia_lucida](https://polyhaven.com/a/searsia_lucida) | [CC0 1.0](https://polyhaven.com/license) | 1255 KB |
 | `models/stones.glb` | Loose stones | [namaqualand_stones_01](https://polyhaven.com/a/namaqualand_stones_01) | [CC0 1.0](https://polyhaven.com/license) | 222 KB |
 | `models/tree.glb` | Wild olive tree | [island_tree_02](https://polyhaven.com/a/island_tree_02) | [CC0 1.0](https://polyhaven.com/license) | 1843 KB |
+| `textures/armour_c.webp` | Tunnel Front: vehicles and barriers | [green_metal_rust](https://polyhaven.com/a/green_metal_rust) | [CC0 1.0](https://polyhaven.com/license) | 29 KB |
+| `textures/armour_n.webp` | Tunnel Front: vehicles and barriers | [green_metal_rust](https://polyhaven.com/a/green_metal_rust) | [CC0 1.0](https://polyhaven.com/license) | 11 KB |
+| `textures/cast_c.webp` | Tunnel Front: floors, columns and tunnel lining | [concrete_wall_007](https://polyhaven.com/a/concrete_wall_007) | [CC0 1.0](https://polyhaven.com/license) | 89 KB |
+| `textures/cast_n.webp` | Tunnel Front: floors, columns and tunnel lining | [concrete_wall_007](https://polyhaven.com/a/concrete_wall_007) | [CC0 1.0](https://polyhaven.com/license) | 57 KB |
+| `textures/cinder_c.webp` | Tunnel Front: bare block walls | [concrete_wall_004](https://polyhaven.com/a/concrete_wall_004) | [CC0 1.0](https://polyhaven.com/license) | 104 KB |
+| `textures/cinder_n.webp` | Tunnel Front: bare block walls | [concrete_wall_004](https://polyhaven.com/a/concrete_wall_004) | [CC0 1.0](https://polyhaven.com/license) | 295 KB |
 | `textures/cliff_ah.webp` | Mountain rock, colour and height | [rock_face_03](https://polyhaven.com/a/rock_face_03) | [CC0 1.0](https://polyhaven.com/license) | 210 KB |
 | `textures/cliff_nr.jpg` | Mountain rock, normal and roughness | [rock_face_03](https://polyhaven.com/a/rock_face_03) | [CC0 1.0](https://polyhaven.com/license) | 473 KB |
 | `textures/concrete_c.webp` | Firing line slab (diff) | [concrete_floor_worn_001](https://polyhaven.com/a/concrete_floor_worn_001) | [CC0 1.0](https://polyhaven.com/license) | 43 KB |
@@ -30,12 +36,24 @@ Creatures: `models/beasts.json` is sculpted by code in `tools/creatures`. `model
 | `textures/gravel_nr.jpg` | Raked gravel, normal and roughness | [gravel_floor_04](https://polyhaven.com/a/gravel_floor_04) | [CC0 1.0](https://polyhaven.com/license) | 543 KB |
 | `textures/ground_ah.webp` | Range floor, colour and height | [rocky_trail](https://polyhaven.com/a/rocky_trail) | [CC0 1.0](https://polyhaven.com/license) | 300 KB |
 | `textures/ground_nr.jpg` | Range floor, normal and roughness | [rocky_trail](https://polyhaven.com/a/rocky_trail) | [CC0 1.0](https://polyhaven.com/license) | 662 KB |
+| `textures/mud_c.webp` | Tunnel Front: courtyards and tunnel floor | [brown_mud_dry](https://polyhaven.com/a/brown_mud_dry) | [CC0 1.0](https://polyhaven.com/license) | 340 KB |
+| `textures/mud_n.webp` | Tunnel Front: courtyards and tunnel floor | [brown_mud_dry](https://polyhaven.com/a/brown_mud_dry) | [CC0 1.0](https://polyhaven.com/license) | 583 KB |
 | `textures/planks_c.webp` | Bench and target frames (diff) | [old_planks_02](https://polyhaven.com/a/old_planks_02) | [CC0 1.0](https://polyhaven.com/license) | 66 KB |
 | `textures/planks_n.webp` | Bench and target frames (nor_gl) | [old_planks_02](https://polyhaven.com/a/old_planks_02) | [CC0 1.0](https://polyhaven.com/license) | 149 KB |
 | `textures/planks_orm.webp` | Bench and target frames (arm) | [old_planks_02](https://polyhaven.com/a/old_planks_02) | [CC0 1.0](https://polyhaven.com/license) | 36 KB |
 | `textures/plaster_c.webp` | Watchtower and walls (diff) | [clay_plaster](https://polyhaven.com/a/clay_plaster) | [CC0 1.0](https://polyhaven.com/license) | 8 KB |
 | `textures/plaster_n.webp` | Watchtower and walls (nor_gl) | [clay_plaster](https://polyhaven.com/a/clay_plaster) | [CC0 1.0](https://polyhaven.com/license) | 152 KB |
 | `textures/plaster_orm.webp` | Watchtower and walls (arm) | [clay_plaster](https://polyhaven.com/a/clay_plaster) | [CC0 1.0](https://polyhaven.com/license) | 10 KB |
+| `textures/render_c.webp` | Tunnel Front: weathered plaster walls | [blue_plaster_weathered](https://polyhaven.com/a/blue_plaster_weathered) | [CC0 1.0](https://polyhaven.com/license) | 87 KB |
+| `textures/render_n.webp` | Tunnel Front: weathered plaster walls | [blue_plaster_weathered](https://polyhaven.com/a/blue_plaster_weathered) | [CC0 1.0](https://polyhaven.com/license) | 78 KB |
+| `textures/road_c.webp` | Tunnel Front: broken road | [cracked_concrete](https://polyhaven.com/a/cracked_concrete) | [CC0 1.0](https://polyhaven.com/license) | 106 KB |
+| `textures/road_n.webp` | Tunnel Front: broken road | [cracked_concrete](https://polyhaven.com/a/cracked_concrete) | [CC0 1.0](https://polyhaven.com/license) | 164 KB |
+| `textures/rubble_c.webp` | Tunnel Front: rubble | [concrete_debris](https://polyhaven.com/a/concrete_debris) | [CC0 1.0](https://polyhaven.com/license) | 158 KB |
+| `textures/rubble_n.webp` | Tunnel Front: rubble | [concrete_debris](https://polyhaven.com/a/concrete_debris) | [CC0 1.0](https://polyhaven.com/license) | 546 KB |
+| `textures/rust_c.webp` | Tunnel Front: sheet metal | [rusty_metal_sheet](https://polyhaven.com/a/rusty_metal_sheet) | [CC0 1.0](https://polyhaven.com/license) | 79 KB |
+| `textures/rust_n.webp` | Tunnel Front: sheet metal | [rusty_metal_sheet](https://polyhaven.com/a/rusty_metal_sheet) | [CC0 1.0](https://polyhaven.com/license) | 6 KB |
+| `textures/soil_c.webp` | Tunnel Front: dug earth | [excavated_soil_wall](https://polyhaven.com/a/excavated_soil_wall) | [CC0 1.0](https://polyhaven.com/license) | 77 KB |
+| `textures/soil_n.webp` | Tunnel Front: dug earth | [excavated_soil_wall](https://polyhaven.com/a/excavated_soil_wall) | [CC0 1.0](https://polyhaven.com/license) | 467 KB |
 | `textures/walnut_c.webp` | Equipment stock (diff) | [american_walnut_veneer](https://polyhaven.com/a/american_walnut_veneer) | [CC0 1.0](https://polyhaven.com/license) | 79 KB |
 | `textures/walnut_n.webp` | Equipment stock (nor_gl) | [american_walnut_veneer](https://polyhaven.com/a/american_walnut_veneer) | [CC0 1.0](https://polyhaven.com/license) | 17 KB |
 | `textures/walnut_orm.webp` | Equipment stock (arm) | [american_walnut_veneer](https://polyhaven.com/a/american_walnut_veneer) | [CC0 1.0](https://polyhaven.com/license) | 55 KB |

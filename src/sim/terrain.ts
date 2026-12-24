@@ -44,7 +44,11 @@ function downs(x: number, z: number, dist: number): number {
   return (1 - Math.exp(-dist / 210)) * (34 + 120 * roll * (0.4 + big) + 150 * smoothstep(300, 1400, dist) * big) + smoothstep(0, 40, dist) * (2.6 * n.fbm(x * 0.028, z * 0.028, 3) + 1);
 }
 
+let stand: ((x: number, z: number) => number) | null = null;
+/** Another ground in place of the range: the town of Tunnel Front. */
+export function setGround(f: ((x: number, z: number) => number) | null) { stand = f; if (f) drawn = null; }
 export function terrainHeight(x: number, z: number): number {
+  if (stand) return stand(x, z);
   const bend = 14 * Math.sin(z * 0.006) * smoothstep(380, 760, z);
   const half = RANGE.halfWidth + 0.03 * Math.max(z, 0) + 5 * n.at(z * 0.021, 3.7) * smoothstep(20, 70, z);
   const side = Math.max(0, Math.abs(x - bend) - half);

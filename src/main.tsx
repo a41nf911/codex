@@ -13,6 +13,7 @@ import { mobile } from './core/device';
 import type { PresetName } from './graphics/quality';
 import { startPwa } from './pwa/client';
 import type { Game } from './engine/Game';
+import type { FrontGame } from './front/FrontGame';
 installTaps();
 
 const q = new URLSearchParams(location.search), test = q.has('test'); let current: Game | null = null;
@@ -21,6 +22,9 @@ if (matchMedia('(pointer: coarse)').matches) game.set({ input: 'touch' });
 draw();
 const makeCanvas = () => { document.querySelector('canvas.world')?.remove(); const c = document.createElement('canvas'); c.className = 'world'; c.setAttribute('aria-hidden', 'true'); document.body.prepend(c); return c; };
 
+async function bootFront(mode: 'auto' | 'webgl') {
+  const [{ createEngine }, { FrontGame }] = await Promise.all([import('./engine/EngineManager'), import('./front/FrontGame')]); const c = makeCanvas(), g: FrontGame = new FrontGame(await createEngine(c, mode), c); g.autoLoop = !test; if (test) Object.assign(window, { g, store: game, settings }); await g.ready; if (test) Object.assign(window, { ok: 1 });
+}
 async function boot(mode: 'auto' | 'webgl'): Promise<void> {
   const [{ createEngine }, { Game }] = await Promise.all([import('./engine/EngineManager'), import('./engine/Game')]); const c = makeCanvas(); const handle = await createEngine(c, mode);
   const g = new Game(handle, c); g.autoLoop = !test; current = g; g.onFail = (why) => void recover(why); if (test) Object.assign(window, { g, store: game, settings }); await g.ready; draw(); if (test) Object.assign(window, { ok: 1 });
@@ -46,7 +50,7 @@ if (mobile && !test) {
   setInterval(() => { if (current && !document.hidden) mark(current.quality.name); }, 2000); document.addEventListener('visibilitychange', () => { if (document.hidden) mark(null); }); window.addEventListener('pagehide', () => mark(null));
 }
 const want = q.has('gl') ? 'webgl' : settings.get().backend;
-boot(want).catch((e: unknown) => {
+(q.has('front') ? bootFront(want) : boot(want)).catch((e: unknown) => {
   // A canvas that has held a WebGPU context cannot give a WebGL one, so the retry uses a new canvas.
   if (want === 'auto' && !String(e).includes('no-webgl2')) { log.warn('first renderer failed, retrying with WebGL 2', e); current?.dispose(); current = null; return boot('webgl'); } throw e;
 }).catch((e: unknown) => { log.error('start-up failed', e); game.set({ screen: 'error', error: String(e).includes('no-webgl2') ? 'no-webgl2' : 'other' }); if (test) Object.assign(window, { fail: String(e instanceof Error ? e.stack : e) }); });
