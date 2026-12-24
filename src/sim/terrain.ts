@@ -18,11 +18,11 @@ export const RANGE = {
 
 const n = new Noise2(7411);
 
-export const PLACES = ['mountain', 'desert', 'dhofar', 'akhdar', 'night', 'indoor', 'arena'] as const;
+export const PLACES = ['mountain', 'peaks', 'desert', 'dhofar', 'akhdar', 'night', 'indoor', 'arena'] as const;
 export type PlaceId = (typeof PLACES)[number];
-/** Shape of the land around the lane: 0 folded limestone, 1 dunes, 2 green rolling hills, 3 terraced highland, 4 indoor hall, 5 arena. The lane itself never changes. */
-export type Land = 0 | 1 | 2 | 3 | 4 | 5;
-export const LAND: Record<PlaceId, Land> = { mountain: 0, desert: 1, dhofar: 2, akhdar: 3, night: 0, indoor: 4, arena: 5 };
+/** Shape of the land around the lane: 0 folded limestone, 1 dunes, 2 green rolling hills, 3 terraced highland, 4 indoor hall, 5 arena, 6 a high shelf over a gorge. The lane itself never changes, except that the last one has none. */
+export type Land = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export const LAND: Record<PlaceId, Land> = { mountain: 0, peaks: 6, desert: 1, dhofar: 2, akhdar: 3, night: 0, indoor: 4, arena: 5 };
 /** Inside faces of the indoor hall. */
 export const HALL = { half: 30, front: -17, back: 346 } as const;
 /** Seating either side of the arena lane. */
@@ -30,6 +30,21 @@ export const STAND = { x: 31.5, front: -9, back: 175, rows: 14 } as const;
 let land: Land = 0;
 export function setLand(l: Land) { land = l; }
 export function currentLand() { return land; }
+/** Runs something as if the usual lane were there: its fixtures are built once and only hidden where there is none. */
+export function onLane<T>(f: () => T): T { const was = land; land = 0; try { return f(); } finally { land = was; } }
+/** The high shelf: how far it reaches from the firing line, and the nearest and farthest things to hit across the gorge. */
+export const SHELF = { edge: 14, near: 420, far: 1250 } as const;
+/** A rock shelf with the firing line on it, a deep gorge in front, and long broken slopes that climb to a ring of snowy ridges. */
+function heights(x: number, z: number): number {
+  const r = Math.hypot(x, z), floor = smoothstep(9, 20, r) * (0.3 * n.fbm(x * 0.035, z * 0.035, 3) + 0.09 * n.at(x * 0.22, z * 0.22)), ahead = Math.max(0, z), out = Math.hypot(x * 0.72, ahead) - SHELF.edge - 3 * n.at(x * 0.05, z * 0.05 + 7);
+  const back = Math.max(0, -z - 17 - 3 * n.at(x * 0.09, 4)), behind = back > 0 ? 0.62 * back * smoothstep(0, 12, back) + 16 * n.fbm(x * 0.02, z * 0.02, 4) * smoothstep(0, 60, back) : 0; if (out <= 0) return floor + behind;
+  const ridge = n.ridged(x * 0.0016 + 1.7, z * 0.0016 + 6.4, r > 900 ? 4 : 6), broad = 0.5 + 0.5 * n.fbm(x * 0.0013 + 21, z * 0.0013 - 9, 2);
+  const climb = smoothstep(300, 1500, r); let far = -118 + 82 * smoothstep(200, 470, r) + 330 * climb * climb * 0.6 + 215 * climb + (30 + 250 * climb) * (ridge - 0.35) * (0.5 + broad) + 15 * n.fbm(x * 0.011, z * 0.011, 3) + 3.2 * n.fbm(x * 0.05, z * 0.05, 3);
+  // Beds of rock end in ledges wide enough to stand on.
+  const step = 26, tilt = far + 0.07 * x, f = tilt / step, k = Math.floor(f), ledge = (k + smoothstep(0.5, 0.94, f - k)) * step - (tilt - far); far = lerp(far, ledge, 0.62 * smoothstep(200, 420, r) * clamp(0.6 + n.at(x * 0.004, z * 0.004 + 3), 0, 1));
+  // The rim breaks off in two steps.
+  const fall = 0.32 * smoothstep(0, 16, out) + 0.68 * smoothstep(20, 150, out) * (0.9 + 0.1 * n.at(x * 0.03, z * 0.03)); return lerp(floor, far, Math.min(1, fall)) + behind * (1 - smoothstep(0, 90, ahead));
+}
 
 /** Wind-built dunes: long gentle windward faces and short steep lee faces, with smaller dunes riding on them. */
 function dunes(x: number, z: number, dist: number): number {
@@ -48,7 +63,7 @@ let stand: ((x: number, z: number) => number) | null = null;
 /** Another ground in place of the range: the town of Tunnel Front. */
 export function setGround(f: ((x: number, z: number) => number) | null) { stand = f; if (f) drawn = null; }
 export function terrainHeight(x: number, z: number): number {
-  if (stand) return stand(x, z);
+  if (stand) return stand(x, z); if (land === 6) return heights(x, z);
   const bend = 14 * Math.sin(z * 0.006) * smoothstep(380, 760, z);
   const half = RANGE.halfWidth + 0.03 * Math.max(z, 0) + 5 * n.at(z * 0.021, 3.7) * smoothstep(20, 70, z);
   const side = Math.max(0, Math.abs(x - bend) - half);
@@ -114,6 +129,7 @@ export function terrainNormal(x: number, z: number, e = 0.5): { x: number; y: nu
 export function gravelMask(x: number, z: number): number {
   const wobble = 1.6 * n.at(x * 0.11, z * 0.09);
   const pad = smoothstep(11, 7.5, Math.hypot(x * 0.8, z + 1.5) + wobble);
+  if (land === 6) return pad;
   const lane = smoothstep(4.2, 2.2, Math.abs(x + 15.5 + 2 * Math.sin(z * 0.018)) + wobble) * smoothstep(-6, 4, z) * smoothstep(318, 300, z);
   let bay = 0;
   for (const d of [25, 50, 75, 100, 150, 200, 300]) bay = Math.max(bay, smoothstep(3.6, 1.6, Math.abs(z - d) + wobble * 0.6) * smoothstep(21, 16, Math.abs(x)));

@@ -1,5 +1,5 @@
 import { clamp } from '../core/math';
-import { RANGE } from '../sim/terrain';
+import { currentLand, RANGE } from '../sim/terrain';
 
 /** Eye height for standing, seated and prone views, metres. */
 export const STANCES = [1.64, 1.18, 0.44] as const;
@@ -10,7 +10,7 @@ const BOXES: [number, number, number, number][] = [[0.62, 2.88, 0.45, 1.45], [-6
 
 /** Keeps the player inside the walkable area and out of solid furniture. */
 export function constrain(x: number, z: number): [number, number] {
-  x = clamp(x, RANGE.walk.minX, RANGE.walk.maxX); z = clamp(z, RANGE.walk.minZ, RANGE.walk.maxZ);
+  x = clamp(x, RANGE.walk.minX, RANGE.walk.maxX); z = clamp(z, RANGE.walk.minZ, currentLand() === 6 ? 8 : RANGE.walk.maxZ);
   for (const [px, pz, r] of POSTS) { const d = Math.hypot(x - px, z - pz); if (d < r) { const k = r / Math.max(d, 1e-4); x = px + (x - px) * k; z = pz + (z - pz) * k; } }
   const m = 0.24;
   for (const [x0, x1, z0, z1] of BOXES) if (x > x0 - m && x < x1 + m && z > z0 - m && z < z1 + m) { const d = [x - (x0 - m), x1 + m - x, z - (z0 - m), z1 + m - z], i = d.indexOf(Math.min(...d)); if (i === 0) x = x0 - m; else if (i === 1) x = x1 + m; else if (i === 2) z = z0 - m; else z = z1 + m; }

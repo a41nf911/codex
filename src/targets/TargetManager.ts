@@ -5,7 +5,7 @@ import { clamp, damp, type Vec3 } from '../core/math';
 import { mobile } from '../core/device';
 import { Rng } from '../core/rng';
 import { insideShape, isInnerTen, ringScore, type Shape } from '../sim/shapes';
-import { terrainHeight } from '../sim/terrain';
+import { onLane, terrainHeight } from '../sim/terrain';
 import type { Debris } from '../world/Debris';
 import { MOVER, TARGETS, TRAP, type TargetKind, type TargetSpec } from './layout';
 
@@ -47,9 +47,11 @@ export class TargetManager {
 
   constructor(private scene: Scene, private lib: MaterialLibrary, private debris: Debris) {
     this.clayMat = lib.polymer('clay', '#d8551f', 0.55);
-    for (const s of TARGETS) this.live.push(this.build(s));
-    this.rails();
+    onLane(() => { for (const s of TARGETS) this.live.push(this.build(s)); this.rails(); });
   }
+  /** False where the land has no lane: nothing of it is drawn, moved or hit. */
+  on = true;
+  show(on: boolean) { this.on = on; for (const l of this.live) l.node.setEnabled(on); for (const m of this.casters) m.setEnabled(on); if (!on) { for (const c of this.clays) c.mesh.dispose(); this.clays = []; } }
   private emit(g: Geo, name: string, m: PBRMaterial, parent: TransformNode | null = null): Mesh {
     const x = g.mesh(name, this.scene, m); x.parent = parent; x.receiveShadows = true; if (!parent) x.freezeWorldMatrix(); this.casters.push(x); return x;
   }
@@ -141,9 +143,9 @@ export class TargetManager {
   }
 
   /** Targets of these kinds that nobody has hit yet. */
-  standing(counts: (k: TargetKind) => boolean) { return this.live.reduce((n, l) => n + (!l.down && !l.fly && counts(l.spec.kind) ? 1 : 0), 0); }
+  standing(counts: (k: TargetKind) => boolean) { return !this.on ? 0 : this.live.reduce((n, l) => n + (!l.down && !l.fly && counts(l.spec.kind) ? 1 : 0), 0); }
   /** Centres and sizes of everything standing, clays in the air included. */
-  *upright(): Generator<{ id: string; at: Vector3; r: number; kind: TargetKind }> { for (const l of this.live) if (!l.down && !l.fly) yield { id: l.spec.id, at: l.face.getAbsolutePosition(), r: extent(l.spec.shape), kind: l.spec.kind }; for (const c of this.clays) if (c.alive) yield { id: `clay${c.mesh.uniqueId}`, at: c.pos, r: 0.16, kind: 'clay' }; }
+  *upright(): Generator<{ id: string; at: Vector3; r: number; kind: TargetKind }> { if (!this.on) return; for (const l of this.live) if (!l.down && !l.fly) yield { id: l.spec.id, at: l.face.getAbsolutePosition(), r: extent(l.spec.shape), kind: l.spec.kind }; for (const c of this.clays) if (c.alive) yield { id: `clay${c.mesh.uniqueId}`, at: c.pos, r: 0.16, kind: 'clay' }; }
   /** Stands everything up again. Only a new round does this: a target that was hit stays down until then. */
   reset() {
     if (this.display) this.display.hits = [];
@@ -153,7 +155,7 @@ export class TargetManager {
   seed(n: number) { this.rng = new Rng(n); }
 
   update(dt: number, wind: { x: number; z: number }) {
-    this.t += dt; if ((this.paintT -= dt) <= 0) { this.paintT = 0.08; for (const l of this.live) if (l.dirty) { l.dirty = false; l.tex!.update(); } }
+    this.t += dt; if (!this.on) return; if ((this.paintT -= dt) <= 0) { this.paintT = 0.08; for (const l of this.live) if (l.dirty) { l.dirty = false; l.tex!.update(); } }
     for (const l of this.live) {
       const k = l.spec.kind; if (l.fly) this.tumble(l, dt, wind); else { const g = this.raised.get(l); if (g !== undefined) { const s = Math.min(1, g + dt * 3); l.face.scaling.setAll(s); if (s >= 1) this.raised.delete(l); else this.raised.set(l, s); } }
       if (k === 'steel') { const L = 0.75; l.v = clamp(l.v, -5.4, 5.4); l.v += (-(9.8 / L) * Math.sin(l.a) - 0.55 * l.v + wind.z * 0.012) * dt; l.a += l.v * dt; l.node.rotation.x = -l.a; }
@@ -199,14 +201,14 @@ export class TargetManager {
   private stand(l: Live) { if (!l.fly) return; l.fly = null; l.face.parent = l.node; l.face.position.copyFrom(l.home); l.face.rotationQuaternion = null; l.face.rotation.setAll(0); l.face.scaling.setAll(0.02); this.raised.set(l, 0.02); }
   /** A burst knocks over everything close to it. Returns what was hit. */
   blast(at: Vector3, r: number, energy: number): TargetHit[] {
-    const out: TargetHit[] = []; for (const l of this.live) { if (l.fly || l.down) continue; const p = l.face.getAbsolutePosition(), d = Vector3.Distance(p, at); if (d > r) continue; const dir = p.subtract(at).normalize(); out.push({ id: l.spec.id, kind: l.spec.kind, points: l.spec.points, ring: 0, inner: false, x: 0, y: 0, radius: 1, dist: l.spec.z, at: { x: p.x, y: p.y, z: p.z }, t: 0 }); this.fling(l, dir, energy * (1.15 - d / r), { x: 0, y: 1 }); }
+    const out: TargetHit[] = []; if (!this.on) return out; for (const l of this.live) { if (l.fly || l.down) continue; const p = l.face.getAbsolutePosition(), d = Vector3.Distance(p, at); if (d > r) continue; const dir = p.subtract(at).normalize(); out.push({ id: l.spec.id, kind: l.spec.kind, points: l.spec.points, ring: 0, inner: false, x: 0, y: 0, radius: 1, dist: l.spec.z, at: { x: p.x, y: p.y, z: p.z }, t: 0 }); this.fling(l, dir, energy * (1.15 - d / r), { x: 0, y: 1 }); }
     for (const c of this.clays) if (c.alive && Vector3.Distance(c.pos, at) < r) { c.alive = false; this.shatter(c, 12); out.push({ id: 'clay', kind: 'clay', points: 15, ring: 0, inner: false, x: 0, y: 0, radius: 0, dist: c.pos.z, at: { x: c.pos.x, y: c.pos.y, z: c.pos.z }, t: 0 }); }
     return out;
   }
 
   /** Tests one projectile step. Returns the nearest hit and applies the target's reaction. */
   test(a: Vector3, b: Vector3, energy: number, dry = false): TargetHit | null {
-    let best: TargetHit | null = null, live: Live | null = null; const la = new Vector3(), lb = new Vector3();
+    if (!this.on) return null; let best: TargetHit | null = null, live: Live | null = null; const la = new Vector3(), lb = new Vector3();
     for (const l of this.live) {
       if (l.down || l.fly || l.node.position.z < a.z - 1.2 || l.node.position.z > b.z + 1.2) continue;
       const w = l.face.computeWorldMatrix(true); w.invertToRef(l.inv); Vector3.TransformCoordinatesToRef(a, l.inv, la); Vector3.TransformCoordinatesToRef(b, l.inv, lb);
@@ -247,7 +249,7 @@ export class TargetManager {
     let prev = o.clone();
     for (let s = 1; s < max; s += s < 340 ? 0.5 : 3) {
       const p = o.add(d.scale(s));
-      for (const l of this.live) if (!l.fly && !l.down && Math.abs(l.node.position.z - p.z) < 1.5) { const w = l.face.computeWorldMatrix(true); w.invertToRef(l.inv); const a = Vector3.TransformCoordinates(prev, l.inv), b = Vector3.TransformCoordinates(p, l.inv); if (a.z * b.z <= 0) { const t = a.z / (a.z - b.z || 1e-9); if (insideShape(l.spec.shape, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return { dist: Vector3.Distance(o, l.face.getAbsolutePosition()), target: l.spec.id }; } }
+      if (this.on) for (const l of this.live) if (!l.fly && !l.down && Math.abs(l.node.position.z - p.z) < 1.5) { const w = l.face.computeWorldMatrix(true); w.invertToRef(l.inv); const a = Vector3.TransformCoordinates(prev, l.inv), b = Vector3.TransformCoordinates(p, l.inv); if (a.z * b.z <= 0) { const t = a.z / (a.z - b.z || 1e-9); if (insideShape(l.spec.shape, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) return { dist: Vector3.Distance(o, l.face.getAbsolutePosition()), target: l.spec.id }; } }
       if (p.y < terrainHeight(p.x, p.z)) return { dist: s, target: null };
       prev = p;
     }

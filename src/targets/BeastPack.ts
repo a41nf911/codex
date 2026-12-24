@@ -3,7 +3,7 @@ import { clamp, damp } from '../core/math';
 import { Rng } from '../core/rng';
 import { BEASTS, gap, inSight, PACK, PARTS, passable, spots, type BeastKind, type Spot } from '../sim/beasts';
 import { blank, cadence, gaitOf, poseBeast, qmul, qx, qy, qz, turn, type BeastMove, type BeastShape, type BonePose, type P3, type Q } from '../sim/pose';
-import { shownHeight, shownNormal } from '../sim/terrain';
+import { currentLand, shownHeight, shownNormal } from '../sim/terrain';
 import { bodyMesh, coatMaterial, loosen, Puppet, unpack, type PackedBody } from '../world/Puppet';
 import type { TargetHit } from './TargetManager';
 
@@ -39,7 +39,7 @@ export class BeastPack {
   settle() { this.places = spots(); this.on = this.places.length > 8; this.reset(); }
   seed(n: number) { this.rng = new Rng(n + 41); }
   reset() {
-    const taken: Spot[] = [], near = this.brisk ? 430 : 620; this.charge = 5; this.beasts.forEach((b, i) => {
+    const taken: Spot[] = [], near = currentLand() === 6 ? (this.brisk ? 640 : 820) : this.brisk ? 430 : 620; this.charge = 5; this.beasts.forEach((b, i) => {
       b.down = false; b.fall = 0; b.parts = PARTS.map(() => null); b.body.gone.clear(); b.torn.gone.clear(); b.torn.mesh.setEnabled(false); b.body.mesh.setEnabled(this.on); if (!this.on) return;
       // Packs start together, different kinds start apart.
       const mate = this.beasts.slice(0, i).find((q) => q.kind === b.kind), pool = this.places.filter((p) => p.d < near && taken.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 9) && (mate ? Math.hypot(mate.x - p.x, mate.z - p.z) < 48 : taken.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > 40))), s = (pool.length ? pool : this.places)[this.rng.int((pool.length ? pool : this.places).length)]!; taken.push(s);
@@ -58,7 +58,7 @@ export class BeastPack {
   /** Picks a place to go to. `rush` runs there. */
   private leave(b: Beast, rush: boolean, from?: { x: number; z: number }, toward = false) {
     const k = BEASTS[b.kind], here = Math.hypot(b.x, b.z), [lo, hi] = rush ? [45, 150] : [10, 60]; let best: Spot | null = null, score = -Infinity;
-    for (let i = 0; i < 26; i++) { const p = this.places[this.rng.int(this.places.length)]!, d = Math.hypot(p.x - b.x, p.z - b.z); if (d < lo || d > hi) continue; let v = this.rng.next() * 20; if (from) v += Math.hypot(p.x - from.x, p.z - from.z) * 0.5; if (toward) v += (here - p.d) * 1.2; else v -= Math.max(0, p.d - 470) * 0.2; const t = Math.abs(turnTo(b.yaw, Math.atan2(p.x - b.x, p.z - b.z))); v -= t * (rush ? 4 : 2); if (v > score && passable(b, p)) { score = v; best = p; } }
+    for (let i = 0; i < 26; i++) { const p = this.places[this.rng.int(this.places.length)]!, d = Math.hypot(p.x - b.x, p.z - b.z); if (d < lo || d > hi) continue; let v = this.rng.next() * 20; if (from) v += Math.hypot(p.x - from.x, p.z - from.z) * 0.5; if (toward) v += (here - p.d) * 1.2; else v -= Math.max(0, p.d - (currentLand() === 6 ? 850 : 470)) * 0.2; const t = Math.abs(turnTo(b.yaw, Math.atan2(p.x - b.x, p.z - b.z))); v -= t * (rush ? 4 : 2); if (v > score && passable(b, p)) { score = v; best = p; } }
     if (!best) { if (!rush) this.settleDown(b); else b.wait = 0.4; return; } b.goal = best; b.mood = rush ? 'flee' : 'go'; b.want = rush ? k.run * this.rng.range(0.86, 1.05) : this.rng.next() < 0.3 ? k.trot : k.walk;
   }
   /** A strike or a burst nearby sends them running. */

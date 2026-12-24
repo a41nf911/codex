@@ -34,7 +34,7 @@ class TerrainPlugin extends MaterialPluginBase {
     return { ubo: [{ name: 'uTerrain', size: 4, type: 'vec4' }, { name: 'uAirSun', size: 4, type: 'vec4' }, { name: 'uAirGlow', size: 4, type: 'vec4' }, { name: 'uDrift', size: 4, type: 'vec4' }], fragment: '#ifdef RANGE_TERRAIN\nuniform vec4 uTerrain;\nuniform vec4 uAirSun;\nuniform vec4 uAirGlow;\nuniform vec4 uDrift;\n#endif' };
   }
   override bindForSubMesh(u: UniformBuffer) {
-    u.updateFloat4('uTerrain', this.wetness, currentLand(), 0, 0);
+    u.updateFloat4('uTerrain', this.wetness, currentLand() === 6 ? 0 : currentLand(), currentLand() === 6 ? 1 : 0, 0);
     u.updateFloat4('uAirSun', this.sun.x, this.sun.y, this.sun.z, this.sun.w); u.updateFloat4('uAirGlow', this.glow.r, this.glow.g, this.glow.b, 0); const d = cloudShade; u.updateFloat4('uDrift', d.x, d.z, d.k, d.cover);
     const t = this.tex;
     u.setTexture('tGroundA', t.groundA); u.setTexture('tGroundN', t.groundN); u.setTexture('tGravelA', t.gravelA); u.setTexture('tGravelN', t.gravelN);
@@ -170,6 +170,10 @@ vec3 unpackN(vec4 t){ vec2 n=t.xy*2.0-1.0; return vec3(n,sqrt(max(0.05,1.0-dot(n
     float bank=smoothstep(0.05,0.14,slope); float grain=0.75+0.75*dot(gravel.rgb,vec3(0.33)); vec3 floorC=mix(vec3(0.45,0.37,0.29),vec3(0.52,0.44,0.35),tNoise(wp.xz*0.4))*mix(1.0,grain,0.35);
     float lane=1.0-smoothstep(0.05,0.05+px,abs(abs(wp.x)-10.0)); float rung=1.0-smoothstep(0.05,0.05+px,abs(fract(wp.z/25.0+0.5)-0.5)*25.0); floorC=mix(floorC,vec3(0.86,0.66,0.22),max(lane,rung*step(abs(wp.x),10.0))*0.8*step(4.0,wp.z)*step(wp.z,305.0));
     alb=mix(floorC,vec3(0.72,0.58,0.42)*grain,bank); nW=normalize(mix(vec3(0.0,1.0,0.0)+nW*0.12,nW,bank)); rgh=mix(0.5,0.95,bank);
+  }
+  if(uTerrain.z>0.5){
+    // Snow lies on the high ledges and thins out down the slopes.
+    float line=wp.y+(tNoise(wp.xz*0.009)-0.5)*130.0+(patchy-0.5)*50.0; float snow=smoothstep(130.0,250.0,line)*(1.0-smoothstep(0.20,0.46,slope-0.10*smoothstep(220.0,380.0,line)+(bigA.a-0.5)*0.3)); alb=mix(alb,vec3(0.90,0.93,0.97),snow); rgh=mix(rgh,0.7,snow); nW=normalize(mix(nW,gn,snow*0.55));
   }
   surfaceAlbedo=pow(max(alb,vec3(0.0)),vec3(2.2));
   float wet=uTerrain.x*mix(1.0,0.55,cw); float puddle=wet*(1.0-smoothstep(0.36,0.52,patchy+ground.a*0.35))*(1.0-smoothstep(0.02,0.08,slope))*(1.0-gw*0.6);

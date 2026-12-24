@@ -2,7 +2,7 @@ import { Color3, DynamicTexture, MeshBuilder, PBRMaterial, Scene, SpotLight, Vec
 import type { Mesh } from '../engine/babylon';
 import { Geo } from '../engine/geo';
 import type { MaterialLibrary } from '../engine/materials';
-import { terrainHeight } from '../sim/terrain';
+import { onLane, terrainHeight } from '../sim/terrain';
 import type { WeatherSim } from '../sim/weather';
 
 export const BENCH = { x: 1.75, z: 0.95, top: 0.93 } as const;
@@ -15,11 +15,15 @@ interface Flag { mesh: Mesh; base: Float32Array; pos: Float32Array; z: number; p
 export class FacilityManager {
   readonly casters: AbstractMesh[] = [];
   private flags: Flag[] = [];
-  private lamp: PBRMaterial;
-  private flood: SpotLight;
+  private lamp!: PBRMaterial;
+  private flood!: SpotLight;
   private t = 0;
+  /** What stands down the lane, away where there is none. */
+  private lane: AbstractMesh[] = [];
 
-  constructor(private scene: Scene, private mats: MaterialLibrary) {
+  constructor(private scene: Scene, private mats: MaterialLibrary) { onLane(() => this.make(scene, mats)); }
+  show(lane: boolean) { for (const m of this.lane) m.setEnabled(lane); }
+  private make(scene: Scene, mats: MaterialLibrary) {
     const planks = mats.scanned('planks', 0.5), steel = mats.metal('frame', '#3a3d40', 0.45, 0.9), concrete = mats.scanned('concrete', 0.33);
     const plaster = mats.scanned('plaster', 0.3, '#c9c8c6'), fabric = mats.scanned('fabric', 1.2, '#5a5648');
     const add = (g: Geo, name: string, m: PBRMaterial, cast = true) => { const x = g.mesh(name, scene, m); x.receiveShadows = true; x.freezeWorldMatrix(); if (cast) this.casters.push(x); return x; };
@@ -59,10 +63,11 @@ export class FacilityManager {
     this.lamp = new PBRMaterial('lamp', scene); this.lamp.albedoColor = Color3.Black(); this.lamp.metallic = 0; this.lamp.roughness = 0.4; this.lamp.emissiveColor = new Color3(1, 0.86, 0.66); this.lamp.emissiveIntensity = 0;
     const lens = new Geo(), body = new Geo();
     for (const x of [-2.8, 0, 2.8]) { body.at(x, 3.05, 1.1).box(0.9, 0.05, 0.1, 0.008).pop(); lens.at(x, 3.02, 1.1).box(0.84, 0.014, 0.06, 0.003).pop(); }
+    add(body, 'roofLamps', steel); add(lens, 'roofLens', this.lamp, false); const body2 = new Geo(), lens2 = new Geo();
     for (const [z, w] of [[21, 8.6], [46.5, 9.5], [96, 13], [146, 14.5], [196, 16], [296, 17.5]] as const) for (const s of [-1, 1]) {
-      const x = s * w, y = terrainHeight(x, z); body.at(x, y + 1.6, z).box(0.07, 3.2, 0.07, 0.006).pop(); body.at(x - s * 0.08, y + 3.2, z + 0.12, -0.5, -s * 0.5).box(0.44, 0.3, 0.1, 0.015).pop(); lens.at(x - s * 0.1, y + 3.18, z + 0.17, -0.5, -s * 0.5).box(0.38, 0.24, 0.02, 0.004).pop();
+      const x = s * w, y = terrainHeight(x, z); body2.at(x, y + 1.6, z).box(0.07, 3.2, 0.07, 0.006).pop(); body2.at(x - s * 0.08, y + 3.2, z + 0.12, -0.5, -s * 0.5).box(0.44, 0.3, 0.1, 0.015).pop(); lens2.at(x - s * 0.1, y + 3.18, z + 0.17, -0.5, -s * 0.5).box(0.38, 0.24, 0.02, 0.004).pop();
     }
-    add(body, 'lampBody', steel); add(lens, 'lampLens', this.lamp, false);
+    this.lane.push(add(body2, 'lampBody', steel), add(lens2, 'lampLens', this.lamp, false));
     this.flood = new SpotLight('flood', new Vector3(0, 9, -6), new Vector3(0, -0.085, 1), 2.6, 9, scene);
     this.flood.diffuse = new Color3(1, 0.87, 0.7); this.flood.specular = this.flood.diffuse; this.flood.intensity = 0; this.flood.range = 420; this.flood.falloffType = 3; this.flood.setEnabled(false);
   }
@@ -85,9 +90,9 @@ export class FacilityManager {
       frame.at(x, y + 0.12 * s, d + 0.015).box(1.16 * s, 0.8 * s, 0.03, 0.004).pop();
       const u = (i % 2) * 0.5, v = 1 - (Math.floor(i / 2) + 1) * (341 / 1024);
       const f = MeshBuilder.CreatePlane(`board${d}`, { width: 1.1 * s, height: 0.735 * s, frontUVs: new Vector4(u, v, u + 0.5, v + 341 / 1024) }, this.scene);
-      f.position.set(x, y + 0.12 * s, d - 0.003); f.material = m; f.isPickable = false; f.receiveShadows = true; f.freezeWorldMatrix();
+      f.position.set(x, y + 0.12 * s, d - 0.003); f.material = m; f.isPickable = false; f.receiveShadows = true; f.freezeWorldMatrix(); this.lane.push(f);
     });
-    for (const [g, n, mt] of [[post, 'boardPosts', steel], [frame, 'boardFrames', planks]] as const) { const o = g.mesh(n, this.scene, mt); o.freezeWorldMatrix(); this.casters.push(o); }
+    for (const [g, n, mt] of [[post, 'boardPosts', steel], [frame, 'boardFrames', planks]] as const) { const o = g.mesh(n, this.scene, mt); o.freezeWorldMatrix(); this.casters.push(o); this.lane.push(o); }
   }
 
   private flag(x: number, z: number, steel: PBRMaterial) {
@@ -97,12 +102,12 @@ export class FacilityManager {
     const mat = this.mats.scanned('fabric', 1, '#c4502c', 'flag'); mat.backFaceCulling = false; mat.twoSidedLighting = true; m.material = mat; m.isPickable = false; m.alwaysSelectAsActiveMesh = false;
     const base = new Float32Array(m.getVerticesData(VertexBuffer.PositionKind)!); for (let i = 0; i < base.length; i += 3) { base[i] = base[i]! + L / 2; base[i + 1] = base[i + 2]!; base[i + 2] = 0; }
     m.position.set(x, y + H - w / 2 - 0.04, z); m.receiveShadows = true; this.casters.push(m);
-    this.flags.push({ mesh: m, base, pos: new Float32Array(base.length), z, phase: x * 1.7 + z });
+    this.flags.push({ mesh: m, base, pos: new Float32Array(base.length), z, phase: x * 1.7 + z }); if (z > 20) this.lane.push(pole, m);
   }
 
   update(dt: number, weather: WeatherSim, night: number) {
     this.t += dt;
-    for (const f of this.flags) {
+    for (const f of this.flags) { if (!f.mesh.isEnabled()) continue;
       const w = weather.windAt(f.z), sp = Math.hypot(w.x, w.z), lift = 1 - Math.exp(-(sp * sp) / 14), yaw = Math.atan2(-w.z, w.x), t = this.t * (1.5 + sp * 0.75) + f.phase;
       for (let i = 0; i < f.base.length; i += 3) {
         const x = f.base[i]!, y = f.base[i + 1]!, hang = (1 - lift) * 1.35 + 0.07 * Math.sin(t * 0.7), c = Math.cos(hang), s = Math.sin(hang), a = x * 0.16 * (0.35 + lift);

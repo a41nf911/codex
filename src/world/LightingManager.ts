@@ -5,6 +5,7 @@ import {
 import { clamp, lerp, smoothstep } from '../core/math';
 import { sunDirection, type WeatherState } from '../sim/weather';
 import { SKY_GLSL, skyRadiance, type SkyParams } from './skyModel';
+import { currentLand } from '../sim/terrain';
 import type { QualitySettings } from '../graphics/quality';
 import { log } from '../core/log';
 
@@ -110,7 +111,7 @@ export class LightingManager {
     const g22 = (v: number) => Math.pow(Math.max(v, 0), 1 / 2.2);
     this.fog.set(g22(s[0] * 0.92), g22(s[1] * 0.94), g22(s[2]));
     this.scene.fogColor.copyFrom(this.fog);
-    const lit = this.sunStrength * (useMoon ? 0.3 : 0.42); this.air.strength = 0.62 * (1 - w.fog) * (1 - w.dust * 0.6); this.air.color.set(s[0] * 0.8 + this.sun.diffuse.r * lit, s[1] * 0.82 + this.sun.diffuse.g * lit * 0.9, s[2] * 0.86 + this.sun.diffuse.b * lit * 0.78);
+    const lit = this.sunStrength * (useMoon ? 0.3 : 0.42); this.air.strength = (currentLand() === 6 ? 0.2 : 0.62) * (1 - w.fog) * (1 - w.dust * 0.6); this.air.color.set(s[0] * 0.8 + this.sun.diffuse.r * lit, s[1] * 0.82 + this.sun.diffuse.g * lit * 0.9, s[2] * 0.86 + this.sun.diffuse.b * lit * 0.78);
     this.scene.fogDensity = lerp(0.00036, 0.0125, Math.pow(clamp(w.fog, 0, 1), 1.6)) + w.dust * w.dust * 0.0052 + w.rain * 0.0016 + w.humidity * 0.0000012;
 
     const lum = this.sunStrength * (useMoon ? 0.9 : 0.3 + 0.6 * this.localShade) + clamp((s[0] + s[1] + s[2]) / 3, 0, 1) * 0.55 + 0.006;

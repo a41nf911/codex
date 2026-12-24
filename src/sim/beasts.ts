@@ -1,6 +1,6 @@
 import { clamp } from '../core/math';
 import { FORT, fortBase, fortLocal, fortShadow } from './castle';
-import { currentLand, shownHeight, shownNormal } from './terrain';
+import { currentLand, SHELF, shownHeight, shownNormal } from './terrain';
 
 /** Wild predators of the far range. Speeds and points are gameplay values. */
 export const BEASTS = {
@@ -28,8 +28,8 @@ export function inSight(x: number, z: number): boolean {
 }
 /** Every place the animals may stop. None indoors. */
 export function spots(): Spot[] {
-  const out: Spot[] = [], land = currentLand(); if (land === 4 || land === 5) return out;
-  for (let d = NEAREST; d <= FARTHEST; d += d < 340 ? 16 : 24) for (let a = -21; a <= 21; a += Math.max(1.4, 640 / d)) { const r = (a * Math.PI) / 180, x = Math.sin(r) * d, z = Math.cos(r) * d; if (roamable(x, z) && inSight(x, z)) out.push({ x, z, d }); }
+  const out: Spot[] = [], land = currentLand(), high = land === 6, side = high ? 25 : 21; if (land === 4 || land === 5) return out;
+  for (let d = high ? SHELF.near : NEAREST; d <= (high ? 980 : FARTHEST); d += d < 340 ? 16 : 24) for (let a = -side; a <= side; a += Math.max(1.4, 640 / d)) { const r = (a * Math.PI) / 180, x = Math.sin(r) * d, z = Math.cos(r) * d; if (roamable(x, z) && inSight(x, z)) out.push({ x, z, d }); }
   return out;
 }
 /** Whether a straight walk between two places stays on good ground. */
