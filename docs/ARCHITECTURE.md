@@ -24,7 +24,7 @@
 
 **Fort coming apart.** `sim/breach.ts` cuts the fort's walls into pieces about a metre wide. A burst or enough rounds remove pieces, `settle` lets go of what nothing carries, and the towers lose height in steps. `CastleManager` swaps the one large mesh for six parts at the first break and redraws only parts that changed. A bandit whose footing goes falls with it. `freshRound` restores everything.
 
-**Far peaks.** Land 6 in `sim/terrain.ts` has a shelf, a gorge and long slopes, and no lane. Fixtures of the lane are built once with `onLane` and hidden by `Game.laneShown`. `peakPlaces` finds visible ledges for the drums; `spots` does the same for the animals. Sights set themselves for the distance (`Game.ranged`), scopes magnify 1.4 times more and rounds fly faster (`haste`); all of it is a game rule. Challenges that need the lane move back to the mountain valley.
+**Far peaks.** Land 6 in `sim/terrain.ts` has a shelf, a gorge and long slopes, and no lane. Fixtures of the lane are built once with `onLane` and hidden by `Game.laneShown`. `peakPlaces` finds visible ledges for the drums; `spots` does the same for the animals. Sights set themselves for the distance (`Game.ranged`), scopes magnify 3.4 times more and rounds fly faster (`haste`); all of it is a game rule. Challenges that need the lane move back to the mountain valley.
 
 **Weapons shared with Tunnel Front.** `lahab`, `haddad` and `wabil` reuse shapes already in the catalogue (`base`). `Wildfire` keeps their burning ground, and `Game.scatter` and `rain` let cluster charges go off one after another. With `endless`, reloads take 0.28 s and a challenge result is marked `eased` and not kept as a best.
 

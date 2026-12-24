@@ -175,7 +175,7 @@ export class Game {
   /** Flight rules for one piece of equipment in the air of this moment. */
   private tune(sp: EquipmentSpec): ShotTuning { if (sp.laser) return sp.shot; const k = this.haste(sp); return { ...sp.shot, speed: sp.shot.speed * k, slowdown: (sp.shot.slowdown * this.air) / k }; }
   /** Across the gorge rounds fly much faster, so that a running animal can be led within the lens. A game rule only. */
-  private haste(sp: EquipmentSpec) { return currentLand() === 6 && !sp.launcher ? 2.4 : 1; }
+  private haste(sp: EquipmentSpec) { return currentLand() === 6 && !sp.launcher ? 5 : 1; }
   private air = 1; readonly drift = cloudShade;
   /** Boulders, outcrops and the walls of the fort. */
   private stone(a: Vector3, b: Vector3) {
@@ -212,7 +212,7 @@ export class Game {
   setTime(h: number) { this.weather.state.time = h; game.set({ time: h }); } timePreset(k: keyof typeof TIME_PRESETS) { this.setTime(TIME_PRESETS[k]); }
   openDevice(d: Exclude<Device, null>) { this.tools.toggle(d); const open = this.tools.open; if (open) { this.input.release(); this.audio.mechanism('raise'); } game.set({ device: open }); }
   /** Magnification for the chosen zoom. Across the gorge every scope reaches further. */
-  private lensPower(even = false) { const [a, b] = this.gear.spec.zoom, k = currentLand() === 6 ? 1.4 : 1, v = this.zoomLevel; this.scope.zoom = k * (even || k > 1 ? a * Math.pow(b / a, v) : lerp(a, b, v)); }
+  private lensPower(even = false) { const [a, b] = this.gear.spec.zoom, k = currentLand() === 6 ? 3.4 : 1, v = this.zoomLevel; this.scope.zoom = k * (even || k > 1 ? a * Math.pow(b / a, v) : lerp(a, b, v)); }
   setZoom(v: number) { this.zoomLevel = clamp(v, 0, 1); this.lensPower(true); this.audio.mechanism('zoom'); } get zoomFraction() { return this.zoomLevel; }
   setStance(s: 0 | 1 | 2) { this.stance = s; game.set({ stance: s }); this.audio.mechanism('raise'); }
   replayTo(i: number) { this.replay.start(i); game.set({ replayIndex: this.replay.index }); } replayView(v: number) { this.replay.view = v; game.set({ replayView: v }); } replaySlow(v: boolean) { this.replay.slow = v; game.set({ replaySlow: v }); }
