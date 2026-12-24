@@ -47,13 +47,18 @@ export class Campaign {
       this.steps = [{ ...this.emerge('bakery'), start: () => this.f.say('m4_start', 'base') }, this.hunt('clear_gate', () => gate, () => this.f.say('m4_gate', 'team')), this.hunt('take_post', () => post, () => { this.f.say('m4_post', 'base'); tank = c.add('tank', [...ROADS.avenue]); w.reserve += this.many(4); w.want = 12; }), {
         key: 'hold_post', start: () => { this.f.say('m4_hold', 'base'); w.reserve += this.many(6); w.want = this.many(7); for (const s of w.men) if (s.side === 'army' && !s.down) w.notice(s, { x: 36, y: 1, z: 30 }, 6); }, now: () => [Math.min(60, Math.floor(hold)), 60], tick: (dt) => { const p = w.player.p; if (p.y > -0.5 && Math.hypot(p.x - 36, p.z - 31) < 17) hold += dt; }, done: () => hold >= 60, mark: () => ({ x: 36, y: 1, z: 31 }),
       }, { key: 'last_tank', now: () => [tank?.dead ? 1 : 0, 1], done: () => !tank || tank.dead, mark: () => tank?.p ?? null }];
-    } else if (id === 'free') {
+    } else if (id === 'free' || id === 'train') {
       const s = this.free; this.patrol(Math.min(s.men, 12), 0); if (s.men > 4) { this.post('guard', 42, -4.6, -1.6); this.post('gunner', 45.6, 0.9, -1.6); this.post('guard', 32, 25.8, Math.PI); this.roof('M'); } w.reserve = Math.max(0, s.men - w.men.length); w.want = Math.min(14, Math.max(6, Math.round(s.men * 0.6))); w.mostBlocked = 3;
       for (let i = 0; i < s.cars; i++) { const m = c.add((['carrier', 'tank', 'truck'] as const)[i % 3]!, [...ROADS.avenue], { crew: i % 3 === 1 ? 0 : 2, loop: false }); m.p.x += -((s.cars - 1 - i) * 0) + (s.cars - 1 - i) * 9; m.stop = m.p.x > -41 ? 2 : 1; } for (let i = 0; i < s.drones; i++) c.add('drone', [...(i % 2 ? ROADS.drone2 : ROADS.drone)]);
-      const all = () => w.men.filter((q) => q.side === 'army'); this.steps = [{ key: 'free_all', start: () => this.f.say('free_start', 'base'), now: () => { const l = all(); return [l.length - this.left(l), l.length + w.reserve]; }, done: () => !w.reserve && !this.left(all()) && !c.working() }];
+      const all = () => w.men.filter((q) => q.side === 'army'); this.steps = [{ key: id === 'train' ? 'train_all' : 'free_all', start: () => this.f.say(id === 'train' ? 'train_start' : 'free_start', 'base'), mark: () => null, now: () => { const l = all(); return [l.length - this.left(l), l.length + w.reserve]; }, done: () => id === 'free' && this.clear }];
     } else { w.mostBlocked = 3; this.rest = 14; this.steps = [{ key: 'waves', start: () => this.f.say('waves_start', 'base'), now: () => { const l = w.men.filter((q) => q.side === 'army' && !q.down).length + w.reserve + c.working(); return [this.wave, l]; }, done: () => false, tick: (dt) => this.waves(dt) }]; }
     this.steps[0]!.start?.();
   }
+  /** Nobody left to fight. */
+  get clear() { const w = this.f.war; return !w.reserve && !w.alive('army') && !this.f.cars.working(); }
+  /** Training goes on for as long as the player likes: another group walks in, and the fallen stay where they are. */
+  more() { const w = this.f.war, c = this.f.cars, s = this.free; if (this.id !== 'train' || !this.clear) return; w.reserve = s.men; w.want = Math.min(14, Math.max(6, Math.round(s.men * 0.6))); for (let i = 0; i < s.drones; i++) c.add('drone', [...(i % 2 ? ROADS.drone2 : ROADS.drone)]); if (s.cars) c.add((['carrier', 'tank', 'truck'] as const)[this.group++ % 3]!, [...ROADS.avenue], { crew: 2, loop: false }); this.f.say('wave', 'base'); }
+  private group = 1;
   private waves(dt: number) {
     const w = this.f.war, c = this.f.cars; if (this.rest > 0) { if ((this.rest -= dt) > 0) return; this.rest = 0; const n = ++this.wave; this.f.say(n % 4 === 0 ? 'wave_big' : 'wave', 'base'); w.reserve = this.many(3 + n * 2); w.want = Math.min(13, 5 + n); w.alarm = 1; if (n % 2 === 0) c.add('drone', [...ROADS.drone2]); if (n % 3 === 0) { const m = c.add(n % 6 === 0 ? 'tank' : 'carrier', [...ROADS.avenue], { crew: 3 }); void m; } return; }
     if (this.wave && !w.reserve && !w.alive('army') && !c.working()) { this.rest = 22; this.f.say('wave_done', 'base'); this.f.spare(); }
