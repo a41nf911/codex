@@ -24,6 +24,10 @@
 
 **Fort coming apart.** `sim/breach.ts` cuts the fort's walls into pieces about a metre wide. A burst or enough rounds remove pieces, `settle` lets go of what nothing carries, and the towers lose height in steps. `CastleManager` swaps the one large mesh for six parts at the first break and redraws only parts that changed. A bandit whose footing goes falls with it. `freshRound` restores everything.
 
+**Flame stream.** `tinnin` sends ordinary projectiles, many a second; `world/FlameJet` draws ribbons through them, and `Wildfire` or `Blaze` keep the ground burning where they land.
+
+**Sound under load.** An explosion is mixed once with `OfflineAudioContext` and then played as one source. `AudioManager.most` caps live sources (84 on phones), only a few use HRTF, finished ones are disconnected in `tend`, and a stopped or broken audio context is started again or rebuilt.
+
 **Far peaks.** Land 6 in `sim/terrain.ts` has a shelf, a gorge and long slopes, and no lane. Fixtures of the lane are built once with `onLane` and hidden by `Game.laneShown`. `peakPlaces` finds visible ledges for the drums; `spots` does the same for the animals. Sights set themselves for the distance (`Game.ranged`), scopes magnify 3.4 times more and rounds fly faster (`haste`); all of it is a game rule. Challenges that need the lane move back to the mountain valley.
 
 **Weapons shared with Tunnel Front.** `lahab`, `haddad` and `wabil` reuse shapes already in the catalogue (`base`). `Wildfire` keeps their burning ground, and `Game.scatter` and `rain` let cluster charges go off one after another. With `endless`, reloads take 0.28 s and a challenge result is marked `eased` and not kept as a best.
@@ -45,6 +49,7 @@
 - **Plan.** `plan.ts` is the one description of the district: walls, floors, tunnels, exits, props. Drawing (`TownView`, `build`), collisions, sight lines, shots and the map all read it, so a wall that is opened is open for everyone.
 - **Going to a place on the map.** `Guide` plans legs over the street grid, the shafts and slopes, the tunnels, and the stairs of the houses, then only says which way to walk: `Walker` still does the moving, so nothing is cut. Without progress it plans again, and gives up after a few tries. The movement stick takes over at once.
 - **Cluster shell.** `Arsenal.scatter` throws small charges, capped in number, and `rain` lets one go off at a time, 0.05 s apart.
+- **Reinforcements.** `War.arrive` sends up to twelve at once in groups through different `GATES`, spread round the player and out of sight. However many there are, `War.shoot` lets only a few fire at the player together.
 - **Stealth.** `war.player.hidden` keeps the player out of every search, by foot, vehicle or drone, and out of the line of fire. Shots send soldiers looking in the wrong places. `War.vanish` applies it in the middle of a round. The hidden sniper always plays this way. Unseen rounds also set `gear.quick`, which shortens reloads and stops overheating, and keep the spare rounds full.
 - **Destruction.** Walls and floors are sheets of cells. `Town.strike` and `Town.breach` open them, `Town.settle` lets go of what nothing carries any more, and `Ruin` turns that into falling blocks, dust, heaps and harm. A broken wall is drawn by itself (`TownView`) until it has been left alone, so its whole block is not made anew for every shot. Stairs and the sniper's hide never fall. `Ruin.raze` sets charges along the ground floor for the house breaker, spread over about two seconds so that no frame carries the whole fall.
 - **Fire.** `Blaze` keeps a small, capped set of burning places that creep over open ground, wear crates and harm those standing in them. `Fires` draws them all with one particle system.

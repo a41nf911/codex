@@ -7,7 +7,7 @@ async function open(page: Page) {
   const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/?test&gl'); await page.waitForFunction(() => (window as any).ok || (window as any).fail, null, { timeout: 60_000 });
   await page.evaluate(() => {
     const w = window as any; settings.set({ sway: 0, bulletCam: false }); w.step = (n: number) => { for (let i = 0; i < n; i++) g.update(1 / 60); };
-    w.hold = (id: string) => { for (let i = 0; i < 20; i++) { g.equip(i, 0); if (g.gear.spec.id === id) break; } step(60); return g.gear.spec.id === id; };
+    w.hold = (id: string) => { for (let i = 0; i < 30; i++) { g.equip(i, 0); if (g.gear.spec.id === id) break; } step(60); return g.gear.spec.id === id; };
     w.fire = (x: number, y: number, z: number) => { const n = g.modeRun.shots; for (let i = 0; i < 400 && g.modeRun.shots === n; i++) { const c = g.camera.position; g.yaw = Math.atan2(x - c.x, z - c.z); g.pitch = -Math.atan2(y - c.y, Math.hypot(x - c.x, z - c.z)); step(1); g.act('fire'); } return g.modeRun.shots - n; };
   }); return errors;
 }
@@ -36,4 +36,16 @@ test('marks show what is left to hit, arrows show what is out of view, and both 
   const errors = await open(page); await page.evaluate(() => g.play('free')); await page.locator('.spots').waitFor({ state: 'attached' }); await page.evaluate(() => { g.yaw = -0.2; step(40); }); const n = (s: string) => page.locator(`${s} i:not([hidden])`).count(); expect(await n('.spots')).toBeGreaterThan(5); await page.evaluate(() => { g.yaw = 2.4; step(5); }); expect(await n('.ways')).toBeGreaterThan(0); await page.evaluate(() => { settings.set({ aimMarks: false, spotter: false }); step(5); }); expect(await n('.ways')).toBe(0); expect(await n('.spots')).toBe(0);
   // In a challenge only its own targets are marked.
   await page.evaluate(() => { settings.set({ aimMarks: true }); g.play('castle'); }); const kinds = await page.evaluate(() => { step(120); let seen = 0; const f = g.onSpots; g.onSpots = (l: any[]) => { seen = l.length; }; g.yaw = 1.2; step(3); const away = seen; g.yaw = -0.33; step(3); g.onSpots = f; return { away, seen }; }); expect(kinds.away).toBeLessThanOrEqual(3); expect(kinds.seen).toBeGreaterThan(0); expect(errors).toEqual([]);
+});
+test('the flame stream reaches a drum past half a kilometre, burns what it touches and stops with the trigger', async ({ page }) => {
+  const errors = await open(page); const r = await page.evaluate(() => {
+    g.play('free'); hold('tinnin'); step(40); const p = g.props.props.find((q: any) => q.id === 'far3'), e = g.camera.position, lay = () => { const x = p.home.x - e.x, y = p.home.y + 2 - e.y, z = p.home.z - e.z; g.yaw = Math.atan2(x, z); g.pitch = -Math.atan2(y, Math.hypot(x, z)); }; let longest = 0; g.input.touchFire(true); for (let i = 0; i < 240; i++) { lay(); g.frame(1 / 60); longest = Math.max(longest, g.jet.length); } g.input.touchFire(false); const shots = g.modeRun.shots, burning = g.wild.patches.length; for (let i = 0; i < 400; i++) g.frame(1 / 60); return { far: Math.hypot(p.home.x, p.home.z), alive: p.alive, longest, shots, after: g.modeRun.shots, burning, left: g.jet.length, drawn: g.jet.meshes.some((m: any) => m.isEnabled()) };
+  });
+  expect(r.far).toBeGreaterThan(500); expect(r.alive).toBe(false); expect(r.longest).toBeGreaterThan(15); expect(r.shots).toBeGreaterThan(40); expect(r.after).toBe(r.shots); expect(r.burning).toBeGreaterThan(0); expect(r.left).toBe(0); expect(r.drawn).toBe(false); expect(errors).toEqual([]);
+});
+test('sound keeps up with explosion after explosion', async ({ page }) => {
+  const errors = await open(page); await page.mouse.click(5, 5); const r = await page.evaluate(async () => {
+    g.play('free'); const A = g.audio, at = g.camera.position; await new Promise((ok) => setTimeout(ok, 1500)); let top = 0, places = 0; for (let i = 0; i < 160; i++) { for (let k = 0; k < 3; k++) A.boom({ x: k * 9, y: 1, z: 60 + (i % 20) }, at, 7); A.impact('rock', { x: 2, y: 1, z: 20 }, at); A.update(0.016, g.weather.state, 0, 0, 'rock', 0, true); top = Math.max(top, A.live); places = Math.max(places, A.places.size); await new Promise((ok) => setTimeout(ok, 12)); } const mixed = A.blasts.length; await new Promise((ok) => setTimeout(ok, 6500)); for (let i = 0; i < 3; i++) A.update(0.5, g.weather.state, 0, 0, 'rock', 0, false); return { top, most: A.most, mixed, state: A.ctx.state, left: A.live, places: A.places.size };
+  });
+  expect(r.state).toBe('running'); expect(r.mixed).toBe(3); expect(r.top).toBeLessThanOrEqual(r.most); expect(r.left).toBeLessThan(12); expect(r.places).toBeLessThan(6); expect(errors).toEqual([]);
 });

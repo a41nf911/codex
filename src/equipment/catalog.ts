@@ -1,9 +1,9 @@
 import type { ShotTuning } from '../sim/projectile';
 
-export type SoundProfile = 'crack' | 'air' | 'gas' | 'heavy' | 'mounted' | 'rapid' | 'hush' | 'scatter' | 'sidearm' | 'thump' | 'lob' | 'rocket' | 'mortar' | 'beam' | 'pulse' | 'nova' | 'prism';
+export type SoundProfile = 'crack' | 'air' | 'gas' | 'heavy' | 'mounted' | 'rapid' | 'hush' | 'scatter' | 'sidearm' | 'thump' | 'lob' | 'rocket' | 'mortar' | 'beam' | 'pulse' | 'nova' | 'prism' | 'flame';
 export interface Finish { id: string; stock: 'walnut' | 'polymer'; stockColor: string; metal: string; accent: string }
 export interface EquipmentSpec {
-  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'sahm' | 'nayzak' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf' | 'lahab' | 'haddad' | 'wabil';
+  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'sahm' | 'nayzak' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf' | 'lahab' | 'haddad' | 'wabil' | 'tinnin';
   /** Shares the looks and the moving parts of this one. */
   base?: EquipmentSpec['id'];
   /** Fictional tuning; see sim/projectile.ts. */
@@ -23,6 +23,8 @@ export interface EquipmentSpec {
    * Burst radius, beam colours, beam width, seconds of build-up before it fires, and the angle between neighbouring beams.
    */
   laser?: { radius: number; tints: [number, number, number][]; width: number; charge?: number; fan?: number };
+  /** Throws a stream of fire while the trigger is held. What it touches goes on burning: how far round, for how many seconds. */
+  flame?: { fire: [number, number] };
   /** Carries the short open sight instead of the long scope. */
   compact?: boolean;
   /** Stands on a tripod. */
@@ -189,12 +191,13 @@ const FIRST: EquipmentSpec[] = [
   },
 ];
 const like = (base: EquipmentSpec['id'], finish: number, own: Partial<EquipmentSpec> & Pick<EquipmentSpec, 'id'>): EquipmentSpec => { const b = FIRST.find((e) => e.id === base)!; return { ...b, base, ...own, finishes: [...b.finishes.slice(finish), ...b.finishes.slice(0, finish)] }; };
-/** The later three came with Tunnel Front. They borrow the looks of two launchers, each in its own finish. */
+/** The later ones came with Tunnel Front. They borrow the looks of two launchers, each in its own finish. */
 export const EQUIPMENT: EquipmentSpec[] = [
   ...FIRST,
   like('burkan', 1, { id: 'lahab', shot: { speed: 210, slowdown: 0.02, pull: 4.4, drift: 0.1 }, homeDistance: 150, reload: 1.45, launcher: { radius: 7, size: 1.5, fire: [4.6, 16] }, stats: { rate: 10, reach: 100, steadiness: 56, handling: 24, quietness: 8 } }),
   like('sahm', 1, { id: 'haddad', reload: 1.9, kick: 1.8, launcher: { radius: 9, size: 2.3, shape: 'rocket', raze: true }, stats: { rate: 8, reach: 100, steadiness: 52, handling: 18, quietness: 0 } }),
   like('sahm', 2, { id: 'wabil', reload: 1.8, kick: 1.5, launcher: { radius: 8, size: 2.1, shape: 'rocket', swarm: { n: 18, radius: 5.2 } }, stats: { rate: 8, reach: 100, steadiness: 54, handling: 20, quietness: 2 } }),
+  like('burkan', 2, { id: 'tinnin', shot: { speed: 260, slowdown: 0.03, pull: 3, drift: 0.05 }, homeDistance: 150, spread: 0.0016, capacity: 140, cycle: 0.07, reload: 1.6, kick: 0.12, sound: 'flame', auto: { heat: 0.0045 }, launcher: undefined, flame: { fire: [1.3, 8] }, push: 0.7, flash: 0.6, stats: { rate: 100, reach: 90, steadiness: 78, handling: 30, quietness: 14 } }),
 ];
 /** Order in the lists: the newest, then energy equipment and launchers, then the rest. */
 export const RACK = EQUIPMENT.map((_, i) => i).sort((a, b) => { const k = (i: number) => { const e = EQUIPMENT[i]!; return e.base ? 0 : e.laser ? 1 : e.launcher ? 2 : 3; }; return k(a) - k(b) || a - b; });

@@ -17,4 +17,10 @@ describe('soldiers', () => {
   it('stay down once hit', () => { const w = fresh(); const s = w.add('army', 'patrol', 3, 0); expect(w.hit(s, 160, 'body', { x: 1, y: 0, z: 0 }, 1, s.p, 'me')).toBe(true); run(w, 30); expect(s.down).toBe(true); expect(w.alive('army')).toBe(0); });
   it('teammates climb out of another exit and help', () => { const w = fresh(9); stand(w, -10, 6); const m = w.add('ours', 'assault', -24, 13, { away: true }); w.emerge(m); expect(m.away).toBe(false); run(w, 5); expect(m.climbing).toBe(null); expect(m.p.y).toBeGreaterThan(-0.3); w.add('army', 'guard', -8, 0); run(w, 40); expect(w.alive('army')).toBe(0); });
   it('leaves the scene when told to withdraw', () => { const w = fresh(2); stand(w, -10, 6); const m = w.add('ours', 'assault', -14, 8); w.order = 'withdraw'; run(w, 40); expect(m.away).toBe(true); });
+  it('reinforcements come in large groups, from several sides at once, out of sight', () => {
+    for (const at of [{ x: -24, z: 6 }, { x: 36, z: 30 }, { x: 0, z: 0 }]) {
+      const w = fresh(9); stand(w, at.x, at.z); w.reserve = 40; w.want = 22; const came: { t: number; x: number; z: number }[] = []; let n = 0; for (let i = 0; i < 20 * 10; i++) { w.update(1 / 20); for (; n < w.men.length; n++) { const p = w.men[n]!.p; came.push({ t: i / 20, x: p.x, z: p.z }); expect(ways.walkable(p.x, p.z)).toBe(true); expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeGreaterThan(18); } }
+      expect(came.length).toBeGreaterThanOrEqual(10); expect(came.at(-1)!.t - came[0]!.t).toBeLessThan(4); const sides = came.map((c) => Math.atan2(c.x - at.x, c.z - at.z)).sort((a, b) => a - b); let groups = 0; sides.forEach((a, i) => { const b = i ? sides[i - 1]! : sides.at(-1)! - Math.PI * 2; if (a - b > 0.35) groups++; }); expect(groups).toBeGreaterThanOrEqual(3);
+    }
+  });
 });

@@ -1,4 +1,5 @@
 import type { Vec3 } from '../core/math';
+import { mobile } from '../core/device';
 import { clamp, damp } from '../core/math';
 import type { Settings } from '../core/settings';
 import type { WeatherState } from '../sim/weather';
@@ -17,12 +18,12 @@ export class AudioManager {
 
   /** Browsers only allow sound after a tap or key press. */
   unlock() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') void this.ctx.resume(); return; }
+    if (this.ctx) { this.revive(); return; }
     const C = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext; if (!C) return;
     const c = (this.ctx = new C({ latencyHint: 'interactive' }));
     const limiter = c.createDynamicsCompressor(); limiter.threshold.value = -8; limiter.ratio.value = 12; limiter.attack.value = 0.002; limiter.release.value = 0.18;
     this.comfort = c.createBiquadFilter(); this.comfort.type = 'highshelf'; this.comfort.frequency.value = 3200;
-    this.master = c.createGain(); this.master.connect(this.comfort).connect(limiter).connect(c.destination);
+    this.probe = c.createAnalyser(); this.probe.fftSize = 256; this.master = c.createGain(); this.master.connect(this.comfort).connect(limiter); limiter.connect(this.probe); limiter.connect(c.destination);
     const g = () => { const n = c.createGain(); n.connect(this.master); return n; }; this.bus = { equipment: g(), environment: g(), ui: g(), music: g(), voice: g() };
     this.veil = c.createBiquadFilter(); this.veil.type = 'lowpass'; this.veil.frequency.value = 20000; this.veil.connect(this.bus.equipment); this.veilVoice = c.createBiquadFilter(); this.veilVoice.type = 'lowpass'; this.veilVoice.frequency.value = 20000; this.veilVoice.connect(this.bus.voice);
     this.white = this.noise(2, 0); this.pink = this.noise(6, 0.985);
@@ -30,8 +31,30 @@ export class AudioManager {
     const loop = (b: AudioBuffer, type: BiquadFilterType, f: number, q: number) => { const n = c.createBufferSource(); n.buffer = b; n.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const v = c.createGain(); v.gain.value = 0; n.connect(fl).connect(v).connect(this.bus.environment); n.start(0, Math.random() * 1.5); return { g: v, f: fl }; };
     const a = loop(this.pink, 'lowpass', 340, 0.4), b = loop(this.white, 'bandpass', 900, 1.6); this.wind = { g: a.g, f: a.f, g2: b.g, f2: b.f };
     this.rain = loop(this.white, 'highpass', 2600, 0.2).g; this.night = loop(this.white, 'bandpass', 4700, 26).g;
-    if (this.s) this.applySettings(this.s);
+    if (this.s) this.applySettings(this.s); this.live = 0; this.voices = 0; this.places.clear(); this.walls.forEach((w) => { delete w.in; }); for (const e of ['pointerdown', 'touchend', 'keydown'] as const) window.addEventListener(e, this.revive, true); void this.bake();
   }
+  /** Phones stop the sound by themselves at times, after a call or a heavy moment. Every touch starts it again. */
+  private revive = () => { const c = this.ctx; if (c && !this.held && c.state !== 'running' && c.state !== 'closed') void c.resume().catch(() => undefined); };
+  private held = false; private probe!: AnalyserNode; private heard = new Float32Array(256); private look = 1;
+  /** Looks after the sound device: lets go of what has finished, starts it again when it has stopped, and builds it anew if a filter has broken down for good. */
+  private tend(dt: number) {
+    const c = this.ctx!; for (const [n, q] of this.places) if (q.until < c.currentTime) { n.disconnect(); this.places.delete(n); if (n.panningModel === 'HRTF') this.fine--; }
+    if ((this.look -= dt) > 0) return; this.look = 1; if (c.state !== 'running') { this.revive(); return; } this.probe.getFloatTimeDomainData(this.heard); if (this.heard.every((v) => Number.isFinite(v))) return; const d = this.depth; this.close(); this.unlock(); this.halls = null; this.depth = 0; if (this.ctx) this.bury(d);
+  }
+  /** Sounds playing or waiting to play. Past the limit new ones are left out, faint ones first, so that a phone never chokes on them. */
+  private live = 0; private baking = false; private readonly most = mobile ? 84 : 240;
+  private full(gain: number) { return !this.baking && this.live >= this.most * (gain < 0.12 ? 0.5 : gain < 0.35 ? 0.75 : 1); }
+  private count(n: AudioScheduledSourceNode, last: AudioNode) { if (this.baking) return; const c = this.ctx; this.live++; n.onended = () => { last.disconnect(); if (c === this.ctx) this.live--; }; }
+  /** Placed sounds, each until when it is needed. Only a few get the costly kind of placing. */
+  private places = new Map<PannerNode, { until: number; soft: boolean }>(); private fine = 0;
+  private keep(out: AudioNode, until: number) { const q = this.places.get(out as PannerNode); if (!q) return; q.until = q.soft ? until + 0.1 : Math.max(q.until, until + 0.1); q.soft = false; }
+  /** The blast and its echo are mixed once beforehand, so that each explosion later is one sound and not forty. */
+  private blasts: AudioBuffer[] = []; private reply: AudioBuffer | null = null; private booms: number[] = [];
+  private async bake() {
+    const live = this.ctx!, O = window.OfflineAudioContext; if (!O || this.reply) return; const make = (sec: number, draw: (o: AudioNode, t: number) => void) => { const c = new O(1, Math.ceil(live.sampleRate * sec), live.sampleRate); this.ctx = c as unknown as AudioContext; this.baking = true; try { draw(c.destination, 0.004); } finally { this.ctx = live; this.baking = false; } return c.startRendering(); };
+    try { const all = [0, 1, 2].map(() => make(2.7, (o, t) => this.blast(o, t, 1, 1))), e = make(1.9, (o, t) => { this.burst(o, t, 0.45, 1, 'lowpass', 1900, 160, 0.6, 0.012); this.burst(o, t + 0.02, 1.53, 0.55, 'lowpass', 800, 90, 0.5, 0.09, this.pink); this.tone(o, t, 0.45, 0.6, 118, 44, 'sine', 0.012); }); this.blasts = await Promise.all(all); this.reply = await e; } catch { this.blasts = []; }
+  }
+  private play(b: AudioBuffer, out: AudioNode, when: number, gain: number, rate = 1) { if (this.full(gain)) return; const c = this.ctx!, n = c.createBufferSource(), g = c.createGain(); n.buffer = b; n.playbackRate.value = rate; g.gain.value = gain; n.connect(g).connect(out); n.start(when); this.count(n, g); this.keep(out, when + b.duration / rate); }
   private noise(sec: number, smooth: number) { const c = this.ctx!, b = c.createBuffer(1, c.sampleRate * sec, c.sampleRate), d = b.getChannelData(0); let v = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; v = smooth * v + (1 - smooth) * w; d[i] = smooth ? v * 7 : w; } const n = Math.floor(c.sampleRate * 0.05); for (let i = 0; i < n; i++) { const t = i / n; d[i] = d[i]! * t + d[d.length - n + i]! * (1 - t); } return b; }
   /** Valley response: sparse slaps from the slopes, then a long dark tail. */
   private inHall = false;
@@ -62,13 +85,13 @@ export class AudioManager {
     this.comfort.gain.setTargetAtTime(s.softImpacts ? -9 : 0, t, 0.05);
   }
   /** Gives the sound device back: phones allow only a few at once. */
-  close() { const c = this.ctx; this.ctx = null; void c?.close().catch(() => undefined); }
-  suspend(v: boolean) { if (!this.ctx) return; if (v) void this.ctx.suspend(); else void this.ctx.resume(); }
+  close() { const c = this.ctx; this.ctx = null; this.places.clear(); this.fine = 0; for (const e of ['pointerdown', 'touchend', 'keydown'] as const) window.removeEventListener(e, this.revive, true); void c?.close().catch(() => undefined); }
+  suspend(v: boolean) { this.held = v; if (!this.ctx) return; if (v) void this.ctx.suspend(); else void this.ctx.resume(); }
   listener(p: Vec3, f: Vec3) {
     const c = this.ctx; if (!c) return; const l = c.listener, t = c.currentTime;
     if (l.positionX) { l.positionX.setTargetAtTime(p.x, t, 0.02); l.positionY.setTargetAtTime(p.y, t, 0.02); l.positionZ.setTargetAtTime(-p.z, t, 0.02); l.forwardX.setTargetAtTime(f.x, t, 0.02); l.forwardY.setTargetAtTime(f.y, t, 0.02); l.forwardZ.setTargetAtTime(-f.z, t, 0.02); }
   }
-  private at(p: Vec3, ref = 2, roll = 1): PannerNode { const n = this.ctx!.createPanner(); n.panningModel = 'HRTF'; n.distanceModel = 'inverse'; n.refDistance = ref; n.rolloffFactor = roll; n.positionX.value = p.x; n.positionY.value = p.y; n.positionZ.value = -p.z; n.connect(this.veil); return n; }
+  private at(p: Vec3, ref = 2, roll = 1): PannerNode { const n = this.ctx!.createPanner(); const fine = this.fine < (mobile ? 5 : 20); n.panningModel = fine ? 'HRTF' : 'equalpower'; if (fine) this.fine++; this.places.set(n, { until: this.ctx!.currentTime + 6, soft: true }); n.distanceModel = 'inverse'; n.refDistance = ref; n.rolloffFactor = roll; n.positionX.value = p.x; n.positionY.value = p.y; n.positionZ.value = -p.z; n.connect(this.veil); return n; }
   private veil!: BiquadFilterNode; private veilVoice!: BiquadFilterNode; private depth = 0;
   /** 0 in the open, 1 deep in a tunnel: the world above turns dull and the walls start to ring. */
   bury(k: number) {
@@ -99,17 +122,18 @@ export class AudioManager {
   /** Short click and hiss of a radio before a message. */
   radio() { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.bus.ui; this.tone(o, t, 0.05, 0.05, 1500, 1450, 'square'); this.burst(o, t + 0.05, 0.3, 0.07, 'bandpass', 2100, 1700, 1.2, 0.03); }
   private burst(out: AudioNode, when: number, dur: number, gain: number, type: BiquadFilterType, f0: number, f1: number, q = 0.7, attack = 0.001, buf = this.white) {
-    const c = this.ctx!, n = c.createBufferSource(); n.buffer = buf; const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, when); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), when + dur);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(gain, when + attack); g.gain.exponentialRampToValueAtTime(0.0001, when + dur); n.connect(f).connect(g).connect(out); n.start(when, Math.random() * (buf.duration - 0.6), dur + 0.05);
+    if (this.full(gain)) return; this.keep(out, when + dur); const c = this.ctx!, n = c.createBufferSource(); n.buffer = buf; const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, when); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), when + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(gain, when + attack); g.gain.exponentialRampToValueAtTime(0.0001, when + dur); n.connect(f).connect(g).connect(out); n.start(when, Math.random() * (buf.duration - 0.6), dur + 0.05); this.count(n, g);
   }
   private tone(out: AudioNode, when: number, dur: number, gain: number, f0: number, f1 = f0, type: OscillatorType = 'sine', attack = 0.001) {
-    const c = this.ctx!, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, when); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, when + dur);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(gain, when + attack); g.gain.exponentialRampToValueAtTime(0.0001, when + dur); o.connect(g).connect(out); o.start(when); o.stop(when + dur + 0.02);
+    if (this.full(gain)) return; this.keep(out, when + dur); const c = this.ctx!, o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, when); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, when + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, when); g.gain.exponentialRampToValueAtTime(gain, when + attack); g.gain.exponentialRampToValueAtTime(0.0001, when + dur); o.connect(g).connect(out); o.start(when); o.stop(when + dur + 0.02); this.count(o, g);
   }
   shot(p: SoundProfile) {
     if (!this.ctx) return; const t = this.ctx.currentTime + 0.002, o = this.bus.equipment, s = this.send;
     if (p === 'crack') { for (const [n, k] of [[o, 1], [s, 0.9]] as const) { this.burst(n, t, 0.05, 0.9 * k, 'highpass', 1800, 900); this.burst(n, t, 0.24, 0.85 * k, 'lowpass', 2600, 160); this.tone(n, t, 0.2, 0.8 * k, 130, 42); } this.burst(o, t + 0.01, 0.6, 0.12, 'lowpass', 700, 90, 0.5, 0.01, this.pink); }
     else if (p === 'air') { this.burst(o, t, 0.09, 0.5, 'bandpass', 2300, 700, 0.8); this.tone(o, t, 0.09, 0.42, 190, 80); this.burst(o, t + 0.012, 0.22, 0.14, 'highpass', 3000, 5200, 0.5, 0.01); this.burst(s, t, 0.09, 0.22, 'bandpass', 1500, 500); this.tone(o, t, 0.06, 0.06, 2300, 2280, 'triangle'); }
+    else if (p === 'flame') { const v = 0.9 + Math.random() * 0.2; this.burst(o, t, 0.26, 0.34, 'lowpass', 900 * v, 420, 0.6, 0.06, this.pink); this.burst(o, t, 0.2, 0.13, 'bandpass', 2100 * v, 1200, 0.7, 0.05); this.burst(s, t, 0.22, 0.12, 'lowpass', 700, 200, 0.5, 0.05); }
     else if (p === 'heavy') { for (const [n, k] of [[o, 1], [s, 1.3]] as const) { this.burst(n, t, 0.07, 0.95 * k, 'highpass', 1300, 600); this.burst(n, t, 0.5, 1 * k, 'lowpass', 1900, 70); this.tone(n, t, 0.42, 1 * k, 92, 27); } this.tone(o, t, 0.12, 0.5, 210, 60, 'triangle'); this.burst(o, t + 0.02, 1.3, 0.26, 'lowpass', 460, 50, 0.5, 0.02, this.pink); }
     else if (p === 'mounted') { const v = 0.94 + Math.random() * 0.12; for (const [n, k] of [[o, 1], [s, 0.42]] as const) { this.burst(n, t, 0.045, 0.6 * k, 'highpass', 1500 * v, 800); this.burst(n, t, 0.17, 0.72 * k, 'lowpass', 2000 * v, 110); this.tone(n, t, 0.13, 0.66 * k, 112 * v, 40); } this.tone(o, t + 0.045, 0.03, 0.07, 1450 * v, 1100, 'triangle'); }
     else if (p === 'rapid') { const v = 0.94 + Math.random() * 0.12; for (const [n, k] of [[o, 1], [s, 0.36]] as const) { this.burst(n, t, 0.035, 0.56 * k, 'highpass', 2100 * v, 1100); this.burst(n, t, 0.12, 0.56 * k, 'lowpass', 2900 * v, 190); this.tone(n, t, 0.09, 0.44 * k, 158 * v, 58); } this.tone(o, t + 0.035, 0.02, 0.05, 2300 * v, 1900, 'triangle'); }
@@ -158,25 +182,32 @@ export class AudioManager {
   ricochet(p: Vec3, dir: Vec3, from: Vec3) {
     if (!this.ctx) return; const c = this.ctx, d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z), t = c.currentTime + d / 343 + 0.012, dur = 0.55 + Math.random() * 0.5, far = clamp(1 - d / 520, 0.35, 1), n = this.at(p, 11, 0.8), f = 1900 + Math.random() * 1700, v = 42;
     n.positionX.setValueAtTime(p.x, t); n.positionX.linearRampToValueAtTime(p.x + dir.x * v * dur, t + dur); n.positionY.setValueAtTime(p.y, t); n.positionY.linearRampToValueAtTime(p.y + dir.y * v * dur, t + dur); n.positionZ.setValueAtTime(-p.z, t); n.positionZ.linearRampToValueAtTime(-(p.z + dir.z * v * dur), t + dur);
+    this.keep(n, t + dur); if (this.full(0.2)) return;
     // A fast wobble makes it sound like something tumbling.
     const wob = c.createGain(); wob.gain.value = 0.65; const lfo = c.createOscillator(), depth = c.createGain(); lfo.frequency.setValueAtTime(48 + Math.random() * 22, t); lfo.frequency.exponentialRampToValueAtTime(17, t + dur); depth.gain.value = 0.35; lfo.connect(depth).connect(wob.gain); lfo.start(t); lfo.stop(t + dur + 0.05); wob.connect(n); const send = c.createGain(); send.gain.value = 0.3; wob.connect(send).connect(this.send);
     this.tone(wob, t, dur, 0.3 * far, f, f * 0.36, 'sine', 0.012); this.tone(wob, t, dur * 0.8, 0.1 * far, f * 1.98, f * 0.74, 'triangle', 0.012); this.burst(wob, t, dur * 0.7, 0.14 * far, 'bandpass', f * 1.2, f * 0.45, 9, 0.015);
   }
-  private walls: { p: Vec3; k: number }[] = [];
+  private walls: { p: Vec3; k: number; /** Where sound for this slope goes in: one lasting place each. */ in?: BiquadFilterNode }[] = [];
   /** Slopes and walls that throw sound back, with how strongly each does. */
-  setWalls(w: { p: Vec3; k: number }[]) { this.walls = w; }
+  setWalls(w: { p: Vec3; k: number }[]) { for (const o of this.walls) o.in?.disconnect(); this.walls = w; }
+  private slope(w: AudioManager['walls'][number], dark: number) { if (!w.in) { const c = this.ctx!, n = c.createPanner(); n.panningModel = 'equalpower'; n.rolloffFactor = 0; n.positionX.value = w.p.x; n.positionY.value = w.p.y; n.positionZ.value = -w.p.z; n.connect(this.veil); w.in = c.createBiquadFilter(); w.in.type = 'lowpass'; w.in.frequency.value = 300 + 1700 * dark; w.in.Q.value = 0.5; w.in.connect(n); } return w.in; }
   /** Separate, placed echoes: each one arrives after the sound has travelled to that slope and on to the listener, darker the farther it went. */
-  private echo(p: Vec3, from: Vec3, k: number, dur: number) {
-    if (!this.ctx) return; const t = this.ctx.currentTime, away = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); let i = 0;
-    for (const w of this.walls) { const d = away(p, w.p) + away(w.p, from), g = (k * w.k) / (1 + d / 420), dark = Math.exp(-d / 900), o = this.at(w.p, 60, 0), when = t + d / 343; if (g < 0.02) continue; i++;
-      this.burst(o, when, dur * 0.5, g, 'lowpass', 300 + 1700 * dark, 160, 0.6, 0.012); this.burst(o, when + 0.02, dur * 1.7, g * 0.55, 'lowpass', 420 + 500 * dark, 90, 0.5, 0.09, this.pink); this.tone(o, when, dur * 0.5, g * 0.6, 118, 44, 'sine', 0.012);
+  private echo(p: Vec3, from: Vec3, k: number, dur: number, most = 9) {
+    const b = this.reply; if (!this.ctx || !b) return; const t = this.ctx.currentTime, away = (a: Vec3, c: Vec3) => Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z); let i = 0;
+    for (const w of this.walls) { if (i >= most) return; const d = away(p, w.p) + away(w.p, from), g = (k * w.k) / (1 + d / 420), o = this.slope(w, Math.exp(-d / 900)), when = t + d / 343, rate = Math.min(1.7, 0.9 / dur) * (0.95 + Math.random() * 0.1); if (g < 0.02) continue; i++; this.play(b, o, when, g, rate);
       // The slope behind answers once more, softly.
-      if (i < 4) this.burst(o, when + d / 343 * 0.8 + 0.2, dur * 1.5, g * 0.22, 'lowpass', 520, 90, 0.5, 0.12, this.pink); }
+      if (i < 3 && most > 4) this.play(b, o, when + (d / 343) * 0.8 + 0.2, g * 0.2, rate * 0.9); }
   }
   /** Deep boom with a rolling tail. Arrives late from far away, then again from every slope around. */
   boom(p: Vec3, from: Vec3, size: number) {
-    if (!this.ctx) return; const d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z), t = this.ctx.currentTime + d / 343, k = clamp(size / 7, 0.4, 1.4) * clamp(1.15 - d / 1500, 0.3, 1), o = this.at(p, 24, 0.55);
-    this.tone(o, t, 0.6, 1.3 * k, 74, 23); this.burst(o, t, 0.12, 0.9 * k * clamp(1 - d / 500, 0.1, 1), 'highpass', 900, 400); this.burst(o, t, 0.9, 1.4 * k, 'lowpass', 900, 60, 0.6, 0.004); this.burst(o, t + 0.08, 2.4, 0.5 * k, 'lowpass', 300, 45, 0.5, 0.06, this.pink); this.burst(this.send, t, 0.5, 1.5 * k, 'lowpass', 1400, 90); this.echo(p, from, 1.15 * k, 0.9); /* Small speakers cannot play the deep part, so the body of the blast sits higher as well. */ this.burst(o, t, 0.42, 1.1 * k, 'bandpass', 620, 170, 0.7, 0.002); this.tone(o, t, 0.3, 0.5 * k, 210, 70, 'triangle'); for (let i = 0; i < 7; i++) this.burst(o, t + 0.35 + Math.random() * 1.1, 0.05, 0.1 * k, 'bandpass', 900 + Math.random() * 1600, 700, 3);
+    if (!this.ctx) return; const now = this.ctx.currentTime; this.booms = this.booms.filter((q) => q > now - 0.8); const crowd = this.booms.length; if (crowd > 3 && now - this.booms[crowd - 1]! < 0.07) return; this.booms.push(now);
+    // Many at once share the loudness of a few, or the limiter would push everything else into silence.
+    const d = Math.hypot(p.x - from.x, p.y - from.y, p.z - from.z), t = now + d / 343, k = (clamp(size / 7, 0.4, 1.4) * clamp(1.15 - d / 1500, 0.3, 1)) / Math.sqrt(1 + crowd * 0.55), o = this.at(p, 24, 0.55), b = this.blasts[Math.floor(Math.random() * this.blasts.length)];
+    if (b) { const rate = 0.88 + Math.random() * 0.24; this.play(b, o, t, k, rate); if (crowd < 5) this.play(b, this.send, t, 0.55 * k, rate); } else this.blast(o, t, k, clamp(1 - d / 500, 0.1, 1)); this.echo(p, from, 1.15 * k, 0.9, crowd < 1 ? 9 : crowd < 3 ? 4 : crowd < 6 ? 2 : 1);
+  }
+  /** The layers of one explosion. Small speakers cannot play the deep part, so the body of the blast sits higher as well. */
+  private blast(o: AudioNode, t: number, k: number, near: number) {
+    this.tone(o, t, 0.6, 1.3 * k, 74, 23); this.burst(o, t, 0.12, 0.9 * k * near, 'highpass', 900, 400); this.burst(o, t, 0.9, 1.4 * k, 'lowpass', 900, 60, 0.6, 0.004); this.burst(o, t + 0.08, 2.4, 0.5 * k, 'lowpass', 300, 45, 0.5, 0.06, this.pink); this.burst(o, t, 0.42, 1.1 * k, 'bandpass', 620, 170, 0.7, 0.002); this.tone(o, t, 0.3, 0.5 * k, 210, 70, 'triangle'); for (let i = 0; i < 7; i++) this.burst(o, t + 0.35 + Math.random() * 1.1, 0.05, 0.1 * k, 'bandpass', 900 + Math.random() * 1600, 700, 3);
   }
   /** Echo of a loud shot from the firing line. */
   answer(p: SoundProfile, from: Vec3) { const k = { crack: 0.3, heavy: 0.55, thump: 0.3, lob: 0.2, scatter: 0.36, nova: 0.4, beam: 0.18 }[p as string]; if (k) this.echo(from, from, k, 0.5); }
@@ -191,7 +222,7 @@ export class AudioManager {
   whistle(p: Vec3, v: Vec3, from: Vec3) { if (!this.ctx) return; const T = 1.45, e = { x: p.x + v.x * T, y: p.y + v.y * T, z: p.z + v.z * T }, d = Math.hypot(e.x - from.x, e.y - from.y, e.z - from.z), o = this.at(e, 90, 0.7), t = this.ctx.currentTime + 0.01, far = clamp(1 - d / 1400, 0.35, 1); this.tone(o, t, T, 0.2 * far, 2300, 620, 'sine', T * 0.8); this.tone(o, t, T, 0.07 * far, 2360, 640, 'triangle', T * 0.8); this.burst(o, t, T, 0.12 * far, 'bandpass', 2400, 700, 5, T * 0.8, this.pink); }
   /** A gliding throat sound: pitch follows the given steps, `rough` adds a growl. */
   private throat(out: AudioNode, t: number, f: number[], dur: number, gain: number, type: OscillatorType, rough: number, formant: number) {
-    const c = this.ctx!, o = c.createOscillator(), b = c.createBiquadFilter(), g = c.createGain(), m = c.createGain(), l = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.setValueAtTime(f[0]!, t); f.forEach((x, i) => { if (i) o.frequency.linearRampToValueAtTime(x, t + (dur * i) / (f.length - 1)); }); b.type = 'lowpass'; b.Q.value = 2.2; b.frequency.value = formant; m.gain.value = 1 - rough * 0.5; l.frequency.value = 24 + Math.random() * 9; a.gain.value = rough * 0.5; l.connect(a).connect(m.gain);
+    this.keep(out, t + dur); const c = this.ctx!, o = c.createOscillator(), b = c.createBiquadFilter(), g = c.createGain(), m = c.createGain(), l = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.setValueAtTime(f[0]!, t); f.forEach((x, i) => { if (i) o.frequency.linearRampToValueAtTime(x, t + (dur * i) / (f.length - 1)); }); b.type = 'lowpass'; b.Q.value = 2.2; b.frequency.value = formant; m.gain.value = 1 - rough * 0.5; l.frequency.value = 24 + Math.random() * 9; a.gain.value = rough * 0.5; l.connect(a).connect(m.gain);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + dur * 0.22); g.gain.setValueAtTime(gain, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(b).connect(m).connect(g).connect(out); o.start(t); l.start(t); o.stop(t + dur + 0.03); l.stop(t + dur + 0.03);
   }
   private cryT = 0;
@@ -218,7 +249,7 @@ export class AudioManager {
     const n = surface === 'gravel' ? 9 : 5; for (let i = 0; i < n; i++) this.burst(o, t + Math.random() * 0.11, 0.022 + Math.random() * 0.03, 0.05 + Math.random() * 0.07, 'bandpass', (surface === 'gravel' ? 2100 : 3000) + Math.random() * 2600, 1500, 2.2); this.burst(o, t, 0.1, 0.08, 'lowpass', 420, 150);
   }
   private bird() {
-    const c = this.ctx!, t = c.currentTime + 0.05, p = { x: (Math.random() - 0.5) * 90, y: 9 + Math.random() * 20, z: 15 + Math.random() * 90 }, n = c.createPanner(); n.panningModel = 'HRTF'; n.refDistance = 16; n.positionX.value = p.x; n.positionY.value = p.y; n.positionZ.value = -p.z; n.connect(this.bus.environment);
+    const c = this.ctx!, t = c.currentTime + 0.05, p = { x: (Math.random() - 0.5) * 90, y: 9 + Math.random() * 20, z: 15 + Math.random() * 90 }, n = c.createPanner(); n.panningModel = 'equalpower'; n.refDistance = 16; this.places.set(n, { until: t + 4, soft: true }); n.positionX.value = p.x; n.positionY.value = p.y; n.positionZ.value = -p.z; n.connect(this.bus.environment);
     const kind = Math.random(), base = 2500 + Math.random() * 1700;
     if (kind < 0.55) for (let i = 0; i < 3 + Math.random() * 5; i++) this.tone(n, t + i * 0.13, 0.08, 0.09, base * (1 + 0.16 * Math.sin(i * 2)), base * 1.25, 'sine', 0.014);
     else if (kind < 0.85) for (let i = 0; i < 2; i++) { this.tone(n, t + i * 0.42, 0.26, 0.08, base * 0.8, base * 0.6, 'sine', 0.05); }
@@ -227,7 +258,7 @@ export class AudioManager {
   setMusic(on: boolean) { this.musicOn = on; }
   private nextPad = 0;
   update(dt: number, w: WeatherState, night: number, speed: number, surface: 'gravel' | 'rock' | 'concrete', sheltered: number, outdoors: boolean) {
-    const c = this.ctx; if (!c || c.state !== 'running') return; const t = c.currentTime;
+    if (this.ctx) this.tend(dt); const c = this.ctx; if (!c || c.state !== 'running') return; const t = c.currentTime;
     this.under = damp(this.under, sheltered, 3, dt); const wn = w.windNow, amp = outdoors ? 1 : 0.35, open = 1 - 0.35 * this.under;
     this.wind.g.gain.setTargetAtTime(clamp(0.05 + wn * 0.032, 0, 0.5) * amp * open, t, 0.25); this.wind.f.frequency.setTargetAtTime(210 + wn * 48, t, 0.3);
     this.wind.g2.gain.setTargetAtTime(clamp((wn - 2.5) * 0.0065, 0, 0.09) * amp, t, 0.2); this.wind.f2.frequency.setTargetAtTime(520 + wn * 66, t, 0.35);
