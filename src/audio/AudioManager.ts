@@ -106,6 +106,8 @@ export class AudioManager {
   /** A round passing the ear. */
   whiz(p: Vec3) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.at(p, 2, 1); this.burst(o, t, 0.05, 0.5, 'highpass', 3200, 2200); this.burst(o, t + 0.01, 0.16, 0.22, 'bandpass', 2600, 900, 4, 0.01); }
   /** Engine and tracks of a vehicle, one short grain at a time. */
+  /** Blades beating the air, a third of a second at a time. */
+  rotor(p: Vec3) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.at(p, 22, 0.8); for (let i = 0; i < 4; i++) this.burst(o, t + i * 0.075, 0.075, 0.95, 'lowpass', 210, 75, 0.9, 0.012, this.pink); this.tone(o, t, 0.34, 0.09, 340, 344, 'sawtooth', 0.08); }
   motor(p: Vec3, rev: number, heavy: boolean) { if (!this.ctx) return; const t = this.ctx.currentTime, o = this.at(p, heavy ? 10 : 7, 0.9), f = (heavy ? 38 : 56) * (0.8 + rev * 0.7); this.tone(o, t, 0.34, 0.34, f, f * 1.03, 'sawtooth', 0.09); this.burst(o, t, 0.34, 0.4 + rev * 0.2, 'lowpass', 240 + rev * 240, 200, 0.7, 0.1, this.pink); if (heavy && rev > 0.2) for (let i = 0; i < 3; i++) this.burst(o, t + i * 0.11, 0.05, 0.16, 'bandpass', 1500 + Math.random() * 900, 1100, 3); }
   private voices = 0;
   /**

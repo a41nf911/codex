@@ -6,7 +6,7 @@ import type { HideId, MissionId } from '../../src/front/state';
 import { War } from '../../src/front/War';
 import { word, WORDS } from '../../src/front/words';
 
-const town = new Town(), ways = new Ways(town), free = { men: 10, cars: 1, drones: 1, team: 2, arms: [0, 1] };
+const town = new Town(), ways = new Ways(town), free = { men: 10, cars: 1, drones: 1, helis: 0, team: 2, arms: [0, 1] };
 /** Plays the course with a player who is where the step asks and whose shots never miss: only the rules are on trial. */
 function course(id: MissionId, limit = 400, hidden = false) {
   const war = new War(town, ways, 7), cars = new Machines(war), said: string[] = [], c = new Campaign(id, 1, { war, cars, say: (k) => said.push(k), spare: () => said.push('spare') }, free), steps: string[] = []; let hurt = 0, found = 0; const at = (x: number, y: number, z: number) => { war.player = { p: { x, y, z }, eye: { x, y: y + 1.6, z }, chest: { x, y: y + 1.2, z }, speed: 0, crouch: 0, hp: 100, under: y < -1.2, dead: false, hidden }; };

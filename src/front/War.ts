@@ -24,7 +24,7 @@ export interface Soldier {
   id: number; side: Side; role: Role; look: number; p: Vec3; yaw: number; hp: number; mood: Mood; move: ManMove; bear: Bearing; crouch: number;
   route: { x: number; z: number }[]; stop: number; path: { x: number; z: number }[]; pace: number; stuck: number; wait: number; fixed: boolean; home: { x: number; y: number; z: number; yaw: number };
   sense: number; foe: number; seen: Vec3 | null; seenAt: number; clearShot: boolean; cover: { x: number; z: number } | null; peek: number; up: boolean; tries: number; burst: number; next: number; react: number; think: number; exit: string | null; shout: number;
-  /** Below ground and out of the scene. */ away: boolean; climb: number; climbing: Exit | null;
+  /** Sliding down from a helicopter. */ rope?: boolean; /** Below ground and out of the scene. */ away: boolean; climb: number; climbing: Exit | null;
   down: boolean; downAt: number; vel: Vec3; tip: number; tipTo: number; spin: number; spinV: number; settled: boolean; gone: Set<number>; parts: (Part | null)[]; bleed: number; blown: boolean;
 }
 export interface Player { p: Vec3; eye: Vec3; chest: Vec3; speed: number; crouch: number; hp: number; under: boolean; dead: boolean; /** Never found nor fired on, whatever they hear: the hidden sniper, and any round played in stealth. */ hidden?: boolean }
@@ -130,7 +130,7 @@ export class War {
   /* ----- a moment of the fight ----- */
   update(dt: number) {
     this.time += dt; this.alarm = Math.max(0, this.alarm - dt * 0.012); const p = this.player; if (p.under && !this.wasUnder && !p.hidden) this.lost = { p: { ...p.p }, t: this.time }; this.wasUnder = p.under; this.arrive(dt); this.guardExits(dt);
-    for (const s of this.men) { if (s.down || s.away) continue; if (s.climbing) { this.ladder(s, dt); continue; } s.shout -= dt; if ((s.think -= dt) <= 0) { const every = s.mood === 'calm' ? 0.3 : 0.18; s.think = every * this.rng.range(0.85, 1.15); this.look(s, every); this.decide(s); } this.walk(s, dt); this.shoot(s, dt); }
+    for (const s of this.men) { if (s.down || s.away) continue; if (s.climbing) { this.ladder(s, dt); continue; } if (s.rope) { this.slide(s, dt); continue; } s.shout -= dt; if ((s.think -= dt) <= 0) { const every = s.mood === 'calm' ? 0.3 : 0.18; s.think = every * this.rng.range(0.85, 1.15); this.look(s, every); this.decide(s); } this.walk(s, dt); this.shoot(s, dt); }
   }
   private go(s: Soldier, x: number, z: number, pace: number) { if (s.fixed) return false; const w = this.ways.path(s.p.x, s.p.z, x, z); s.path = w ?? []; s.pace = pace; s.stuck = 0; return !!w; }
   private decide(s: Soldier) {
@@ -192,9 +192,17 @@ export class War {
     while (out.length < k && from.length) { let best = 0, top = -1; from.forEach((q, i) => { const v = (out.length ? Math.min(...out.map((o) => Math.abs(wrap(o.a - q.a)))) : 0) + this.rng.next() * 0.8; if (v > top) { top = v; best = i; } }); out.push(from.splice(best, 1)[0]!); }
     out.forEach((q, i) => { const m = Math.floor(n / out.length) + (i < n % out.length ? 1 : 0); if (m) this.wings.push({ g: q.q, n: m, in: i * 0.5 }); }); this.on.call('more', null);
   }
+  /** The patrol ways nearest to a place, each turned so that it starts there. */
+  private ways3(g: { x: number; z: number }) { return ROUTES.map((r) => ({ r, k: r.reduce((b, q, i) => (dist(q, g) < dist(r[b]!, g) ? i : b), 0) })).sort((a, b) => dist(a.r[a.k]!, g) - dist(b.r[b.k]!, g)).map(({ r, k }) => [...r.slice(k), ...r.slice(0, k)]); }
+  /** One soldier on a rope, on the way down from a helicopter. */
+  lower(at: Vec3, role: Role): Soldier { const s = this.add('army', role, at.x, at.z, { y: at.y, route: this.ways3(at)[this.rng.int(3)]! }); s.p.y = at.y; s.rope = true; s.stop = -1; s.wait = 0; return s; }
+  private slide(s: Soldier, dt: number) {
+    const m = s.move, f = this.town.floor(s.p.x, s.p.z, s.p.y); m.t += dt; m.speed = 0; m.crouch = damp(m.crouch, 0.25, 6, dt); s.bear.ready = damp(s.bear.ready, 0.55, 5, dt); s.yaw += dt * 0.8 * (s.id % 2 ? 1 : -1); s.p.y -= 5.2 * dt; if (s.p.y > f + 0.05) return;
+    s.p.y = f; s.rope = false; s.crouch = 0; if (!this.player.under && !this.player.hidden) this.notice(s, this.player.p, 9);
+  }
   private enter(g: { x: number; z: number }, last: boolean) {
-    if (this.reserve <= 0) return; this.reserve--; const near = ROUTES.map((r) => ({ r, k: r.reduce((b, q, i) => (dist(q, g) < dist(r[b]!, g) ? i : b), 0) })).sort((a, b) => dist(a.r[a.k]!, g) - dist(b.r[b.k]!, g))[this.rng.int(3)]!, spot = this.ways.spot(this.ways.settle(g.x + this.rng.range(-2, 2), g.z + this.rng.range(-2, 2)));
-    const s = this.add('army', last && this.rng.next() < 0.4 ? 'gunner' : 'patrol', spot.x, spot.z, { route: [...near.r.slice(near.k), ...near.r.slice(0, near.k)] }); s.stop = -1; s.wait = 0; if (this.alarm > 0.3 && !this.player.under && !this.player.hidden) this.notice(s, this.player.p, 14);
+    if (this.reserve <= 0) return; this.reserve--; const route = this.ways3(g)[this.rng.int(3)]!, spot = this.ways.spot(this.ways.settle(g.x + this.rng.range(-2, 2), g.z + this.rng.range(-2, 2)));
+    const s = this.add('army', last && this.rng.next() < 0.4 ? 'gunner' : 'patrol', spot.x, spot.z, { route }); s.stop = -1; s.wait = 0; if (this.alarm > 0.3 && !this.player.under && !this.player.hidden) this.notice(s, this.player.p, 14);
   }
   /** Teammates keep near the player, press on, hold, or go back below. True when that settles the moment. */
   private follow(s: Soldier): boolean {
