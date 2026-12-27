@@ -24,6 +24,8 @@
 
 **Fort coming apart.** `sim/breach.ts` cuts the fort's walls into pieces about a metre wide. A burst or enough rounds remove pieces, `settle` lets go of what nothing carries, and the towers lose height in steps. `CastleManager` swaps the one large mesh for six parts at the first break and redraws only parts that changed. A bandit whose footing goes falls with it. `freshRound` restores everything.
 
+**Gangs of the far peaks.** `Raiders` wears the bodies of `ThiefCrew` and walks the places `spots` finds. Each gang follows a leader who picks a nearer place every time, hides between moves and runs when `Game.alarm` reports a strike close by. No blood, and nobody returns in the same round. They stay away from challenges that do not count bandits.
+
 **Flame stream.** `tinnin` sends ordinary projectiles, many a second; `world/FlameJet` draws ribbons through them, and `Wildfire` or `Blaze` keep the ground burning where they land.
 
 **Sound under load.** An explosion is mixed once with `OfflineAudioContext` and then played as one source. `AudioManager.most` caps live sources (84 on phones), only a few use HRTF, finished ones are disconnected in `tend`, and a stopped or broken audio context is started again or rebuilt.

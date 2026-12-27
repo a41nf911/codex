@@ -18,6 +18,12 @@ export interface Thief {
 }
 const POSES: ManMove['arms'][] = [1, 1, 2, 1, 3, 0, 2, 0, 2, 0, 1, 1, 2, 0, 0, 1];
 
+/** Bones of a body as thick lines, for hits: two ends, a radius, and whether it is the middle of the body. */
+export function* manLimbs(w: (i: number) => P3, pose: readonly BonePose[], world: (p: P3) => P3): Generator<[P3, P3, number, boolean]> {
+  const head = pose[4]!, up = turn(head.q, [0, 0.09, 0.01]), crown = world([head.p[0] + up[0], head.p[1] + up[1], head.p[2] + up[2]]); yield [w(0), w(2), 0.17, true]; yield [w(2), w(3), 0.19, true]; yield [w(4), crown, 0.125, true];
+  for (const a of [5, 8]) { yield [w(a), w(a + 1), 0.07, false]; yield [w(a + 1), w(a + 2), 0.06, false]; } for (const a of [11, 14]) { yield [w(a), w(a + 1), 0.1, false]; yield [w(a + 1), w(a + 2), 0.075, false]; }
+}
+
 /**
  * Fictional bandits who have taken the fort: they look out of windows, duck,
  * cross the gateway with a sack and climb the ladder. A hit makes one fall loose
@@ -31,11 +37,13 @@ export class ThiefCrew {
   constructor(private scene: Scene, lib: MaterialLibrary, private debris: Debris) {
     this.root = new TransformNode('crew', scene); this.debris.adopt('coin', new Geo(1, 30).lathe([[-0.004, 0], [-0.004, 0.03], [-0.002, 0.033], [0.002, 0.033], [0.004, 0.03], [0.004, 0]], 14).mesh('coin', scene, lib.metal('coin', '#d9a93a', 0.28)));
     this.loot = new Geo(1, 40).at(0, 0, 0, -Math.PI / 2).lathe([[-0.46, 0], [-0.45, 0.13], [-0.36, 0.2], [-0.2, 0.19], [-0.06, 0.1], [0, 0.045], [0.05, 0.075], [0.06, 0]], 18).pop().mesh('loot', scene, lib.scanned('fabric', 1.2, '#a88d60', 'sack')); this.loot.isVisible = false; this.loot.isPickable = false;
-    for (const [i, post] of POSTS.entries()) { const sack = POSES[i] === 3 ? this.loot.createInstance(`sack${i}`) : null; if (sack) { sack.parent = this.root; sack.isPickable = false; } this.boards.push({ post, body: null, shape: null, pose: blank(17), move: { speed: 0, phase: 0, crouch: 0, lean: 0, look: 0, nod: 0, t: i * 5.1, arms: POSES[i]!, climb: post.move === 'climb' ? 1 : 0, limp: 0, odd: i * 1.3 }, down: false, up: false, r: 0, wait: 0, phase: 0, pos: new Vector3(), vel: new Vector3(), yaw: 0, tip: 0, spin: 0, goal: 0, fall: new Vector3(), settled: false, floor: 0, sack, bare: false }); }
+    for (const [i, post] of POSTS.entries()) { const sack = POSES[i] === 3 ? this.sack(`sack${i}`) : null; this.boards.push({ post, body: null, shape: null, pose: blank(17), move: { speed: 0, phase: 0, crouch: 0, lean: 0, look: 0, nod: 0, t: i * 5.1, arms: POSES[i]!, climb: post.move === 'climb' ? 1 : 0, limp: 0, odd: i * 1.3 }, down: false, up: false, r: 0, wait: 0, phase: 0, pos: new Vector3(), vel: new Vector3(), yaw: 0, tip: 0, spin: 0, goal: 0, fall: new Vector3(), settled: false, floor: 0, sack, bare: false }); }
     this.reset();
   }
+  /** The bodies themselves, for others who wear them. */ sources: { mesh: Mesh; shape: ManShape }[] = [];
+  sack(name: string) { const s = this.loot.createInstance(name); s.parent = this.root; s.isPickable = false; return s; }
   load(pack: (PackedBody & ManShape)[]) {
-    const mat = coatMaterial('coat:cloth', this.scene, 'cloth'), src = pack.map((p, i) => { const m = bodyMesh(`bandit:${i}`, this.scene, unpack(p), mat); m.setEnabled(false); return m; });
+    const mat = coatMaterial('coat:cloth', this.scene, 'cloth'), src = pack.map((p, i) => { const m = bodyMesh(`bandit:${i}`, this.scene, unpack(p), mat); m.setEnabled(false); return m; }); this.sources = src.map((mesh, i) => ({ mesh, shape: pack[i]! }));
     this.boards.forEach((b, i) => { b.shape = pack[b.post.look]!; b.body = new Puppet(`bandit${i}`, this.scene, src[b.post.look]!, b.shape.joints, 2.1); b.body.mesh.receiveShadows = true; }); this.settle(this.base);
   }
   /** Follows the fort: gone where the land has none. */
@@ -79,15 +87,11 @@ export class ThiefCrew {
   /** Thieves in view, for the aim helper. */
   visible() { return this.on ? this.boards.filter((b) => !b.down && (b.post.move === 'cross' ? Math.abs(Math.sin(b.phase)) < 0.5 : b.post.move === 'climb' || b.r > 0.9)) : []; }
 
-  private *limbs(b: Thief): Generator<[P3, P3, number, boolean]> {
-    const w = (i: number) => this.world(b, b.pose[i]!.p), head = b.pose[4]!, up = turn(head.q, [0, 0.09, 0.01]), crown: P3 = this.world(b, [head.p[0] + up[0], head.p[1] + up[1], head.p[2] + up[2]]); yield [w(0), w(2), 0.17, true]; yield [w(2), w(3), 0.19, true]; yield [w(4), crown, 0.125, true];
-    for (const a of [5, 8]) { yield [w(a), w(a + 1), 0.07, false]; yield [w(a + 1), w(a + 2), 0.06, false]; } for (const a of [11, 14]) { yield [w(a), w(a + 1), 0.1, false]; yield [w(a + 1), w(a + 2), 0.075, false]; }
-  }
   test(a: Vector3, b: Vector3): TargetHit | null {
     if (!this.on || Math.max(a.z, b.z) < FORT.z - 25 || Math.min(a.z, b.z) > FORT.z + 25 || Math.min(a.x, b.x) > -10) return null; let best: TargetHit | null = null; const A = a.asArray() as P3, B = b.asArray() as P3, L = Vector3.Distance(a, b);
     for (const k of this.boards) {
       if (k.down || !k.shape || (k.r < 0.02 && k.post.move !== 'cross' && k.post.move !== 'climb')) continue; const c: P3 = [k.pos.x, k.pos.y + 1, k.pos.z]; if (gap(A, B, c, c).d > 1.4) continue;
-      for (const [p, q, r, core] of this.limbs(k)) { const g = gap(A, B, p, q); if (g.d > r) continue; const t = Math.max(0, g.s - Math.sqrt(r * r - g.d * g.d) / (L || 1)); if (best && t >= best.t) continue; best = this.hit(k, Vector3.Lerp(a, b, t), t, core ? g.d / r : 2); }
+      for (const [p, q, r, core] of manLimbs((i) => this.world(k, k.pose[i]!.p), k.pose, (at) => this.world(k, at))) { const g = gap(A, B, p, q); if (g.d > r) continue; const t = Math.max(0, g.s - Math.sqrt(r * r - g.d * g.d) / (L || 1)); if (best && t >= best.t) continue; best = this.hit(k, Vector3.Lerp(a, b, t), t, core ? g.d / r : 2); }
     }
     return best;
   }
