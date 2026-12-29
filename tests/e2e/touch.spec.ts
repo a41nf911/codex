@@ -26,3 +26,24 @@ test('Restart works while a thumb still rests on the screen when the round ends'
   await expect(page.locator('.results')).toBeVisible(); await touch('touchEnd', [fire]); const again = await mid('.results .btn.primary', 2); await touch('touchStart', [stick, again]); await touch('touchEnd', [again]);
   await expect(page.locator('.hud')).toBeVisible(); expect(await page.evaluate(() => { const w = window as any; return [w.store.get().screen, w.store.get().shots, w.g.input.fire]; })).toEqual(['play', 0, false]);
 });
+for (const front of [false, true]) test(`the movement stick steps aside while aiming and goes where the player puts it${front ? ' in Tunnel Front' : ''}`, async ({ page }) => {
+  test.setTimeout(200_000); const bad: string[] = []; page.on('pageerror', (e) => bad.push(e.message)); await page.setViewportSize({ width: 844, height: 390 }); await page.goto(`/?test&gl${front ? '&front' : ''}`); await page.waitForFunction(() => (window as any).ok, null, { timeout: 80_000 }); const cdp = await page.context().newCDPSession(page);
+  const touch = (type: string, x = 0, y = 0) => cdp.send('Input.dispatchTouchEvent' as any, { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 0 }] } as any), go = (n: number) => page.evaluate((k) => { const g = (window as any).g; for (let i = 0; i < k; i++) { if (g.war) g.war.player.hp = 100; g.update(1 / 30); } }, n);
+  if (front) { await page.locator('.fnotice .btn.primary').tap(); await page.evaluate(() => (window as any).g.play('train')); } else await page.evaluate(() => { const g = (window as any).g; g.input.device('touch'); g.play('timed'); });
+  await go(20); const stick = page.locator('.stick'), stickAt = () => page.evaluate(() => { const m = (window as any).g.input.touchMove; return [m.x, m.y]; }), yaw = () => page.evaluate(() => (window as any).g.yaw as number), set = (o: object) => page.evaluate((v) => { const { settings } = window as any; settings.set({ ...settings.get(), ...v }); }, o);
+  // Anywhere on its side it appears under the thumb and walks.
+  await expect(stick).toBeVisible(); await touch('touchStart', 150, 200); await touch('touchMove', 150, 150); expect((await stickAt())[1]).toBeGreaterThan(0.5); await touch('touchEnd'); expect(await stickAt()).toEqual([0, 0]);
+  // Aiming: gone, and the same drag turns the view instead.
+  await page.locator('.tb.aim').tap(); await go(20); await expect(stick).toHaveCount(0); const before = await yaw(); await touch('touchStart', 150, 200); await touch('touchMove', 200, 200); await go(2); expect(await stickAt()).toEqual([0, 0]); await touch('touchEnd'); expect(await yaw()).not.toBe(before);
+  await set({ stick: 'always' }); await expect(stick).toBeVisible(); await touch('touchStart', 150, 200); await touch('touchMove', 150, 150); expect((await stickAt())[1]).toBeGreaterThan(0.5); await touch('touchEnd');
+  await set({ stick: 'aim' }); await page.locator('.tb.aim').tap(); await go(20); await expect(stick).toBeVisible();
+  // Given its own place, it listens there and nowhere else.
+  await set({ layout: { [front ? 'front-stick' : 'stick']: { x: 40, y: 30, size: 116 } } }); const b = (await stick.boundingBox())!, cx = b.x + b.width / 2, cy = b.y + b.height / 2; expect(Math.abs(cx - 337.6)).toBeLessThan(4); await touch('touchStart', 80, 150); await touch('touchMove', 80, 100); expect(await stickAt()).toEqual([0, 0]); await touch('touchEnd');
+  await touch('touchStart', cx, cy); await touch('touchMove', cx, cy - 50); expect((await stickAt())[1]).toBeGreaterThan(0.5); await touch('touchEnd'); expect(bad).toEqual([]);
+});
+test('the stick is dragged to a new place like the buttons', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 }); await page.goto('/?test&gl'); await page.waitForFunction(() => (window as any).ok, null, { timeout: 60_000 }); const cdp = await page.context().newCDPSession(page);
+  await page.evaluate(() => (window as any).store.set({ panel: 'settings' })); await page.locator('.sheet button', { hasText: /touch|لمس/i }).first().tap(); await page.locator('.sheet .btn', { hasText: /and the stick|وعصا/ }).tap(); const stick = page.locator('.stick.edit'), a = (await stick.boundingBox())!, x = a.x + a.width / 2, y = a.y + a.height / 2, touch = (type: string, px: number, py: number) => cdp.send('Input.dispatchTouchEvent' as any, { type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py, id: 0 }] } as any);
+  await touch('touchStart', x, y); await touch('touchMove', x + 60, y - 70); await touch('touchMove', x + 120, y - 90); await touch('touchEnd', 0, 0); const b = (await stick.boundingBox())!; expect(Math.abs(b.x - a.x - 120)).toBeLessThan(6); expect(Math.abs(b.y - a.y + 90)).toBeLessThan(6);
+  await page.locator('.editbar button').first().tap(); expect(Math.abs((await stick.boundingBox())!.x - a.x)).toBeLessThan(2);
+});

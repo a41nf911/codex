@@ -32,7 +32,7 @@ Add `?gl` to the address to force WebGL 2. `?test` stops the automatic loop and 
 | Weather meter, rangefinder, chronograph | 1, 2, 3 | D-pad left, up, right | Device button |
 | Pause, photo, hide display | Esc, P, H | Menu | Pause button |
 
-Keys can be changed, and touch buttons moved and resized, in Settings.
+Keys can be changed, and touch buttons moved and resized, in Settings. On a phone the movement stick can be moved too, and it steps aside while aiming unless told to stay.
 
 Tunnel Front adds: `1`-`9` and `0` weapons, `F` climb in or out of a tunnel, `M` tunnel map, `T` team orders, `Shift` run (steady the breath while aiming), `C` crouch.
 
