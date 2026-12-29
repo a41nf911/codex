@@ -3,7 +3,7 @@ import type { ShotTuning } from '../sim/projectile';
 export type SoundProfile = 'crack' | 'air' | 'gas' | 'heavy' | 'mounted' | 'rapid' | 'hush' | 'scatter' | 'sidearm' | 'thump' | 'lob' | 'rocket' | 'mortar' | 'beam' | 'pulse' | 'nova' | 'prism' | 'flame';
 export interface Finish { id: string; stock: 'walnut' | 'polymer'; stockColor: string; metal: string; accent: string }
 export interface EquipmentSpec {
-  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'sahm' | 'nayzak' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf' | 'lahab' | 'haddad' | 'wabil' | 'tinnin';
+  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'sahm' | 'nayzak' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf' | 'lahab' | 'haddad' | 'wabil' | 'tinnin' | 'barad';
   /** Shares the looks and the moving parts of this one. */
   base?: EquipmentSpec['id'];
   /** Fictional tuning; see sim/projectile.ts. */
@@ -17,7 +17,7 @@ export interface EquipmentSpec {
   /** Several small projectiles from one shot, and how far they spread. */
   pellets?: { n: number; cone: number };
   /** Throws a round that bursts on landing: burst radius, and the size of the visible round. The sight sets the arc for whatever it points at. */
-  launcher?: { radius: number; size: number; shape?: 'rocket' | 'shell'; /** Goes up steeply and drops on the mark from above. */ high?: boolean; /** Mouth of the tube, when it is not on the sight's axis. */ mouth?: [number, number, number]; /** Leaves the ground burning: how far round, for how many seconds. */ fire?: [number, number]; /** Brings down a whole part of the fort. */ raze?: boolean; /** Throws this many smaller charges about, each with its own burst radius. */ swarm?: { n: number; radius: number } };
+  launcher?: { radius: number; size: number; shape?: 'rocket' | 'shell'; /** Goes up steeply and drops on the mark from above. */ high?: boolean; /** Mouth of the tube, when it is not on the sight's axis. */ mouth?: [number, number, number]; /** Leaves the ground burning: how far round, for how many seconds. */ fire?: [number, number]; /** Brings down a whole part of the fort. */ raze?: boolean; /** Throws this many smaller charges about, each with its own burst radius. */ swarm?: { n: number; radius: number }; /** Bursts in the air this far above and ahead of the mark and covers the ground below with splinters. The circle grows with the distance like that of a cluster shell: its size there at none, and what each step adds. */ air?: { rise: number; ahead: number; wide: [number, number] } };
   /**
    * Fictional energy beam: reaches whatever is under the crosshair at once, however far, and bursts there.
    * Burst radius, beam colours, beam width, seconds of build-up before it fires, and the angle between neighbouring beams.
@@ -198,6 +198,8 @@ export const EQUIPMENT: EquipmentSpec[] = [
   like('sahm', 1, { id: 'haddad', reload: 1.9, kick: 1.8, launcher: { radius: 9, size: 2.3, shape: 'rocket', raze: true }, stats: { rate: 8, reach: 100, steadiness: 52, handling: 18, quietness: 0 } }),
   like('sahm', 2, { id: 'wabil', reload: 1.8, kick: 1.5, launcher: { radius: 8, size: 2.1, shape: 'rocket', swarm: { n: 18, radius: 5.2 } }, stats: { rate: 8, reach: 100, steadiness: 54, handling: 20, quietness: 2 } }),
   like('burkan', 2, { id: 'tinnin', shot: { speed: 260, slowdown: 0.03, pull: 3, drift: 0.05 }, homeDistance: 150, spread: 0.0016, capacity: 140, cycle: 0.07, reload: 1.6, kick: 0.12, sound: 'flame', auto: { heat: 0.0045 }, launcher: undefined, flame: { fire: [1.3, 8] }, push: 0.7, flash: 0.6, stats: { rate: 100, reach: 90, steadiness: 78, handling: 30, quietness: 14 } }),
+  // A cluster shell reaches at most 14.8 m, more with the distance, and 5.2 m round each charge. Its circle times the root of two is twice the area, and a little is added for falling ground.
+  like('zilzal', 2, { id: 'barad', shot: { speed: 420, slowdown: 0.01, pull: 3, drift: 0.05 }, homeDistance: 200, spread: 0.0006, capacity: 12, cycle: 0.3, reload: 0.8, zoom: [1.5, 18], kick: 0.8, sound: 'thump', auto: { heat: 0 }, pace: 0.75, push: 2.4, flash: 0.9, launcher: { radius: 30, size: 1.2, shape: 'shell', air: { rise: 13, ahead: 5, wide: [8.5, 21.5] } }, stats: { rate: 72, reach: 100, steadiness: 66, handling: 40, quietness: 4 } }),
 ];
 /** Order in the lists: the newest, then energy equipment and launchers, then the rest. */
 export const RACK = EQUIPMENT.map((_, i) => i).sort((a, b) => { const k = (i: number) => { const e = EQUIPMENT[i]!; return e.base ? 0 : e.laser ? 1 : e.launcher ? 2 : 3; }; return k(a) - k(b) || a - b; });

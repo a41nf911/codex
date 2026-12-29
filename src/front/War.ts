@@ -99,6 +99,12 @@ export class War {
     for (const h of this.hulls) h.blast(at, r, power); this.hear(at, 90, null); return n;
   }
 
+  /** Splinters from a burst in the air: the enemy in the open under it falls, a roof or a wall keeps most of it off. Our own side is spared. */
+  shower(from: Vec3, at: Vec3, r: number): number {
+    let n = 0; for (const s of this.men) { if (s.down || s.away || s.side === 'ours') continue; const c = this.chest(s), d = Math.hypot(c.x - at.x, c.z - at.z); if (d > r || c.y > from.y + 3 || c.y < -1.2) continue; const l = Math.hypot(c.x - from.x, c.y - from.y, c.z - from.z) || 1, open = this.town.sees(from, c); if (this.hit(s, open ? 150 : 24, 'body', { x: (c.x - from.x) / l, y: 0.25, z: (c.z - from.z) / l }, open ? 3.2 : 0.8, c, 'me')) n++; }
+    for (const h of this.hulls) h.blast({ x: at.x, y: at.y + 1, z: at.z }, r, 0.5); return n;
+  }
+
   /* ----- noticing ----- */
   /** A sound in the open. Only those near enough look round, and only roughly the right way. */
   hear(at: Vec3, loud: number, side: Side | null) { for (const s of this.men) { if (s.down || s.away || s.side === side) continue; const d = Math.hypot(s.p.x - at.x, s.p.y - at.y, s.p.z - at.z); if (d > loud) continue; if (s.mood === 'fight' && this.time - s.seenAt < 3) continue; if (d > 24 && this.rng.next() < 0.35) continue; this.notice(s, at, 1.5 + d * 0.13); } }

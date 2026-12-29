@@ -17,6 +17,16 @@ test('the fire cannon, the house breaker and the cluster shell work in every pla
   }));
   for (const q of r) { expect(q.fire, q.p).toBeGreaterThan(5); expect(q.out, q.p).toBe(0); expect(q.most, q.p).toBeGreaterThan(12); expect(q.booms, q.p).toBeGreaterThan(q.most); expect(q.bombs, q.p).toBe(0); expect(q.shot, q.p).toBe(1); expect(q.fell, q.p).toBeGreaterThan(0); } expect(errors).toEqual([]);
 });
+test('the airburst cannon bursts before the mark, above it, and covers twice the area of any other weapon', async ({ page }) => {
+  test.setTimeout(200_000); const errors = await open(page); const r = await page.evaluate(() => {
+    const lane = (z: number) => { g.play('free'); step(30); g.targets.live.forEach((l: any) => { l.down = true; }); g.props.props.forEach((p: any) => { p.alive = false; }); return z; };
+    const cluster = (z: number) => { let far = 0; for (let k = 0; k < 6; k++) { lane(z); hold('wabil'); let mid: any = null; const b = g.burst.bind(g); g.burst = (at: any, s: number, reach: number, ...a: any[]) => { if (!mid) mid = at.clone(); else far = Math.max(far, Math.hypot(at.x - mid.x, at.z - mid.z) + reach); return b(at, s, reach, ...a); }; fire(1, 0.2, z); step(420); delete g.burst; } return far; };
+    const air = (z: number) => { lane(z); hold('barad'); let s: any = null, wave = 0; const h = g.hail, b = h.burst.bind(h), w = g.sweep.bind(g); h.burst = (f: any, a: any, q: number, k: number) => { s = { up: f.y - a.y, short: z - f.z, r: q }; b(f, a, q, k); }; g.sweep = (at: any, q: number, e: number) => { wave = q; w(at, q, e); }; fire(1, 0.2, z); step(240); delete h.burst; delete g.sweep; return { ...s, wave, left: h.size, busy: h.busy }; };
+    const out = [70, 170].map((z) => ({ z, cluster: cluster(z), air: air(z) })); g.play('free'); step(30); hold('barad'); const left = g.targetsLeft(), n = g.modeRun.shots; g.input.touchFire(true); g.yaw = 0; g.pitch = 0.02; for (let i = 0; i < 120; i++) g.frame(1 / 60); g.input.touchFire(false); return { out, shots: g.modeRun.shots - n, fell: left - g.targetsLeft() };
+  });
+  for (const q of r.out) { expect(q.cluster, `${q.z}`).toBeGreaterThan(10); const best = Math.max(q.cluster, 18); expect(q.air.r ** 2 / best ** 2, `${q.z}`).toBeGreaterThan(1.95); expect(q.air.wave).toBe(q.air.r); expect(q.air.up).toBeGreaterThan(5); expect(q.air.short).toBeGreaterThan(2); expect(q.air.left).toBe(0); expect(q.air.busy).toBe(false); }
+  expect(r.shots).toBeGreaterThanOrEqual(6); expect(r.fell).toBeGreaterThan(5); expect(errors).toEqual([]);
+});
 test('the fort breaks, drops who stood on it, stays broken for the round and stands again in the next', async ({ page }) => {
   test.setTimeout(120_000); const errors = await open(page); const r = await page.evaluate(() => {
     g.play('free'); step(60); const B = g.castle.breach, gone = () => B.cells.filter((c: any) => !c.live).length, foot = (id: string) => g.crew.boards.find((b: any) => b.post.id === id), whole = g.castle.whole.isEnabled(false); hold('haddad');
