@@ -8,7 +8,9 @@ const RINGS = [0.16, 0.32, 0.46, 0.56, 0.68, 0.84, 1], SPOKES = 18, EACH = 1 + R
 const RISE = [0.02, 0.1, 0.62, 1, 0.52, 0.14, -0.3], TONE = [0.2, 0.36, 0.72, 1.12, 1, 0.86, 0.74], DEEP = 0.12;
 /** Mean colour of the scanned earth, so that `tint` can say what the ground should look like. */
 const MUD = [0.062, 0.043, 0.026] as const;
-export interface Pit { x: number; z: number; r: number }
+export interface Pit { x: number; z: number; r: number; /** Where it burns. */ seats: Seat[] }
+/** One fire: where it stands, how big it is, and whether it smokes. */
+export interface Seat { x: number; y: number; z: number; s: number; smoky: boolean }
 /**
  * Craters that stay until the round is over: a burnt bowl inside a ring of
  * thrown-up earth, all in one mesh. A strike on an old crater widens it instead of
@@ -30,17 +32,19 @@ export class Craters {
   /** Tears up the ground. Returns the crater that is there afterwards, or nothing where the ground cannot be torn up. */
   add(x: number, z: number, r: number, from: { x: number; z: number }): Pit | null {
     const old = this.pits.findIndex((p) => Math.hypot(p.x - x, p.z - z) < Math.max(p.r, r) * 0.62);
-    if (old >= 0) { const p = this.pits[old]!; const w = Math.max(p.r, Math.min(p.r * 1.12, r * 1.5)); if ((w > p.r + 0.05 || r > p.r) && this.open(p.x, p.z, Math.max(w, r))) { p.r = Math.max(w, r); p.grown++; this.shape(old); } return p; }
-    if (!this.open(x, z, r)) return null; const l = Math.hypot(x - from.x, z - from.z) || 1, p = { x, z, r, ax: (x - from.x) / l, az: (z - from.z) / l, seed: Math.random() * 100, grown: 0 }; let k = this.pits.length; if (k < this.most) this.pits.push(p); else { k = this.next; this.next = (this.next + 1) % this.most; this.pits[k] = p; } this.shape(k); return p;
+    if (old >= 0) { const p = this.pits[old]!; const w = Math.max(p.r, Math.min(p.r * 1.14, r * 1.7)); if ((w > p.r + 0.05 || r > p.r) && this.open(p.x, p.z, Math.max(w, r))) { p.r = Math.max(w, r); p.grown++; this.shape(old); } return p; }
+    if (!this.open(x, z, r)) return null; const l = Math.hypot(x - from.x, z - from.z) || 1, p = { x, z, r, ax: (x - from.x) / l, az: (z - from.z) / l, seed: Math.random() * 100, grown: 0, seats: [] }; let k = this.pits.length; if (k < this.most) this.pits.push(p); else { k = this.next; this.next = (this.next + 1) % this.most; this.pits[k] = p; } this.shape(k); return p;
   }
   private shape(k: number) {
-    const p = this.pits[k]!, o = k * EACH, far = Math.hypot(p.x, p.z), lift = 0.025 + far * 0.0005, high = Math.min(p.r * 0.18, 0.62 + Math.max(0, far - 150) * 0.0015), S = this.soil, wob = (i: number, f: number) => Math.sin(p.seed + i * f) * 0.6 + Math.sin(p.seed * 1.7 + i * f * 2.3) * 0.4;
-    const put = (v: number, x: number, z: number, h: number, nx: number, nz: number, tone: number, grey: number) => { const q = (o + v) * 3, n = shownNormal(x, z, 0.8), l = Math.hypot(n.x + nx, n.y, n.z + nz); this.pos[q] = x; this.pos[q + 1] = shownHeight(x, z) + lift + h; this.pos[q + 2] = z; this.nor[q] = (n.x + nx) / l; this.nor[q + 1] = n.y / l; this.nor[q + 2] = (n.z + nz) / l; for (let c = 0; c < 3; c++) this.col[(o + v) * 4 + c] = (S[c]! * (1 - grey) + 0.16 * grey) * tone; };
+    const p = this.pits[k]!, o = k * EACH, far = Math.hypot(p.x, p.z), lift = 0.025 + far * 0.0005, high = Math.min(p.r * 0.18, 0.8 + Math.max(0, far - 150) * 0.002), S = this.soil, wob = (i: number, f: number) => Math.sin(p.seed + i * f) * 0.6 + Math.sin(p.seed * 1.7 + i * f * 2.3) * 0.4;
+    const put = (v: number, x: number, z: number, h: number, nx: number, nz: number, tone: number, grey: number) => { const q = (o + v) * 3, n = shownNormal(x, z, 0.8), l = Math.hypot(n.x + nx, n.y, n.z + nz); this.pos[q] = x; this.pos[q + 1] = shownHeight(x, z) + lift + h; this.pos[q + 2] = z; this.nor[q] = (n.x + nx) / l; this.nor[q + 1] = n.y / l; this.nor[q + 2] = (n.z + nz) / l; for (let c = 0; c < 3; c++) this.col[(o + v) * 4 + c] = (S[c]! * (1 - grey) + (0.19 - c * 0.035) * grey) * tone; };
     put(0, p.x, p.z, 0, 0, 0, 0.55, 0.9); RINGS.forEach((q, j) => { for (let i = 0; i < SPOKES; i++) {
       // The rim wanders, and earth lies in tongues where it was thrown furthest. Slopes for the light are those of a real, deep bowl.
       const t = (i / SPOKES) * 6.283, w = 1 + 0.12 * wob(Math.sin(t) * 3 + Math.cos(t) * 2, 1.3) + (j > 4 ? 0.24 * wob(i, 2.1) : 0), d = p.r * q * w, x = p.x + Math.cos(t) * d, z = p.z + Math.sin(t) * d, h = high * RISE[j]! * (1 + 0.3 * wob(i + j * 5, 1.9)) * (1.02 + 0.62 * (Math.cos(t) * p.ax + Math.sin(t) * p.az)) - (j === RINGS.length - 1 ? 0.05 + lift : 0), out = [-0.3, -0.85, -1, 0.1, 0.55, 0.35, 0.1][j]!;
       put(1 + j * SPOKES + i, x, z, h, Math.cos(t) * out, Math.sin(t) * out, TONE[j]! * (1 + 0.2 * wob(i * 3 + j, 2.7)), [0.9, 0.72, 0.35, DEEP, 0.08, 0.14, 0.2][j]!);
     } }); this.dirty = true;
+    // Three fires: one in the bowl, two on the far slope. Wide craters far off burn higher, so the flames show from the line, but never so high that they hide a target.
+    const s = Math.min(p.r * 0.34, 1.5 + far * 0.008); p.seats = [0, 1, 2].map((i) => { const t = Math.atan2(p.az, p.ax) + (i === 1 ? 0.95 : -1.1) + 0.3 * wob(i, 2), d = i ? p.r * 0.62 : p.r * 0.12, x = p.x + Math.cos(t) * d, z = p.z + Math.sin(t) * d; return { x, y: shownHeight(x, z) + (i ? high * 0.7 : 0.05), z, s: s * (i ? 0.7 : 1), smoky: !i && k % 2 === 0 }; });
   }
   /** The buffers go to the graphics chip at most ten times a second. */
   update(dt: number) { this.wait -= dt; if (!this.dirty || this.wait > 0) return; this.wait = 0.1; this.dirty = false; this.mesh.updateVerticesData('position', this.pos); this.mesh.updateVerticesData('normal', this.nor); this.mesh.updateVerticesData('color', this.col); this.mesh.setEnabled(this.pits.length > 0); }

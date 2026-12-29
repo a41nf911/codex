@@ -10,6 +10,7 @@ import { stepProjectile, type ProjectileState } from '../sim/projectile';
 import type { FlameJet } from '../world/FlameJet';
 import type { Hail } from '../world/Hail';
 import type { Craters } from '../world/Craters';
+import type { Pyres } from '../world/Pyres';
 import type { BeamManager } from '../world/BeamManager';
 import type { Debris } from '../world/Debris';
 import type { EffectsManager } from '../world/EffectsManager';
@@ -40,7 +41,7 @@ export const LONG = [0, 5, 6, 15, 17, 18, 19];
 export const BEAT = 0.05;
 interface Bomb { p: Vec3; v: Vec3; age: number; m: Mesh; arm: Arm; fuse: number }
 interface Flying extends ProjectileState { spec: EquipmentSpec; arm: Arm | null; side: Side | 'me'; trace: Mesh; slug: Mesh | null; prev: Vector3; smoke: number; harm: number; whizzed: boolean; from: Vector3; /** Bursts in the air this far out. */ air: number }
-export interface Tools { town: Town; ways: Ways; view: TownView; war: War; fx: EffectsManager; marks: MarkManager; debris: Debris; beams: BeamManager; jet: FlameJet; hail: Hail; craters: Craters; audio: AudioManager; gear: EquipmentManager; ruin: Ruin; blaze: Blaze }
+export interface Tools { town: Town; ways: Ways; view: TownView; war: War; fx: EffectsManager; marks: MarkManager; debris: Debris; beams: BeamManager; jet: FlameJet; hail: Hail; craters: Craters; pyres: Pyres; audio: AudioManager; gear: EquipmentManager; ruin: Ruin; blaze: Blaze }
 
 /** What happens after the trigger: flight, what is struck, and bursts that open walls. */
 export class Arsenal {
@@ -72,12 +73,12 @@ export class Arsenal {
   }
   /** The street is torn open where it is bare; elsewhere the splinter breaks what it lands on. */
   private tear(p: Vector3, r: number, main: boolean) {
-    const x = this.x, g = land(p.x, p.z), at = new Vector3(p.x, g + 0.3, p.z); let pit = null; if (p.y - g < 0.8) for (const k of [1, 0.7, 0.45]) if ((pit = x.craters.add(p.x, p.z, r * k, x.war.player.eye))) break; if (!pit) { x.fx.impact('ground', p, { x: 0, z: 0 }, 0); if (p.y - g > 2 && !this.calm) x.debris.burst('stone', p, 3, 3, new Vector3(0, 2, 0), 1.2, 0.2); }
-    else x.fx.earth(at, Math.min(pit.r, r) * 0.8, [0.35, 0.3, 0.24]); if (!main) return; const eye = x.war.player.eye, d = Math.hypot(p.x - eye.x, p.z - eye.z); if (p.y - g < 0.8) x.marks.ravage(p.x, p.z, 13); x.debris.blow(p.add(new Vector3(0, 0.25, 0)), this.calm ? 5 : 12, 24, 1.4, ['stone'], true); x.audio.boom(p, eye, 6); if (!this.calm) this.onShake?.(clamp(12 / Math.max(d, 8), 0, 1)); for (const s of [...x.town.near(p.x, p.z, 3.4)]) if (s.hp !== undefined && Math.hypot((s.x0 + s.x1) / 2 - p.x, (s.z0 + s.z1) / 2 - p.z) < 4.4) this.wear(s, 200);
+    const x = this.x, g = land(p.x, p.z), at = new Vector3(p.x, g + 0.3, p.z); let pit = null; if (p.y - g < 0.8) for (const k of [1, 0.8, 0.62, 0.46, 0.32]) if ((pit = x.craters.add(p.x, p.z, r * k, x.war.player.eye))) break; if (!pit) { const e = x.war.player.eye; if (p.y - g < 0.8 && !x.town.under(p.x, g, p.z) && Math.hypot(p.x - e.x, p.z - e.z) > 4) x.pyres.light(p.x, g, p.z, 0.8); x.fx.impact('ground', p, { x: 0, z: 0 }, 0); if (p.y - g > 2 && !this.calm) x.debris.burst('stone', p, 3, 3, new Vector3(0, 2, 0), 1.2, 0.2); }
+    else x.fx.earth(at, Math.min(pit.r, r) * 0.8, [0.35, 0.3, 0.24]); if (!main) return; const eye = x.war.player.eye, d = Math.hypot(p.x - eye.x, p.z - eye.z); if (p.y - g < 0.8) x.marks.ravage(p.x, p.z, 18); x.debris.blow(p.add(new Vector3(0, 0.25, 0)), this.calm ? 5 : 12, 24, 1.4, ['stone'], true); x.audio.boom(p, eye, 6); if (!this.calm) this.onShake?.(clamp(12 / Math.max(d, 8), 0, 1)); for (const s of [...x.town.near(p.x, p.z, 3.4)]) if (s.hp !== undefined && Math.hypot((s.x0 + s.x1) / 2 - p.x, (s.z0 + s.z1) / 2 - p.z) < 4.4) this.wear(s, 200);
   }
   /** The burst in the air, and the splinters on their way down. */
   private overhead(f: Flying, v: Vector3) {
-    const p = new Vector3(f.pos.x, f.pos.y, f.pos.z), k = f.spec.launcher!.air!.ahead / (Math.hypot(v.x, v.z) || 1), x = p.x + v.x * k, z = p.z + v.z * k; this.x.fx.blast(p, 3.4, [0.2, 0.19, 0.18], { x: 0.6, z: 0.3 }, this.calm, null, 0.4); this.x.audio.boom(p, this.x.war.player.eye, 5); this.x.beams.flash(p, [1, 0.7, 0.35], 0.12); this.x.war.hear(p, 90, null); if (p.y - land(x, z) < 45) this.x.hail.burst(p, new Vector3(x, this.x.town.floor(x, z, p.y, 0.02, 0.1), z), f.arm!.shower!, this.share, 5.4);
+    const p = new Vector3(f.pos.x, f.pos.y, f.pos.z), k = f.spec.launcher!.air!.ahead / (Math.hypot(v.x, v.z) || 1), x = p.x + v.x * k, z = p.z + v.z * k; this.x.fx.blast(p, 3.4, [0.2, 0.19, 0.18], { x: 0.6, z: 0.3 }, this.calm, null, 0.4); this.x.audio.boom(p, this.x.war.player.eye, 5); this.x.beams.flash(p, [1, 0.7, 0.35], 0.12); this.x.war.hear(p, 90, null); if (p.y - land(x, z) < 45) this.x.hail.burst(p, new Vector3(x, this.x.town.floor(x, z, p.y, 0.02, 0.1), z), f.arm!.shower!, this.share, 8.2);
   }
   launch(sp: EquipmentSpec, arm: Arm | null, side: Side | 'me', o: Vector3, d: Vector3) { const s = sp.shot.speed * (side === 'me' ? 1 : 0.55); this.flying.push({ pos: { x: o.x, y: o.y, z: o.z }, vel: { x: d.x * s, y: d.y * s, z: d.z * s }, age: 0, spec: sp, arm, side, trace: this.trace(), slug: sp.launcher ? this.slug() : null, prev: o.clone(), smoke: 0, harm: arm?.harm ?? 60, whizzed: false, from: o.clone(), air: Infinity }); if (sp.flame) this.x.jet.add(this.flying.at(-1)!); }
   /** A shell or rocket from the other side. */
@@ -97,7 +98,7 @@ export class Arsenal {
   }
   /** What a round that goes off does where it lands. */
   private goOff(s: ReturnType<Arsenal['struck']>, arm: Arm | null, v: Vector3, side: Side | 'me', at: Vec3 | null = null) {
-    const q = s ? s.at : at!, n = s?.n; if (s?.hull) s.hull.hurt(arm?.harm ?? 200, 'rocket'); if (s?.man) this.x.war.hit(s.man.s, 400, 'body', v, 9, s.at, side); const [r, hole] = arm?.burst ?? [5.6, 2]; this.burst(new Vector3(q.x + (n?.x ?? 0) * 0.15, q.y + (n?.y ?? 0) * 0.15, q.z + (n?.z ?? 0) * 0.15), r, 1, side, hole); if (arm?.raze) this.x.ruin.raze(q); if (arm?.fire) this.x.blaze.light({ x: q.x + (n?.x ?? 0) * 0.5, y: q.y + (n?.y ?? 0) * 0.3, z: q.z + (n?.z ?? 0) * 0.5 }, ...arm.fire); if (arm?.swarm) this.scatter(arm, q, n ?? { x: 0, y: 1, z: 0 }); if (arm?.shower && !this.x.town.under(q.x, q.y, q.z)) { const p = new Vector3(q.x + (n?.x ?? 0) * 0.6, q.y + 1.4, q.z + (n?.z ?? 0) * 0.6); this.x.hail.burst(p, new Vector3(p.x, this.x.town.floor(p.x, p.z, p.y, 0.02, 0.1), p.z), arm.shower, this.share, 5.4); } if (s?.hull && side === 'me') this.onHull?.();
+    const q = s ? s.at : at!, n = s?.n; if (s?.hull) s.hull.hurt(arm?.harm ?? 200, 'rocket'); if (s?.man) this.x.war.hit(s.man.s, 400, 'body', v, 9, s.at, side); const [r, hole] = arm?.burst ?? [5.6, 2]; this.burst(new Vector3(q.x + (n?.x ?? 0) * 0.15, q.y + (n?.y ?? 0) * 0.15, q.z + (n?.z ?? 0) * 0.15), r, 1, side, hole); if (arm?.raze) this.x.ruin.raze(q); if (arm?.fire) this.x.blaze.light({ x: q.x + (n?.x ?? 0) * 0.5, y: q.y + (n?.y ?? 0) * 0.3, z: q.z + (n?.z ?? 0) * 0.5 }, ...arm.fire); if (arm?.swarm) this.scatter(arm, q, n ?? { x: 0, y: 1, z: 0 }); if (arm?.shower && !this.x.town.under(q.x, q.y, q.z)) { const p = new Vector3(q.x + (n?.x ?? 0) * 0.6, q.y + 1.4, q.z + (n?.z ?? 0) * 0.6); this.x.hail.burst(p, new Vector3(p.x, this.x.town.floor(p.x, p.z, p.y, 0.02, 0.1), p.z), arm.shower, this.share, 8.2); } if (s?.hull && side === 'me') this.onHull?.();
   }
   /** Throws small charges out over the ground round a hit, away from what was struck. */
   private scatter(arm: Arm, q: Vec3, n: Vec3) {
