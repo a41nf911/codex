@@ -250,6 +250,11 @@ export class Town {
   *near(x: number, z: number, r: number): Generator<Solid> { const c = (v: number, o: number, n: number) => clamp(Math.floor((v - o) / CELL), 0, n - 1), m = ++this.mark; for (let k = c(z - r, Z0, NZ); k <= c(z + r, Z0, NZ); k++) for (let i = c(x - r, X0, NX); i <= c(x + r, X0, NX); i++) for (const s of this.grid[k * NX + i]!) if (s.live && this.stamp[s.id] !== m) { this.stamp[s.id] = m; yield s; } for (const s of this.extra) if (s.live) yield s; }
   /** True when the feet are below the streets. */
   under(x: number, y: number, z: number) { return y < -1.1 || (y < -0.25 && inCut(x, z)); }
+  /** Open street or yard for `r` metres round: no house, wall, way down or heavy thing in it. */
+  bare(x: number, z: number, r: number): boolean {
+    if (Math.abs(x) > TOWN.x - r || Math.abs(z) > TOWN.z - r || CUTS.some((c) => x > c.x0 - r - 0.6 && x < c.x1 + r + 0.6 && z > c.z0 - r - 0.6 && z < c.z1 + r + 0.6) || EXITS.some((e) => Math.hypot(e.x - x, e.z - z) < r + 1.4) || HOUSES.some((b) => x > b.x0 - r * 0.72 && x < b.x1 + r * 0.72 && z > b.z0 - r * 0.72 && z < b.z1 + r * 0.72)) return false;
+    return true;
+  }
   /** Highest thing the feet can stand on without climbing more than a step. */
   floor(x: number, z: number, y: number, r = 0.18, step = 0.5): number {
     if (this.under(x, y, z)) { let f = bore(x, z, y).floor; for (const s of this.near(x, z, r)) if (s.y1 < -1 && s.y1 <= y + step && x > s.x0 - r && x < s.x1 + r && z > s.z0 - r && z < s.z1 + r) f = Math.max(f, s.y1); return f; }
