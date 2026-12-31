@@ -3,7 +3,7 @@ import type { ShotTuning } from '../sim/projectile';
 export type SoundProfile = 'crack' | 'air' | 'gas' | 'heavy' | 'mounted' | 'rapid' | 'hush' | 'scatter' | 'sidearm' | 'thump' | 'lob' | 'rocket' | 'mortar' | 'beam' | 'pulse' | 'nova' | 'prism' | 'flame';
 export interface Finish { id: string; stock: 'walnut' | 'polymer'; stockColor: string; metal: string; accent: string }
 export interface EquipmentSpec {
-  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'sahm' | 'nayzak' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf' | 'lahab' | 'haddad' | 'wabil' | 'tinnin' | 'barad';
+  id: 'jabal' | 'falaj' | 'nasim' | 'hajar' | 'raad' | 'barq' | 'shihab' | 'nathr' | 'khanjar' | 'burkan' | 'sahm' | 'nayzak' | 'zilzal' | 'shuaa' | 'wamid' | 'saiqa' | 'tayf' | 'lahab' | 'haddad' | 'wabil' | 'tinnin' | 'barad' | 'isar';
   /** Shares the looks and the moving parts of this one. */
   base?: EquipmentSpec['id'];
   /** Fictional tuning; see sim/projectile.ts. */
@@ -17,7 +17,7 @@ export interface EquipmentSpec {
   /** Several small projectiles from one shot, and how far they spread. */
   pellets?: { n: number; cone: number };
   /** Throws a round that bursts on landing: burst radius, and the size of the visible round. The sight sets the arc for whatever it points at. */
-  launcher?: { radius: number; size: number; shape?: 'rocket' | 'shell'; /** Goes up steeply and drops on the mark from above. */ high?: boolean; /** Mouth of the tube, when it is not on the sight's axis. */ mouth?: [number, number, number]; /** Leaves the ground burning: how far round, for how many seconds. */ fire?: [number, number]; /** Brings down a whole part of the fort. */ raze?: boolean; /** Throws this many smaller charges about, each with its own burst radius. */ swarm?: { n: number; radius: number }; /** Bursts in the air this far above and ahead of the mark and covers the ground below with splinters. The circle grows with the distance like that of a cluster shell: its size there at none, and what each step adds. */ air?: { rise: number; ahead: number; wide: [number, number] } };
+  launcher?: { radius: number; size: number; shape?: 'rocket' | 'shell'; /** Goes up steeply and drops on the mark from above. */ high?: boolean; /** Mouth of the tube, when it is not on the sight's axis. */ mouth?: [number, number, number]; /** Leaves the ground burning: how far round, for how many seconds. */ fire?: [number, number]; /** Brings down a whole part of the fort. */ raze?: boolean; /** Throws this many smaller charges about, each with its own burst radius. */ swarm?: { n: number; radius: number }; /** Bursts in the air this far above and ahead of the mark and covers the ground below with splinters. The circle grows with the distance like that of a cluster shell: its size there at none, and what each step adds. */ air?: { rise: number; ahead: number; wide: [number, number] }; /** Drags a turning wind behind it that throws down whatever stands this near its path, and leaves a whirlwind where it lands. */ gale?: number };
   /**
    * Fictional energy beam: reaches whatever is under the crosshair at once, however far, and bursts there.
    * Burst radius, beam colours, beam width, seconds of build-up before it fires, and the angle between neighbouring beams.
@@ -190,7 +190,7 @@ const FIRST: EquipmentSpec[] = [
     ],
   },
 ];
-const like = (base: EquipmentSpec['id'], finish: number, own: Partial<EquipmentSpec> & Pick<EquipmentSpec, 'id'>): EquipmentSpec => { const b = FIRST.find((e) => e.id === base)!; return { ...b, base, ...own, finishes: [...b.finishes.slice(finish), ...b.finishes.slice(0, finish)] }; };
+const like = (base: EquipmentSpec['id'], finish: number, own: Partial<EquipmentSpec> & Pick<EquipmentSpec, 'id'>): EquipmentSpec => { const b = FIRST.find((e) => e.id === base)!; return { ...b, base, ...own, finishes: own.finishes ?? [...b.finishes.slice(finish), ...b.finishes.slice(0, finish)] }; };
 /** The later ones came with Tunnel Front. They borrow the looks of two launchers, each in its own finish. */
 export const EQUIPMENT: EquipmentSpec[] = [
   ...FIRST,
@@ -200,6 +200,10 @@ export const EQUIPMENT: EquipmentSpec[] = [
   like('burkan', 2, { id: 'tinnin', shot: { speed: 260, slowdown: 0.03, pull: 3, drift: 0.05 }, homeDistance: 150, spread: 0.0016, capacity: 140, cycle: 0.07, reload: 1.6, kick: 0.12, sound: 'flame', auto: { heat: 0.0045 }, launcher: undefined, flame: { fire: [1.3, 8] }, push: 0.7, flash: 0.6, stats: { rate: 100, reach: 90, steadiness: 78, handling: 30, quietness: 14 } }),
   // A cluster shell reaches at most 14.8 m, more with the distance, and 5.2 m round each charge. Its circle times the root of two is twice the area, and a little is added for falling ground.
   like('zilzal', 2, { id: 'barad', shot: { speed: 420, slowdown: 0.01, pull: 3, drift: 0.05 }, homeDistance: 200, spread: 0.0006, capacity: 12, cycle: 0.3, reload: 0.8, zoom: [1.5, 18], kick: 0.8, sound: 'thump', auto: { heat: 0 }, pace: 0.75, push: 2.4, flash: 0.9, launcher: { radius: 30, size: 1.2, shape: 'shell', air: { rise: 13, ahead: 5, wide: [8.5, 21.5] } }, stats: { rate: 72, reach: 100, steadiness: 66, handling: 40, quietness: 4 } }),
+  // Half as far again as the rocket launcher and more: three times its area. The rounds fly more than twice as fast.
+  like('zilzal', 1, { id: 'isar', shot: { speed: 620, slowdown: 0.01, pull: 1.4, drift: 0.04 }, homeDistance: 200, spread: 0.0005, capacity: 4, cycle: 0.45, reload: 0.9, zoom: [1.5, 18], kick: 1.6, sound: 'rocket', pace: 0.72, push: 3, flash: 1.3, launcher: { radius: 18.5, size: 2.2, shape: 'rocket', gale: 3.6 }, stats: { rate: 46, reach: 100, steadiness: 58, handling: 32, quietness: 0 }, finishes: [
+    { id: 'slate', stock: 'polymer', stockColor: '#30383c', metal: '#1c2022', accent: '#24474d' }, { id: 'sandstone', stock: 'polymer', stockColor: '#7a6d5a', metal: '#292b2c', accent: '#17181a' }, { id: 'sage', stock: 'polymer', stockColor: '#4d5a4b', metal: '#222426', accent: '#141516' },
+  ] }),
 ];
 /** Order in the lists: the newest, then energy equipment and launchers, then the rest. */
 export const RACK = EQUIPMENT.map((_, i) => i).sort((a, b) => { const k = (i: number) => { const e = EQUIPMENT[i]!; return e.base ? 0 : e.laser ? 1 : e.launcher ? 2 : 3; }; return k(a) - k(b) || a - b; });

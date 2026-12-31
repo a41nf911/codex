@@ -66,3 +66,13 @@ test('sound keeps up with explosion after explosion', async ({ page }) => {
   });
   expect(r.state).toBe('running'); expect(r.mixed).toBe(3); expect(r.top).toBeLessThanOrEqual(r.most); expect(r.left).toBeLessThan(12); expect(r.places).toBeLessThan(6); expect(errors).toEqual([]);
 });
+
+test('the hurricane launcher flies fast, throws down what stands near its path, covers three times the area of the rocket launcher and scars the ground', async ({ page }) => {
+  test.setTimeout(200_000); const errors = await open(page); const r = await page.evaluate(() => {
+    const spec = (id: string) => { hold(id); return g.gear.spec; }, sahm = spec('sahm'), isar = spec('isar'), out: any = { area: (isar.launcher.radius / sahm.launcher.radius) ** 2, fast: isar.shot.speed / sahm.shot.speed, reload: isar.reload / sahm.reload, places: [] };
+    for (const p of ['mountain', 'desert', 'dhofar', 'akhdar', 'indoor', 'arena', 'peaks']) { g.setPlace(p); g.play('free'); step(30); hold('isar'); const left = g.targetsLeft(), far = p === 'peaks'; let brushed = 0; const b = g.brush.bind(g); g.brush = (at: any, q: number) => { brushed++; b(at, q); }; const shot = fire(0, far ? -6 : 0.3, far ? 470 : 70); const wind = g.cyclone.blowing; step(far ? 75 : 25); const spun = g.cyclone.turning; g.frame(1 / 60); const drawn = g.cyclone.drawn; step(400); delete g.brush; out.places.push({ p, shot, wind, spun, drawn, brushed, pits: g.craters.count, fell: left - g.targetsLeft(), calm: g.cyclone.drawn === 0 && !g.cyclone.busy && !g.pending }); }
+    g.setPlace('mountain'); g.play('free'); step(30); hold('isar'); fire(0, 0.3, 70); step(20); g.freshRound(); step(3); out.fresh = g.cyclone.turning + g.cyclone.blowing + g.craters.count; return out;
+  });
+  expect(r.area).toBeGreaterThan(3); expect(r.fast).toBeGreaterThan(2.5); expect(r.reload).toBeLessThan(0.6);
+  for (const q of r.places) { expect(q.shot, q.p).toBe(1); expect(q.wind, q.p).toBe(1); expect(q.spun, q.p).toBe(1); expect(q.drawn, q.p).toBeGreaterThan(60); expect(q.brushed, q.p).toBeGreaterThan(5); expect(q.pits, q.p).toBeGreaterThan(0); expect(q.calm, q.p).toBe(true); } expect(r.places.reduce((n: number, q: any) => n + q.fell, 0)).toBeGreaterThan(20); expect(r.fresh).toBe(0); expect(errors).toEqual([]);
+});

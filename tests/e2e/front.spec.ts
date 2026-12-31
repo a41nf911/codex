@@ -74,3 +74,13 @@ test('a helicopter lowers soldiers on ropes, and a rocket brings it down', async
   });
   expect(r.ropes).toBe(true); expect(r.hung).toBe(true); expect(r.came).toBeGreaterThanOrEqual(3); expect(r.dead).toBe(true); expect(r.lost).toBeGreaterThan(0); expect(r.landed).toBe(true); expect(r.still).toBe(false); expect(r.black).toBe(1); expect(bad).toEqual([]);
 });
+
+test('the hurricane launcher throws down the enemy along its path and round its whirlwind, spares our own beside the path and the player', async ({ page }) => {
+  test.setTimeout(200_000); const bad = errors(page); await front(page);
+  const r = await page.evaluate(() => {
+    const g = (window as any).g, step = (n: number) => { for (let i = 0; i < n; i++) g.update(1 / 60); }, empty = () => { g.play('train'); g.war.reserve = 0; for (const m of g.war.men) m.away = true; g.cars.clear(); }, lay = (x: number, y: number, z: number) => { const e = g.camera.position; g.yaw = Math.atan2(x - e.x, z - e.z); g.pitch = -Math.atan2(y - e.y, Math.hypot(x - e.x, z - e.z)); g.update(1 / 60); };
+    empty(); g.walker.place(-17, -14, 0.2, 0); const add = (side: string, x: number, z: number) => g.war.add(side, side === 'army' ? 'guard' : 'assault', x, z, { fixed: true }); g.arm(20); step(60); const e = g.camera.position, to = { x: -14, z: 14 }, on = (k: number, off: number) => { const dx = to.x - e.x, dz = to.z - e.z, l = Math.hypot(dx, dz); return [e.x + dx * k + (dz / l) * off, e.z + dz * k - (dx / l) * off] as const; };
+    const sees = (k: number, off: number) => { const [x, z] = on(k, off), [u, v] = on(k, 0); return g.town.sees({ x: u, y: 1.2, z: v }, { x, y: 1.2, z }); }, k = [0.3, 0.35, 0.4, 0.45, 0.5].find((q) => sees(q, 1.8) && sees(q, -1.8))!, near = add('army', ...on(k, 1.8)), pal = add('ours', ...on(k, -1.8)), wide = add('army', to.x + 8, to.z - 2), apart = add('army', ...on(0.3, 9)); step(5); lay(to.x, 0.1, to.z); g.shoot(); step(4); const wind = g.cyclone.blowing, first = near.down; step(12); const spun = g.cyclone.turning, hp = g.war.player.hp, aside = { pal: pal.down, apart: apart.down }; step(120); const out: any = { wind, hp, ...aside, spun, first, near: near.down, wide: wide.down, pits: g.craters.count, fires: g.pyres.drawn, big: Math.max(...g.craters.list.map((q: any) => q.r)) }; step(300); out.calm = g.cyclone.drawn; return out;
+  });
+  expect(r.wind).toBe(1); expect(r.spun).toBe(1); expect(r.first).toBe(true); expect(r.near).toBe(true); expect(r.wide).toBe(true); expect(r.pal).toBe(false); expect(r.apart).toBe(false); expect(r.hp).toBe(100); expect(r.pits).toBeGreaterThan(0); expect(r.big).toBeGreaterThan(3); expect(r.calm).toBe(0); expect(bad).toEqual([]);
+});

@@ -11,6 +11,7 @@ import type { FlameJet } from '../world/FlameJet';
 import type { Hail } from '../world/Hail';
 import type { Craters } from '../world/Craters';
 import type { Pyres } from '../world/Pyres';
+import type { Cyclone } from '../world/Cyclone';
 import type { BeamManager } from '../world/BeamManager';
 import type { Debris } from '../world/Debris';
 import type { EffectsManager } from '../world/EffectsManager';
@@ -22,7 +23,7 @@ import { land, type Ray, type Solid, type Town, type Ways } from './plan';
 import type { Harm, Side, War } from './War';
 
 /** The weapons of the mode, as places in the catalogue, with what each does to a person, to a wall, and how much is carried. */
-export interface Arm { index: number; key: string; harm: number; kind: Harm; force: number; spare: number; /** Wear on masonry: a cell gives way at 100. */ wall: number; /** How far round the hit that wear reaches, in metres. */ gap: number; /** For what goes off: reach of the burst, and of the breach it makes. */ burst?: [number, number]; /** Its own name, where a weapon shares the looks of another, and the finish it wears. */ name?: string; finish?: number; /** Leaves the ground burning: how far round, for how long. */ fire?: [number, number]; /** Brings the whole house down. */ raze?: boolean; /** Throws this many smaller charges about, each with its own burst. */ swarm?: { n: number; burst: [number, number] }; /** Bursts in the air over the mark and showers a circle this wide with splinters. */ shower?: number }
+export interface Arm { index: number; key: string; harm: number; kind: Harm; force: number; spare: number; /** Wear on masonry: a cell gives way at 100. */ wall: number; /** How far round the hit that wear reaches, in metres. */ gap: number; /** For what goes off: reach of the burst, and of the breach it makes. */ burst?: [number, number]; /** Its own name, where a weapon shares the looks of another, and the finish it wears. */ name?: string; finish?: number; /** Leaves the ground burning: how far round, for how long. */ fire?: [number, number]; /** Brings the whole house down. */ raze?: boolean; /** Throws this many smaller charges about, each with its own burst. */ swarm?: { n: number; burst: [number, number] }; /** Bursts in the air over the mark and showers a circle this wide with splinters. */ shower?: number; /** Drags a wind that throws down whoever stands this near its path, and leaves a whirlwind this wide. */ gale?: [number, number] }
 const at = (id: EquipmentSpec['id']) => EQUIPMENT.findIndex((e) => e.id === id);
 export const LOADOUT: Arm[] = [
   { index: at('jabal'), key: 'sniper', harm: 135, kind: 'heavy', force: 2.1, spare: 40, wall: 105, gap: 0.35 }, { index: at('barq'), key: 'gun', harm: 38, kind: 'round', force: 0.85, spare: 240, wall: 35, gap: 0.3 }, { index: at('nathr'), key: 'shotgun', harm: 24, kind: 'pellet', force: 1.9, spare: 36, wall: 17, gap: 0.45 }, { index: at('sahm'), key: 'rocket', harm: 400, kind: 'rocket', force: 7, spare: 8, wall: 0, gap: 0, burst: [5.6, 2.3] }, { index: at('wamid'), key: 'laser', harm: 62, kind: 'laser', force: 1.7, spare: 160, wall: 45, gap: 0.35 },
@@ -34,22 +35,23 @@ export const LOADOUT: Arm[] = [
   { index: at('tinnin'), key: 'stream', harm: 34, kind: 'laser', force: 0.5, spare: 560, wall: 9, gap: 0.5 },
   // The cluster shell reaches 14.8 m and 4.6 m round each charge; times the root of two is twice the area.
   { index: at('barad'), key: 'airburst', harm: 260, kind: 'rocket', force: 4, spare: 72, wall: 0, gap: 0, burst: [4.4, 1.4], shower: 28.5 },
+  { index: at('isar'), key: 'hurricane', harm: 520, kind: 'rocket', force: 8, spare: 20, wall: 0, gap: 0, burst: [9.6, 4.2], gale: [3, 14] },
 ];
 /** The long rifles, whose glass is used further. */
-export const LONG = [0, 5, 6, 15, 17, 18, 19];
+export const LONG = [0, 5, 6, 15, 17, 18, 19, 20];
 /** Time between two small charges going off. */
 export const BEAT = 0.05;
 interface Bomb { p: Vec3; v: Vec3; age: number; m: Mesh; arm: Arm; fuse: number }
-interface Flying extends ProjectileState { spec: EquipmentSpec; arm: Arm | null; side: Side | 'me'; trace: Mesh; slug: Mesh | null; prev: Vector3; smoke: number; harm: number; whizzed: boolean; from: Vector3; /** Bursts in the air this far out. */ air: number }
-export interface Tools { town: Town; ways: Ways; view: TownView; war: War; fx: EffectsManager; marks: MarkManager; debris: Debris; beams: BeamManager; jet: FlameJet; hail: Hail; craters: Craters; pyres: Pyres; audio: AudioManager; gear: EquipmentManager; ruin: Ruin; blaze: Blaze }
+interface Flying extends ProjectileState { spec: EquipmentSpec; arm: Arm | null; side: Side | 'me'; trace: Mesh; slug: Mesh | null; prev: Vector3; smoke: number; harm: number; whizzed: boolean; from: Vector3; /** Bursts in the air this far out. */ air: number; /** How far out its wind has reached. */ swept: number }
+export interface Tools { town: Town; ways: Ways; view: TownView; war: War; fx: EffectsManager; marks: MarkManager; debris: Debris; beams: BeamManager; jet: FlameJet; hail: Hail; craters: Craters; pyres: Pyres; cyclone: Cyclone; audio: AudioManager; gear: EquipmentManager; ruin: Ruin; blaze: Blaze }
 
 /** What happens after the trigger: flight, what is struck, and bursts that open walls. */
 export class Arsenal {
   private flying: Flying[] = []; private traces: Mesh[] = []; private slugs: Mesh[] = []; private tracers: { m: Mesh; t: number }[] = []; private owners = new Map<number, number>(); private bombs: Bomb[] = []; /** Part of the small charges thrown and kept in the air: fewer on phones. */ share = 1; private beat = 0; calm = false;
   /** Tells the game what was struck, for the marks on the screen and for the missions. */
   onHit: ((down: boolean, zone: string) => void) | null = null; onShake: ((k: number) => void) | null = null; onHull: (() => void) | null = null;
-  constructor(private scene: Scene, private lib: MaterialLibrary, private x: Tools) { x.town.plan.props.forEach((p, i) => this.owners.set(p.solid, i)); x.hail.onSweep = (q) => { if (x.war.shower(q.from, q.at, q.r)) this.onHit?.(true, 'blast'); }; x.hail.onLand = (p, r, main) => { if (r) this.tear(p, r, main); else x.fx.impact('ground', p, { x: 0, z: 0 }, 0); }; }
-  clear() { for (const f of this.flying) { f.trace.setEnabled(false); f.slug?.setEnabled(false); } this.flying = []; this.x.jet.clear(); this.x.hail.clear(); for (const b of this.bombs) b.m.setEnabled(false); this.bombs = []; for (const t of this.tracers) t.m.setEnabled(false); this.tracers = []; }
+  constructor(private scene: Scene, private lib: MaterialLibrary, private x: Tools) { x.town.plan.props.forEach((p, i) => this.owners.set(p.solid, i)); x.hail.onSweep = (q) => { if (x.war.shower(q.from, q.at, q.r)) this.onHit?.(true, 'blast'); }; x.hail.onLand = (p, r, main) => { if (r) this.tear(p, r, main); else x.fx.impact('ground', p, { x: 0, z: 0 }, 0); }; x.cyclone.onPull = (p, r, n) => this.pull(p, r, n); }
+  clear() { for (const f of this.flying) { f.trace.setEnabled(false); f.slug?.setEnabled(false); } this.flying = []; this.x.jet.clear(); this.x.hail.clear(); this.x.cyclone.clear(); for (const b of this.bombs) b.m.setEnabled(false); this.bombs = []; for (const t of this.tracers) t.m.setEnabled(false); this.tracers = []; }
 
   private trace(): Mesh {
     const free = this.traces.find((m) => !m.isEnabled()); if (free) { free.setEnabled(true); return free; } const m = MeshBuilder.CreateCylinder('trace', { height: 1, diameterTop: 0.012, diameterBottom: 0.004, tessellation: 5 }, this.scene); m.bakeTransformIntoVertices(Matrix.RotationX(Math.PI / 2)); let k = this.scene.getMaterialByName('trace') as StandardMaterial | null; if (!k) { k = new StandardMaterial('trace', this.scene); k.disableLighting = true; k.alpha = 0.6; k.emissiveColor = new Color3(1, 0.82, 0.5); } m.material = k; m.isPickable = false; m.applyFog = false; this.traces.push(m); return m;
@@ -80,7 +82,7 @@ export class Arsenal {
   private overhead(f: Flying, v: Vector3) {
     const p = new Vector3(f.pos.x, f.pos.y, f.pos.z), k = f.spec.launcher!.air!.ahead / (Math.hypot(v.x, v.z) || 1), x = p.x + v.x * k, z = p.z + v.z * k; this.x.fx.blast(p, 3.4, [0.2, 0.19, 0.18], { x: 0.6, z: 0.3 }, this.calm, null, 0.4); this.x.audio.boom(p, this.x.war.player.eye, 5); this.x.beams.flash(p, [1, 0.7, 0.35], 0.12); this.x.war.hear(p, 90, null); if (p.y - land(x, z) < 45) this.x.hail.burst(p, new Vector3(x, this.x.town.floor(x, z, p.y, 0.02, 0.1), z), f.arm!.shower!, this.share, 8.2);
   }
-  launch(sp: EquipmentSpec, arm: Arm | null, side: Side | 'me', o: Vector3, d: Vector3) { const s = sp.shot.speed * (side === 'me' ? 1 : 0.55); this.flying.push({ pos: { x: o.x, y: o.y, z: o.z }, vel: { x: d.x * s, y: d.y * s, z: d.z * s }, age: 0, spec: sp, arm, side, trace: this.trace(), slug: sp.launcher ? this.slug() : null, prev: o.clone(), smoke: 0, harm: arm?.harm ?? 60, whizzed: false, from: o.clone(), air: Infinity }); if (sp.flame) this.x.jet.add(this.flying.at(-1)!); }
+  launch(sp: EquipmentSpec, arm: Arm | null, side: Side | 'me', o: Vector3, d: Vector3) { const s = sp.shot.speed * (side === 'me' ? 1 : 0.55); this.flying.push({ pos: { x: o.x, y: o.y, z: o.z }, vel: { x: d.x * s, y: d.y * s, z: d.z * s }, age: 0, spec: sp, arm, side, trace: this.trace(), slug: sp.launcher ? this.slug() : null, prev: o.clone(), smoke: 0, harm: arm?.harm ?? 60, whizzed: false, from: o.clone(), air: Infinity, swept: 5 }); if (arm?.gale) { this.x.cyclone.wave(o, d, 240, s); this.x.audio.gale(o.add(d.scale(5)), this.x.war.player.eye, 1.3); } if (sp.flame) this.x.jet.add(this.flying.at(-1)!); }
   /** A shell or rocket from the other side. */
   shell(from: Vec3, dir: Vec3, side: Side) { this.launch(EQUIPMENT[LOADOUT[3]!.index]!, null, side, new Vector3(from.x, from.y, from.z), new Vector3(dir.x, dir.y, dir.z)); }
 
@@ -98,7 +100,16 @@ export class Arsenal {
   }
   /** What a round that goes off does where it lands. */
   private goOff(s: ReturnType<Arsenal['struck']>, arm: Arm | null, v: Vector3, side: Side | 'me', at: Vec3 | null = null) {
-    const q = s ? s.at : at!, n = s?.n; if (s?.hull) s.hull.hurt(arm?.harm ?? 200, 'rocket'); if (s?.man) this.x.war.hit(s.man.s, 400, 'body', v, 9, s.at, side); const [r, hole] = arm?.burst ?? [5.6, 2]; this.burst(new Vector3(q.x + (n?.x ?? 0) * 0.15, q.y + (n?.y ?? 0) * 0.15, q.z + (n?.z ?? 0) * 0.15), r, 1, side, hole); if (arm?.raze) this.x.ruin.raze(q); if (arm?.fire) this.x.blaze.light({ x: q.x + (n?.x ?? 0) * 0.5, y: q.y + (n?.y ?? 0) * 0.3, z: q.z + (n?.z ?? 0) * 0.5 }, ...arm.fire); if (arm?.swarm) this.scatter(arm, q, n ?? { x: 0, y: 1, z: 0 }); if (arm?.shower && !this.x.town.under(q.x, q.y, q.z)) { const p = new Vector3(q.x + (n?.x ?? 0) * 0.6, q.y + 1.4, q.z + (n?.z ?? 0) * 0.6); this.x.hail.burst(p, new Vector3(p.x, this.x.town.floor(p.x, p.z, p.y, 0.02, 0.1), p.z), arm.shower, this.share, 8.2); } if (s?.hull && side === 'me') this.onHull?.();
+    const q = s ? s.at : at!, n = s?.n; if (s?.hull) s.hull.hurt(arm?.harm ?? 200, 'rocket'); if (s?.man) this.x.war.hit(s.man.s, 400, 'body', v, 9, s.at, side); const [r, hole] = arm?.burst ?? [5.6, 2]; this.burst(new Vector3(q.x + (n?.x ?? 0) * 0.15, q.y + (n?.y ?? 0) * 0.15, q.z + (n?.z ?? 0) * 0.15), r, 1, side, hole); if (arm?.raze) this.x.ruin.raze(q); if (arm?.fire) this.x.blaze.light({ x: q.x + (n?.x ?? 0) * 0.5, y: q.y + (n?.y ?? 0) * 0.3, z: q.z + (n?.z ?? 0) * 0.5 }, ...arm.fire); if (arm?.swarm) this.scatter(arm, q, n ?? { x: 0, y: 1, z: 0 }); if (arm?.shower && !this.x.town.under(q.x, q.y, q.z)) { const p = new Vector3(q.x + (n?.x ?? 0) * 0.6, q.y + 1.4, q.z + (n?.z ?? 0) * 0.6); this.x.hail.burst(p, new Vector3(p.x, this.x.town.floor(p.x, p.z, p.y, 0.02, 0.1), p.z), arm.shower, this.share, 8.2); } if (arm?.gale) this.whirl(new Vector3(q.x + (n?.x ?? 0) * 0.8, q.y + (n?.y ?? 0) * 0.5, q.z + (n?.z ?? 0) * 0.8), arm.gale[1]); if (s?.hull && side === 'me') this.onHull?.();
+  }
+  /** Where a hurricane shell lands: a great crater and the whirlwind over it. Below ground there is no room for one. */
+  private whirl(p: Vector3, r: number) {
+    const x = this.x; x.cyclone.stop(p); if (x.town.under(p.x, p.y, p.z)) return; const g = land(p.x, p.z); if (p.y - g < 5) { this.tear(new Vector3(p.x, g + 0.1, p.z), 9, true); const turn = Math.random() * 6.283; for (let i = 0; i < 4; i++) { const a = turn + i * 1.57, u = p.x + Math.cos(a) * 10, v = p.z + Math.sin(a) * 10; if (!x.town.under(u, land(u, v), v)) this.tear(new Vector3(u, land(u, v) + 0.1, v), 4.4, false); } }
+    x.cyclone.whirl({ x: p.x, y: p.y - g < 5 ? g : p.y, z: p.z }, r); x.audio.gale(p, x.war.player.eye, 3);
+  }
+  /** The whirlwind pulls: people in the open go up with it, boxes break, and the first pull opens the walls higher up. */
+  private pull(p: Vec3, r: number, nth: number) {
+    const x = this.x, at = new Vector3(p.x, p.y, p.z); if (x.war.shower({ x: p.x, y: p.y + 2.2, z: p.z }, at, r, 1.1)) this.onHit?.(true, 'blast'); for (const s of [...x.town.near(p.x, p.z, r * 0.7)]) if (s.hp !== undefined && s.y0 < p.y + 4 && Math.hypot((s.x0 + s.x1) / 2 - p.x, (s.z0 + s.z1) / 2 - p.z) < r * 0.7) this.wear(s, 90); if (!nth) x.ruin.burst(at.add(new Vector3(0, 4.6, 0)), 3.6); x.debris.blow(at.add(new Vector3(0, 0.4, 0)), Math.round((this.calm ? 4 : 10) * this.share), 20, 1.3, ['stone'], true); const e = x.war.player.eye; if (!this.calm) this.onShake?.(clamp(6 / Math.max(Math.hypot(p.x - e.x, p.z - e.z), 8), 0, 0.6) / (nth + 1));
   }
   /** Throws small charges out over the ground round a hit, away from what was struck. */
   private scatter(arm: Arm, q: Vec3, n: Vec3) {
@@ -141,6 +152,7 @@ export class Arsenal {
       const a = { ...f.pos }; let left = Math.min(dt, 0.1); while (left > 0) { stepProjectile(f, f.spec.shot, { x: 0, z: 0 }, Math.min(left, 1 / 120)); left -= 1 / 120; }
       // The burst in the air comes exactly where it was laid, however long the frame.
       const out = Math.hypot(f.pos.x - f.from.x, f.pos.y - f.from.y, f.pos.z - f.from.z); if (out > f.air) { const was = Math.hypot(a.x - f.from.x, a.y - f.from.y, a.z - f.from.z), k = clamp((f.air - was) / (out - was || 1), 0, 1); f.pos = { x: a.x + (f.pos.x - a.x) * k, y: a.y + (f.pos.y - a.y) * k, z: a.z + (f.pos.z - a.z) * k }; } const s = this.struck(a, f.pos, f.side === 'army' ? 'army' : 'ours'), v = new Vector3(f.vel.x, f.vel.y, f.vel.z).normalize();
+      if (f.arm?.gale && f.side === 'me') { const o = f.from, e = s ? s.at : f.pos, q = Math.hypot(e.x - o.x, e.y - o.y, e.z - o.z), was = f.swept; if (q > was) { f.swept = q; const v = { x: (e.x - o.x) / q, y: (e.y - o.y) / q, z: (e.z - o.z) / q }; if (this.x.war.gust(o, v, was, q, f.arm.gale[0])) this.onHit?.(true, 'blast'); } }
       // A rocket at the player's chest goes off as well.
       const me = f.side === 'army' && !this.x.war.player.hidden && f.spec.launcher && Math.hypot(f.pos.x - eye.x, f.pos.y - eye.y, f.pos.z - eye.z) < 1.1;
       if (!s && out > f.air) { f.trace.setEnabled(false); f.slug?.setEnabled(false); f.age = 99; this.overhead(f, v); continue; }

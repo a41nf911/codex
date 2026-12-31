@@ -100,9 +100,14 @@ export class War {
   }
 
   /** Splinters from a burst in the air: the enemy in the open under it falls, a roof or a wall keeps most of it off. Our own side is spared. */
-  shower(from: Vec3, at: Vec3, r: number): number {
-    let n = 0; for (const s of this.men) { if (s.down || s.away || s.side === 'ours') continue; const c = this.chest(s), d = Math.hypot(c.x - at.x, c.z - at.z); if (d > r || c.y > from.y + 3 || c.y < -1.2) continue; const l = Math.hypot(c.x - from.x, c.y - from.y, c.z - from.z) || 1, open = this.town.sees(from, c); if (this.hit(s, open ? 150 : 24, 'body', { x: (c.x - from.x) / l, y: 0.25, z: (c.z - from.z) / l }, open ? 3.2 : 0.8, c, 'me')) n++; }
+  shower(from: Vec3, at: Vec3, r: number, lift = 0.25): number {
+    let n = 0; for (const s of this.men) { if (s.down || s.away || s.side === 'ours') continue; const c = this.chest(s), d = Math.hypot(c.x - at.x, c.z - at.z); if (d > r || c.y > from.y + 3 || c.y < -1.2) continue; const l = Math.hypot(c.x - from.x, c.y - from.y, c.z - from.z) || 1, open = this.town.sees(from, c); if (this.hit(s, open ? 150 : 24, 'body', { x: (c.x - from.x) / l, y: lift, z: (c.z - from.z) / l }, open ? (lift > 1 ? 6 : 3.2) : 0.8, c, 'me')) n++; }
     for (const h of this.hulls) h.blast({ x: at.x, y: at.y + 1, z: at.z }, r, 0.5); return n;
+  }
+
+  /** Wind along the path of a shell, from `a` to `b` metres out: the enemy within `r` of it is thrown aside, unless a wall stands between. Our own side is spared. */
+  gust(o: Vec3, v: Vec3, a: number, b: number, r: number): number {
+    let n = 0; for (const s of this.men) { if (s.down || s.away || s.side === 'ours') continue; const c = this.chest(s), t = (c.x - o.x) * v.x + (c.y - o.y) * v.y + (c.z - o.z) * v.z; if (t < a || t >= b) continue; const q = { x: o.x + v.x * t, y: o.y + v.y * t, z: o.z + v.z * t }, d = Math.hypot(c.x - q.x, c.y - q.y, c.z - q.z); if (d > r || (d > 0.4 && !this.town.sees(q, c))) continue; const l = d || 1; if (this.hit(s, 150, 'body', { x: (c.x - q.x) / l * 0.6 + v.x, y: 0.7, z: (c.z - q.z) / l * 0.6 + v.z }, 5, c, 'me')) n++; } return n;
   }
 
   /* ----- noticing ----- */
