@@ -45,7 +45,7 @@ export function skyRadiance(d: Vec3, p: SkyParams, out: [number, number, number]
 export const SKY_GLSL = /* glsl */ `
 uniform vec3 uSun; uniform vec3 uMoon; uniform vec4 uSky; // turbidity, cloud, dust, fog
 uniform vec4 uNight; // night, time, windX, windZ
-uniform vec3 uGround; uniform vec3 uSunColor; uniform float uCloudSteps;
+uniform vec3 uGround; uniform vec3 uSunColor; uniform float uCloudSteps; uniform sampler2D tBank;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
   return mix(mix(h21(i),h21(i+vec2(1.0,0.0)),f.x),mix(h21(i+vec2(0.0,1.0)),h21(i+vec2(1.0,1.0)),f.x),f.y); }
@@ -74,6 +74,12 @@ vec3 veil(vec3 v,float y){
   float sunE=1000.0*max(0.0,1.0-exp(-((1.6110731557-acos(clamp(uSun.y,-1.0,1.0)))/1.5))); float day=clamp(sunE/700.0,0.0,1.0);
   v=mix(v,vec3(0.56,0.4,0.235)*day,uSky.z*exp(-y*1.7)*0.9);
   return mix(v,vec3(0.7,0.74,0.78)*(day+0.01*uNight.x),clamp(uSky.w*exp(-y*0.8),0.0,1.0));
+}
+// Heaped clouds that stand in a ring above the skyline: ray traced pictures, light in the colour and cover in the alpha. The sheet is two across and four down, lit from the left.
+vec4 bank(vec3 d,float n,float low,float high,float seed,float drift){
+  vec2 p=vec2(atan(d.x,d.z)/6.2831853*n+seed+drift,(d.y-low)/(high-low)); float id=mod(floor(p.x),n); float mid=(floor(p.x)+0.5-seed-drift)/n*6.2831853; float side=uSun.x*cos(mid)-uSun.z*sin(mid); float r=h21(vec2(id,seed+2.3)); float s=h21(vec2(id+5.1,seed));
+  if(r>uSky.y*1.2+0.42) return vec4(0.0); float big=0.62+0.38*s; vec2 q=vec2((fract(p.x)-0.5)/big+0.5,(p.y-0.14*r)/(big*0.95)); if(q.x<0.0||q.x>1.0||q.y<0.0||q.y>1.0) return vec4(0.0);
+  if(side>0.0) q.x=1.0-q.x; float cell=floor(h21(vec2(id,seed+9.7))*7.99); return textureLod(tBank,vec2((mod(cell,2.0)+q.x)*0.5,(3.0-floor(cell*0.5)+q.y)*0.25),0.6);
 }
 vec3 fullSky(vec3 d){
   float y=max(d.y,0.0); vec3 c=skyBase(d); float cosT=dot(d,uSun);
@@ -104,6 +110,10 @@ vec3 fullSky(vec3 d){
       sunLight*=1.0-dens*0.96;
       c=mix(c,lit,dens*smoothstep(0.015,0.16,d.y)*0.96);
     }
+  }
+  if(d.y>0.0&&d.y<0.55&&uSky.y<0.92){
+    float day=clamp(uSun.y*4.0+0.25,0.0,1.0); float go=uNight.y*0.00025; vec3 amb=skyBase(vec3(0.0,1.0,0.0))*0.6+vec3(0.24,0.26,0.29)*day;
+    for(int i=0;i<2;i++){ vec4 b=i==0?bank(d,13.0,0.02,0.19,0.37,go):bank(d,7.0,0.17,0.52,0.81,go*1.7); float k=b.a*(i==0?0.8:0.92)*(1.0-smoothstep(0.75,0.92,uSky.y)); vec3 lit=amb*(0.62+0.4*b.r)+uSunColor*b.r*b.r*(0.62+0.7*pow(max(cosT,0.0),6.0)); lit=mix(lit,c,i==0?0.35:0.12); c=mix(c,lit,k); sunLight*=1.0-k*0.97; }
   }
   c=veil(c+sunLight*(1.0-uSky.w)*(1.0-uSky.z*0.7),y);
   return c;

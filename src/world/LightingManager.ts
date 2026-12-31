@@ -1,5 +1,5 @@
 import {
-  CascadedShadowGenerator, Color3, DirectionalLight, Effect, HDRFiltering, Mesh, MeshBuilder, ReflectionProbe, Scene,
+  CascadedShadowGenerator, Color3, DirectionalLight, Effect, HDRFiltering, Mesh, MeshBuilder, RawTexture, ReflectionProbe, Scene,
   ShaderMaterial, SphericalHarmonics, SphericalPolynomial, Vector3, Vector4, type AbstractMesh,
 } from '../engine/babylon';
 import { clamp, lerp, smoothstep } from '../core/math';
@@ -7,6 +7,7 @@ import { sunDirection, type WeatherState } from '../sim/weather';
 import { SKY_GLSL, skyRadiance, type SkyParams } from './skyModel';
 import { currentLand } from '../sim/terrain';
 import type { QualitySettings } from '../graphics/quality';
+import { plate } from './plates';
 import { log } from '../core/log';
 
 Effect.ShadersStore['skyDomeVertexShader'] = /* glsl */ `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform mat4 world; varying vec3 vDir;
@@ -50,8 +51,10 @@ export class LightingManager {
     this.dome.isPickable = false; this.dome.infiniteDistance = true; this.dome.applyFog = false; this.dome.alwaysSelectAsActiveMesh = true;
     this.dome.scaling.setAll(3200);
     this.skyMat = new ShaderMaterial('sky', scene, { vertex: 'skyDome', fragment: 'skyDome' }, {
-      attributes: ['position'], uniforms: ['world', 'viewProjection', 'uSun', 'uMoon', 'uSky', 'uNight', 'uGround', 'uSunColor', 'uCloudSteps'],
+      attributes: ['position'], uniforms: ['world', 'viewProjection', 'uSun', 'uMoon', 'uSky', 'uNight', 'uGround', 'uSunColor', 'uCloudSteps'], samplers: ['tBank'],
     });
+    // The sky must never wait for a picture, so it starts with an empty one.
+    this.skyMat.setTexture('tBank', RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene, false, false)); const bank = plate('cloud', scene), up = () => { this.skyMat.setTexture('tBank', bank); this.lastKey = ''; }; if (bank.isReady()) up(); else bank.onLoadObservable.addOnce(up);
     this.skyMat.backFaceCulling = false; this.skyMat.disableDepthWrite = true;
     this.dome.material = this.skyMat; this.dome.renderingGroupId = 0;
 

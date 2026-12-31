@@ -38,7 +38,7 @@ export class PostManager {
     this.applyQuality(q);
   }
   applyQuality(q: QualitySettings) {
-    this.q = q; const p = this.pipeline; p.samples = q.msaa; p.fxaaEnabled = false; p.bloomEnabled = q.bloom; p.bloomThreshold = 1.1; p.bloomWeight = 0.22; p.bloomKernel = 72; p.bloomScale = 0.5; this.crisp = q.sharpen ? 0.45 : 0.55;
+    this.q = q; const p = this.pipeline; p.samples = q.msaa; p.fxaaEnabled = false; p.bloomEnabled = q.bloom; p.bloomThreshold = 1.1; p.bloomWeight = 0.22; p.bloomKernel = q.sharpen ? 72 : 36; p.bloomScale = q.sharpen ? 0.5 : 0.25; this.crisp = q.sharpen ? 0.45 : 0.55;
     this.ssao?.dispose(); this.ssao = null;
     if (q.ssao && SSAO2RenderingPipeline.IsSupported) { const s = new SSAO2RenderingPipeline('ssao', this.scene, { ssaoRatio: 0.5, blurRatio: 1 }, [this.camera]); s.radius = 1.4; s.totalStrength = 1.05; s.samples = 12; s.maxZ = 140; s.minZAspect = 0.4; s.expensiveBlur = true; this.ssao = s; }
   }

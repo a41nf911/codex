@@ -9,6 +9,7 @@
 - **No hands or body** are shown holding the equipment on the range (Tunnel Front shows them). There is no swimming or free climbing; movement stays inside the range.
 - **Textures are WebP and JPEG, not KTX2**, so they use more graphics memory than compressed textures would.
 - **The richer mountain surface costs more to draw**: about 1.4 times the frame work of the version before it, measured on a software graphics processor. Its cost on a real phone is unmeasured; automatic resolution lowers the picture size if frames run slow.
+- **Fire, blasts, smoke and clouds are flat pictures** made ahead of time that face the player. They do not flow round walls or cast light on each other. In Tunnel Front the finer surfaces cost about 5% more to draw, measured on a software graphics processor.
 - **Colour-vision options** change interface and reticle colours, not target paint.
 - **Sound is synthesised**, not recorded.
 - Photo saving uses the browser download, which some embedded viewers block. Press and hold the picture there.

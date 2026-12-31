@@ -1,0 +1,189 @@
+/// Game art plates: fire, blast, smoke, dust and cloud frames on a plain ground.
+namespace bloodshot.game_art
+
+priv const FRAMES: u64 = 40
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+@derive(Copy)
+priv struct Settings {
+    kind: i64
+    ground: f32
+    seed: i64
+    sun: f32
+    spp: i64
+    step: f32
+    start: f32
+    mask: bool
+}
+
+priv fn controls(mut params: bloodshot.FilmParams) -> Settings fails { bloodshot.Error } {
+    let kind = params.integer(bloodshot.IntParam { name: "kind", initial: 0, min: 0, max: 9, help: "Plate family" })?
+    let ground = params.float(bloodshot.FloatParam { name: "ground", initial: 0.0, min: 0.0, max: 4.0, help: "Backdrop radiance" })?
+    let seed = params.integer(bloodshot.IntParam { name: "seed", initial: 7, min: 0, max: 9999, help: "Seed" })?
+    let sun = params.float(bloodshot.FloatParam { name: "sun", initial: 1.0, min: 0.0, max: 8.0, help: "Sun strength" })?
+    let spp = params.integer(bloodshot.IntParam { name: "spp", initial: 16, min: 1, max: 1024, help: "Samples" })?
+    let step = params.float(bloodshot.FloatParam { name: "step", initial: 0.0666667, min: 0.001, max: 1.0, help: "Seconds a frame" })?
+    let start = params.float(bloodshot.FloatParam { name: "start", initial: 0.0, min: 0.0, max: 10.0, help: "Age of the first frame" })?
+    let mask = params.integer(bloodshot.IntParam { name: "mask", initial: 0, min: 0, max: 1, help: "1 draws what shows through" })?
+    Settings { kind, mask: mask == 1, ground: ground.to_f32(), seed, sun: sun.to_f32(), spp, step: step.to_f32(), start: start.to_f32() }
+}
+
+pub struct Plates {
+    priv settings: Settings
+    priv panel: bloodshot.MeshId
+    priv volumes: Vec<bloodshot.BakedVolume>
+}
+
+priv fn expose(r: Plates, mut s: bloodshot.Scene3D, i: u64) {
+    let k = r.settings
+    let mid = v(0.0, 1.0, 0.0)
+    let cam = bloodshot.Camera3D { eye: v(0.0, 1.0, 14.0), target: mid, fov_y_deg: 8.6, focus_distance: 14.0 }
+    let e = k.ground
+    s.begin(cam, bloodshot.Trace3D {
+        spp: k.spp.to_u32(), bounces: 4u32, sample_key: .Some(11u64), denoise_passes: 0u32, firefly_limit: 0.0
+        environment: v(e, e, e)
+        air: bloodshot.Air3D {
+            bounds: .Some(bloodshot.AirBox3D { center: mid, half_size: v(1.0, 1.0, 1.0), feather: 0.0 })
+            sigma_s: 0.0, steps: 64u32
+        }
+    })
+    let age = k.start + k.step * (i.to_f32() + 1.0)
+    if k.kind == 0 {
+        s.plume(r.panel, bloodshot.Plume3D {
+            base: v(0.0, 0.08, 0.0), radius: 0.34, height: 1.55, age_s: age
+            velocity: v(0.0, 2.1, 0.0), radiance: v(9.0, 9.0, 9.0), soot: 1.4
+            turbulence: 0.95, resolution: 144u32, seed: k.seed.to_u64()
+        })
+    }
+    if k.kind >= 2 {
+        // Neutral light, so that the game can tint it: a white sun from high on the left and a soft sky.
+        s.directional(r.panel, v(0.55, -0.72, -0.42).unit(), 2.0, v(3.1, 3.1, 3.1).mul(k.sun))
+        if i < r.volumes.len() { s.volume(r.volumes[i]) }
+    }
+    if k.kind == 1 {
+        s.plume(r.panel, bloodshot.Plume3D {
+            base: v(0.0, 0.62, 0.0), radius: 0.15, height: 1.0, age_s: age, duration_s: 0.07
+            burst: 3.0, breakup: 0.7, velocity: v(0.0, 1.0, 0.0), radiance: v(16.0, 16.0, 16.0), soot: 6.0
+            turbulence: 1.0, resolution: 144u32, seed: k.seed.to_u64()
+        })
+    }
+}
+
+impl bloodshot.Painter for Plates {
+    fn draw(r: Plates, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        v.stack("plate", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let i = (sample.t_ns.to_f64() / 1.0e9 * 60.0 + 0.5).floor().to_u64()
+            expose(r, mut stage.scene3d, i)
+        }
+    }
+}
+
+priv fn hash(a: u64, b: u64) -> f32 {
+    let x = std.f32.sin((a * 127 + b * 311).to_f32() * 0.7317 + 1.13) * 4375.853
+    x - x.floor()
+}
+
+/// One puff of smoke: a ball of smaller puffs that swell, turn and wear away with age.
+priv fn puff(k: Settings, i: u64) -> bloodshot.Volume {
+    let u = (i.to_f32() + 1.0) / 16.0
+    let puffs: Vec<bloodshot.Puff> = []
+    let q = k.seed.to_u64()
+    for j in 0..11 {
+        let yaw = j.to_f32() * 2.39996 + hash(q, 91)
+        let h = 1.0 - 2.0 * (j.to_f32() + 0.5) / 11.0
+        let w = std.f32.sqrt(1.0 - h * h)
+        let far = (0.16 + 0.36 * std.f32.sqrt(u)) * (0.75 + 0.5 * hash(q, j + 7))
+        let c = v(std.f32.cos(yaw) * w * far, 1.0 + h * far * 0.92, std.f32.sin(yaw) * w * far)
+        let size = (0.17 + 0.23 * std.f32.sqrt(u)) * (0.8 + 0.45 * hash(q, j + 31))
+        let turn = u * 1.5
+        puffs.push(bloodshot.Puff {
+            center: c, radius: size, density: 1.0 - 0.72 * u
+            roll: v(turn * (hash(q, j) - 0.5), turn, turn * (hash(q, j + 3) - 0.5))
+            age: 0.12 + 0.86 * u, seed: (q * 40 + j + 1).to_u32()
+        })
+    }
+    bloodshot.Volume.billows(puffs, bloodshot.BillowSpec { seed: (q + 1).to_u32(), relief: 0.5, wisp: 0.55, edge: 0.12 },
+        bloodshot.Medium { extinction: 24.0 - 12.0 * u, albedo: if k.mask { v(0.0, 0.0, 0.0) } else { v(0.97, 0.97, 0.97) }, phase: .HenyeyGreenstein(0.35) })
+}
+
+/// A heap of cloud: a flat foot and heads piled above it.
+priv fn cloud(k: Settings, i: u64) -> bloodshot.Volume {
+    let puffs: Vec<bloodshot.Puff> = []
+    let q = k.seed.to_u64() * 50 + i
+    for j in 0..26 {
+        let a = hash(q, j) * 2.0 - 1.0
+        let lift = (1.0 - a * a) * hash(q, j + 60)
+        let size = (0.13 + 0.13 * hash(q, j + 120)) * (1.1 - 0.55 * std.f32.abs(a))
+        puffs.push(bloodshot.Puff {
+            center: v(a * 0.76, 0.80 + lift * 0.42, (hash(q, j + 180) - 0.5) * 0.7)
+            radius: size, density: 1.0, age: 0.16 + 0.3 * std.f32.abs(a), squash: 0.12, seed: (q * 40 + j + 1).to_u32()
+        })
+    }
+    bloodshot.Volume.billows(puffs, bloodshot.BillowSpec { seed: (q + 1).to_u32(), relief: 0.5, wisp: 0.6, edge: 0.14, floor_y: .Some(0.70), floor_squash: 0.7 },
+        bloodshot.Medium { extinction: 40.0, albedo: if k.mask { v(0.0, 0.0, 0.0) } else { v(0.995, 0.995, 0.995) }, phase: .HenyeyGreenstein(0.6) })
+}
+
+/// Earth thrown up by a hit: streams that leave the ground together, slow down, hang and wear away.
+priv fn earth(k: Settings, i: u64) -> bloodshot.Volume {
+    let t = k.step * (i.to_f32() + 1.0)
+    let u = (i.to_f32() + 1.0) / 16.0
+    let q = k.seed.to_u64()
+    let puffs: Vec<bloodshot.Puff> = []
+    for j in 0..21 {
+        let yaw = j.to_f32() * 2.39996 + hash(q, 5) * 6.0
+        let lean = 0.10 + 0.85 * hash(q, j + 11)
+        let speed = (2.4 + 2.7 * hash(q, j + 23)) * (1.0 - 0.5 * lean)
+        for n in 0..6 {
+            // Later parts of a stream leave slower and end lower.
+            let part = 1.0 - n.to_f32() * 0.155
+            let drag = 2.3
+            let gone = (1.0 - std.f32.exp(-drag * t)) / drag
+            let y = speed * part * gone * 1.25 - 0.55 * t * t * (1.2 - 0.4 * part)
+            let out = speed * part * lean * gone * 1.1
+            let size = (0.055 + 0.07 * hash(q, j * 7 + n)) * (1.0 + 2.6 * std.f32.sqrt(u)) * (1.25 - 0.5 * part)
+            if y + size < 0.0 { continue }
+            puffs.push(bloodshot.Puff {
+                center: v(std.f32.cos(yaw) * out, std.f32.max(y, 0.02) + 0.06, std.f32.sin(yaw) * out * 0.8)
+                radius: size, density: std.f32.max(0.05, 1.0 - 0.9 * u) * (0.65 + 0.35 * hash(q, j + n * 3))
+                stretch: v(std.f32.cos(yaw) * lean, 1.0, std.f32.sin(yaw) * lean).mul(1.5 * (1.0 - u) * part)
+                roll: v(0.0, u * 2.0, 0.0), age: 0.05 + 0.75 * u, seed: (q * 40 + j * 9 + n + 1).to_u32()
+            })
+        }
+    }
+    bloodshot.Volume.billows(puffs, bloodshot.BillowSpec { seed: (q + 1).to_u32(), relief: 0.8, wisp: 0.7, edge: 0.10, lobes: 2.0 },
+        bloodshot.Medium { extinction: 46.0 - 20.0 * u, albedo: if k.mask { v(0.0, 0.0, 0.0) } else { v(0.93, 0.93, 0.93) }, phase: .HenyeyGreenstein(0.3) })
+}
+
+priv fn film(settings: Settings) -> bloodshot.Scene<Plates> needs { std.tasks.Tasks } fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let panel = g.add(bloodshot.Mesh3D.panel())
+    let volumes: Vec<bloodshot.BakedVolume> = []
+    let budget = bloodshot.VoxelBudget { min_cell_m: 0.0125, world_locked: true }
+    if settings.kind == 2 { for i in 0..16 { volumes.push(puff(settings, i).with_budget(budget).bake(mut g)?) } }
+    if settings.kind == 3 { for i in 0..16 { volumes.push(earth(settings, i).with_budget(budget).bake(mut g)?) } }
+    if settings.kind == 4 { for i in 0..8 { volumes.push(cloud(settings, i).with_budget(budget).bake(mut g)?) } }
+    let r = Plates { settings, panel, volumes }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Plate")
+    let length = bloodshot.ms(FRAMES * 1000 / 60)
+    seq.seek(length)
+    bloodshot.Scene<Plates> {
+        title: "Game art", duration_ns: length, rig: move r, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+priv fn bind_controls(mut p: bloodshot.FilmParams) -> Result<Settings, bloodshot.Error> {
+    try { .Ok(controls(mut p)?) } catch { e => .Err(e) }
+}
+
+priv fn build_film(s: Settings) -> Result<bloodshot.Scene<Plates>, bloodshot.Error> {
+    try { .Ok(provide { std.tasks.Tasks.Deterministic } { film(s)? }) } catch { e => .Err(e) }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        bloodshot.run_parametric_cli(std.os.args(), bind_controls, build_film)
+    }
+}

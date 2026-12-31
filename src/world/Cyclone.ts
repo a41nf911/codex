@@ -1,4 +1,5 @@
-import { Color3, DynamicTexture, MeshBuilder, StandardMaterial, type Mesh, type Scene, type Vector3 } from '../engine/babylon';
+import { Color3, MeshBuilder, StandardMaterial, type Mesh, type Scene, type Vector3 } from '../engine/babylon';
+import { plate, plateUv } from './plates';
 import type { Vec3 } from '../core/math';
 
 /** Puffs in one wave along a flight line and in one whirlwind, and loose pieces that circle in it. */
@@ -17,9 +18,8 @@ export class Cyclone {
   private waves: Wave[] = []; private whirls: Whirl[] = []; private dust: Mesh; private bits: Mesh; private dm: Float32Array; private dc: Float32Array; private bm: Float32Array; private tone: [number, number, number] = [0.5, 0.42, 0.33];
   /** The whirlwind pulls once more at everything within `r`. */ onPull: ((at: Vec3, r: number, nth: number) => void) | null = null;
   constructor(scene: Scene, private share = 1) {
-    const t = new DynamicTexture('gustArt', 64, scene, true), c = t.getContext() as unknown as CanvasRenderingContext2D; t.hasAlpha = true; c.clearRect(0, 0, 64, 64); for (let i = 0; i < 30; i++) { const a = i * 2.39996, d = Math.sqrt(i / 30) * 18, x = 32 + Math.cos(a) * d * 1.05, y = 32 + Math.sin(a) * d * 0.7, r = 6 + ((i * 7) % 5) * 1.5, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,255,255,0.2)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); } t.update();
-    const k = new StandardMaterial('gust', scene); k.diffuseTexture = t; k.useAlphaFromDiffuseTexture = true; k.disableLighting = true; k.emissiveColor = new Color3(1, 1, 1); k.backFaceCulling = false; k.disableDepthWrite = true;
-    const n = WAVES * WAVE + SPINS * SPIN; this.dm = new Float32Array(n * 16); this.dc = new Float32Array(n * 4); const q = (this.dust = MeshBuilder.CreatePlane('gust', { size: 1 }, scene)); q.material = k; q.hasVertexAlpha = true; q.alphaIndex = 50; q.thinInstanceSetBuffer('matrix', this.dm, 16, false); q.thinInstanceSetBuffer('color', this.dc, 4, false);
+    const k = new StandardMaterial('gust', scene); k.diffuseTexture = plate('smoke', scene); k.useAlphaFromDiffuseTexture = true; k.disableLighting = true; k.emissiveColor = new Color3(1, 1, 1); k.backFaceCulling = false; k.disableDepthWrite = true;
+    const n = WAVES * WAVE + SPINS * SPIN; this.dm = new Float32Array(n * 16); this.dc = new Float32Array(n * 4); const q = (this.dust = MeshBuilder.CreatePlane('gust', { size: 1 }, scene)); q.material = k; q.setVerticesData('uv', plateUv(5, new Float32Array(8))); q.hasVertexAlpha = true; q.alphaIndex = 50; q.thinInstanceSetBuffer('matrix', this.dm, 16, false); q.thinInstanceSetBuffer('color', this.dc, 4, false);
     const s = new StandardMaterial('gustBits', scene); s.diffuseColor = new Color3(0.3, 0.25, 0.2); s.specularColor = new Color3(0, 0, 0); this.bm = new Float32Array(SPINS * BITS * 16); const b = (this.bits = MeshBuilder.CreatePolyhedron('gustBits', { type: 1, size: 0.5 }, scene)); b.material = s; b.thinInstanceSetBuffer('matrix', this.bm, 16, false);
     for (const m of [q, b]) { m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.thinInstanceCount = 0; m.setEnabled(false); (m.material as StandardMaterial).forceCompilation(m, undefined, { useInstances: true }); }
   }

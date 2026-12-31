@@ -1,0 +1,125 @@
+/// Repeating surface tiles for the game: short fur, plain weave and cast grain, seen from straight above.
+namespace bloodshot.game_skins
+
+priv fn v(x: f32, y: f32, z: f32) -> bloodshot.V3 { bloodshot.v3(x, y, z) }
+
+@derive(Copy)
+priv struct Settings { kind: i64, spp: i64 }
+
+priv fn controls(mut params: bloodshot.FilmParams) -> Settings fails { bloodshot.Error } {
+    let kind = params.integer(bloodshot.IntParam { name: "kind", initial: 0, min: 0, max: 2, help: "Tile" })?
+    let spp = params.integer(bloodshot.IntParam { name: "spp", initial: 32, min: 1, max: 1024, help: "Samples" })?
+    Settings { kind, spp }
+}
+
+@derive(Copy)
+pub struct Tile { priv settings: Settings, priv skin: bloodshot.MeshId, priv base: bloodshot.MeshId, priv panel: bloodshot.MeshId }
+
+impl bloodshot.Painter for Tile {
+    fn draw(r: Tile, _sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut view: ui.View<bloodshot.PreviewMsg>) {
+        view.stack("tile", ui.Box { w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut _v =>
+            let far = 40.0f32
+            // One unit fills the frame exactly.
+            let fov = 2.0 * std.f32.atan(0.5 / far) * 180.0 / std.f32.PI
+            let cam = bloodshot.Camera3D { eye: v(0.0, 0.0, far), target: v(0.0, 0.0, 0.0), fov_y_deg: fov, focus_distance: far }
+            stage.scene3d.begin(cam, bloodshot.Trace3D { spp: r.settings.spp.to_u32(), bounces: 3u32, sample_key: .Some(5u64), environment: v(0.42, 0.42, 0.42) })
+            let grey = bloodshot.Material3D { albedo: v(0.7, 0.7, 0.7), roughness: 0.8 }
+            stage.scene3d.instance(r.skin, bloodshot.Transform3D {}, grey)
+            stage.scene3d.instance(r.base, bloodshot.Transform3D {}, bloodshot.Material3D { albedo: v(0.35, 0.35, 0.35), roughness: 0.9 })
+            stage.scene3d.directional(r.panel, v(0.45, -0.75, -0.75).unit(), 3.0, v(2.2, 2.2, 2.2))
+        }
+    }
+}
+
+priv fn around(p: f32) -> [f32; 3] { [p - 1.0, p, p + 1.0] }
+
+priv fn fur(mut m: bloodshot.Mesh3D) {
+    let rng = 7u64
+    for i in 0..5200 {
+        let a = roll(mut rng)
+        let b = roll(mut rng)
+        let lean = (roll(mut rng) - 0.5) * 0.7 + 0.35 * std.f32.sin((a * 2.0 + b) * std.f32.PI * 2.0)
+        let len = 0.05 + 0.055 * roll(mut rng)
+        let high = 0.012 + 0.03 * roll(mut rng)
+        let r = 0.0011 + 0.0012 * roll(mut rng)
+        let dx = std.f32.sin(lean) * len
+        let dy = -std.f32.cos(lean) * len
+        for x in around(a - 0.5) { for y in around(b - 0.5) {
+            if x < -0.62 || x > 0.62 || y < -0.62 || y > 0.62 { continue }
+            let p = v(x, y, 0.002)
+            let q = v(x + dx * 0.55, y + dy * 0.5, high)
+            let e = v(x + dx, y + dy, high * 0.72)
+            m.shoot(p, q, r, r * 0.8, 0.5, 5)
+            m.shoot(q, e, r * 0.8, r * 0.1, 0.5, 5)
+        } }
+        let _ = i
+    }
+}
+
+priv fn weave(mut m: bloodshot.Mesh3D) {
+    let n = 28u64
+    let pitch = 1.0 / 28.0
+    for i in 0..n {
+        let c = (i.to_f32() + 0.5) * pitch - 0.5
+        let wide = 0.0165 * (0.86 + 0.2 * std.f32.sin(i.to_f32() * 2.4))
+        for way in 0..2 {
+            let path: Vec<bloodshot.BranchKnot3D> = []
+            for k in 0..(n * 4 + 9) {
+                let t = (k.to_f32() - 4.0) / (n * 4).to_f32() - 0.5
+                let up = std.f32.sin((t + 0.5) * n.to_f32() * std.f32.PI) * (if (i + way) % 2 == 0 { 1.0f32 } else { -1.0f32 }) * 0.0088
+                path.push(bloodshot.BranchKnot3D { center: if way == 0 { v(t, c, up) } else { v(c, t, up) }, radius: wide })
+            }
+            m.branch(path, i * 2 + way, 10)
+        }
+    }
+}
+
+priv fn grain(mut m: bloodshot.Mesh3D) {
+    let rng = 23u64
+    for _i in 0..5200 {
+        let a = roll(mut rng)
+        let b = roll(mut rng)
+        let r = 0.005 + 0.012 * roll(mut rng) * roll(mut rng)
+        for x in around(a - 0.5) { for y in around(b - 0.5) {
+            if x < -0.55 || x > 0.55 || y < -0.55 || y > 0.55 { continue }
+            m.stone(bloodshot.Stone3D { center: v(x, y, -r * 0.45), radii: v(r, r, r), divisions: 3, seed: (a * 9999.0).to_u64() })
+        } }
+    }
+}
+
+priv fn roll(mut s: u64) -> f32 {
+    s = (s * 48271) % 2147483647
+    s.to_f32() / 2147483647.0
+}
+
+priv fn film(settings: Settings) -> bloodshot.Scene<Tile> fails { bloodshot.Error } {
+    let g = bloodshot.Geometry3D {}
+    let m = bloodshot.Mesh3D {}
+    if settings.kind == 0 { fur(mut m) }
+    if settings.kind == 1 { weave(mut m) }
+    if settings.kind == 2 { grain(mut m) }
+    let skin = g.add(move m)
+    let b = bloodshot.Mesh3D {}
+    b.vertex(v(-1.0, -1.0, -0.004), v(0.0, 0.0, 1.0), 0.0, 0.0)
+    b.vertex(v(1.0, -1.0, -0.004), v(0.0, 0.0, 1.0), 1.0, 0.0)
+    b.vertex(v(1.0, 1.0, -0.004), v(0.0, 0.0, 1.0), 1.0, 1.0)
+    b.vertex(v(-1.0, 1.0, -0.004), v(0.0, 0.0, 1.0), 0.0, 1.0)
+    b.triangle(0, 1, 2)
+    b.triangle(0, 2, 3)
+    let base = g.add(move b)
+    let r = Tile { settings, skin, base, panel: g.add(bloodshot.Mesh3D.panel()) }
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Tile")
+    seq.seek(bloodshot.ms(100))
+    bloodshot.Scene<Tile> {
+        title: "Game skins", duration_ns: bloodshot.ms(100), rig: move r, geometry: move g
+        spec: bloodshot.CanvasSpec.hd1080p60(), tl: seq.compile_timeline()?, audio: []
+    }
+}
+
+priv fn bind_controls(mut p: bloodshot.FilmParams) -> Result<Settings, bloodshot.Error> { try { .Ok(controls(mut p)?) } catch { e => .Err(e) } }
+priv fn build_film(s: Settings) -> Result<bloodshot.Scene<Tile>, bloodshot.Error> { try { .Ok(film(s)?) } catch { e => .Err(e) } }
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } { bloodshot.run_parametric_cli(std.os.args(), bind_controls, build_film) }
+}
