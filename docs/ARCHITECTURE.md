@@ -67,9 +67,9 @@
 - **Light.** `light.ts` replaces the range's shading plugin: light baked per corner, plus a probe that opens and closes the eye between tunnel and daylight.
 - **Words.** `words.ts` holds every line in English and Arabic; a unit test fails if a mission uses one that is missing.
 
-### Detailed soldier and recorded gait
+### Detailed people and recorded gait
 
-`Troops` swaps the body of look 0 for `hero.json`: about 16,000 triangles near by, 3,800 beyond 16 m (further through a scope), one colour and one relief texture with roughness in alpha. Loose pieces are cut from the far copy. `pose.ts` plays the recorded cycles in `gait.ts` when `ManMove.stride` is set, blending walk and run by speed. The tools are in `tools/hero`.
+`Troops` loads two sets, `hero.json` (soldiers) and `fighter.json` (defenders), of two looks each; the looks of a set share one colour picture (sheen in alpha) and one relief picture, and differ in what they wear and in vertex tints. About 13,000 to 16,000 triangles near by, 3,000 to 3,800 beyond 16 m (further through a scope). Loose pieces are cut from the far copy. `Self` uses `hands.json` for the player's arms, one side mirrored in the picture, and a defender's legs. `pose.ts` plays the recorded cycles in `gait.ts` when `ManMove.stride` is set, blending walk and run by speed. The tools are in `tools/hero`.
 
 ### Surface of the automatic rifle
 

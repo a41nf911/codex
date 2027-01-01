@@ -60,7 +60,5 @@ Effects and close-up relief: `textures/fx_*.webp` and `textures/skins.webp` are 
 | `textures/walnut_n.webp` | Equipment stock (nor_gl) | [american_walnut_veneer](https://polyhaven.com/a/american_walnut_veneer) | [CC0 1.0](https://polyhaven.com/license) | 17 KB |
 | `textures/walnut_orm.webp` | Equipment stock (arm) | [american_walnut_veneer](https://polyhaven.com/a/american_walnut_veneer) | [CC0 1.0](https://polyhaven.com/license) | 55 KB |
 
-| `models/fighters.json` | Tunnel Front: soldiers and fighters | Built from the MakeHuman bodies listed above; clothing, gear and the keffiyeh weave are our own | CC0 1.0 | 554 KB |
-| `models/hero.json`, `textures/hero_c.webp`, `textures/hero_n.webp` (and `textures/lite/`) | Tunnel Front: the detailed soldier | Body shape and skin picture from MakeHuman; uniform, gear and camouflage are our own, built by `tools/hero` | CC0 1.0 | 841 + 1384 + 866 KB |
+| `models/hero.json`, `fighter.json`, `hands.json` with `textures/hero_*`, `fighter_*`, `hands_*` (and `textures/lite/`) | Tunnel Front: soldiers, defenders and the player's own arms | Body shapes and skin picture from MakeHuman; clothes, gear, camouflage and keffiyeh weave are our own, built by `tools/hero` | CC0 1.0 | 3700 KB models, 5610 KB pictures |
 | `src/sim/gait.ts` | Walking and running | Averaged from recordings 07_01 and 35_17 of the CMU Graphics Lab Motion Capture Database. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. | Free for any use | in code |
-| `models/arms.json` | Tunnel Front: the player's arms | Built from the same bodies | CC0 1.0 | 263 KB |

@@ -1,7 +1,7 @@
 import { Matrix, Quaternion, Vector3, type FreeCamera, type Mesh, type Scene } from '../engine/babylon';
 import { clamp, damp, lerp, smoothstep } from '../core/math';
 import { blank, poseMan, qx, type BonePose, type ManMove, type P3 } from '../sim/pose';
-import { bodyMesh, coatMaterial, Puppet, unpack, type PackedBody } from '../world/Puppet';
+import { bodyMesh, figureMaterial, Puppet, unpack, type PackedBody } from '../world/Puppet';
 import { VIEW_LAYER, type EquipmentModel } from '../equipment/models';
 import type { EquipmentSpec } from '../equipment/catalog';
 import { reach, type Fighter, type Grip } from './hold';
@@ -17,8 +17,8 @@ const V = new Vector3(), INV = new Matrix();
 export class Self {
   private arms: Puppet; private legs: Puppet; private pose: BonePose[] = blank(17); private low: BonePose[] = blank(17); private shape: Pack; private shapeLow: Pack; private move: ManMove = { speed: 0, phase: 0, crouch: 0, lean: 0, look: 0, nod: 0, t: 0, arms: 0, climb: 0, limp: 0, odd: 0 }; private hold = 1; private plant = 0; private t = 0;
   constructor(scene: Scene, private camera: FreeCamera, arms: Pack, body: Pack) {
-    this.shape = arms; this.shapeLow = body; const coat = coatMaterial('coat:self', scene, 'weave'); const make = (n: string, p: Pack) => { const m = bodyMesh(`self:${n}`, scene, unpack(p), coat), q = new Puppet(`self${n}`, scene, m, p.joints, 3); m.setEnabled(false); q.mesh.material = coat; q.mesh.layerMask = VIEW_LAYER; q.mesh.receiveShadows = true; q.mesh.alwaysSelectAsActiveMesh = true; q.mesh.setEnabled(true); return q; };
-    this.arms = make('arms', arms); this.arms.mesh.parent = camera; this.legs = make('legs', body); for (const i of [3, 4, 5, 6, 7, 8, 9, 10]) this.legs.gone.add(i);
+    this.shape = arms; this.shapeLow = body; const make = (n: string, p: Pack, picture: string) => { const coat = figureMaterial(`coat:self:${n}`, scene, picture), m = bodyMesh(`self:${n}`, scene, unpack(p), coat), q = new Puppet(`self${n}`, scene, m, p.joints, 3); m.setEnabled(false); q.mesh.material = coat; q.mesh.layerMask = VIEW_LAYER; q.mesh.receiveShadows = true; q.mesh.alwaysSelectAsActiveMesh = true; q.mesh.setEnabled(true); return q; };
+    this.arms = make('arms', arms, 'hands'); this.arms.mesh.parent = camera; this.legs = make('legs', body, 'fighter'); for (const i of [3, 4, 5, 6, 7, 8, 9, 10]) this.legs.gone.add(i);
   }
   get meshes(): Mesh[] { return [this.arms.mesh, this.legs.mesh]; }
   show(v: boolean) { this.arms.mesh.setEnabled(v); this.legs.mesh.setEnabled(v); }

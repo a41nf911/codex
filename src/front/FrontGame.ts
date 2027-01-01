@@ -44,7 +44,7 @@ import { Ruin } from './Ruin';
 import { Self } from './Self';
 import { front, keep, KIT, type MissionId, type Stage } from './state';
 import { TownView } from './TownView';
-import { Troops, type Hero } from './Troops';
+import { Troops, type Figure } from './Troops';
 import { Walker, type Wish } from './Walker';
 import { ARMS, War, type Order } from './War';
 
@@ -67,14 +67,14 @@ export class FrontGame {
     this.input.onAction = (a) => this.act(a); this.input.onKey = (k) => this.key(k); game.set({ backend: handle.backend, panel: null, device: null }); this.ready = this.build();
   }
   private async build() {
-    const packs = [json<Pack[]>('fighters'), json<Pack[]>('arms'), json<Hero>('hero')] as const, s = this.scene, q = this.quality, step = (n: number, k: string) => { game.set({ load: n, loadStep: k }); return new Promise((r) => setTimeout(r, 0)); };
+    const packs = [json<Figure[]>('hero'), json<Figure[]>('fighter'), json<{ near: Pack }[]>('hands')] as const, s = this.scene, q = this.quality, step = (n: number, k: string) => { game.set({ load: n, loadStep: k }); return new Promise((r) => setTimeout(r, 0)); };
     await step(0.05, 'terrain'); setGround(land); installFrontLight(); if (this.handle.backend === 'WebGPU') PBRBaseMaterial.ForceGLSL = true;
     this.lib = new MaterialLibrary(s); this.lighting = new LightingManager(s, q); this.view = new TownView(s, this.town); await this.view.build((k) => step(0.08 + 0.6 * k, 'range'));
     await step(0.7, 'equipment'); this.lighting.applyQuality(q); this.lighting.addCaster(...this.view.casters); this.post = new PostManager(s, this.camera, q);
     this.gear = new EquipmentManager(s, this.lib, this.camera, this.audio); this.scope = new ScopeRenderer(s, q); this.gear.onLens = (m) => { this.scope.attach(m.lens); this.zoomTo(this.zoomLevel, true); }; this.fx = new EffectsManager(s, q); this.fires = new Fires(s); this.flames = new Fires(s, 140, 0.13); this.blaze = new Blaze(this.town, this.war, this.audio, mobile ? 16 : 28); this.beams = new BeamManager(s); this.jet = new FlameJet(s); this.craters = new Craters(s, mobile ? 90 : 160); this.pyres = new Pyres(s, mobile ? 90 : 160); this.cyclone = new Cyclone(s, mobile ? 0.7 : 1); this.cyclone.tint([0.42, 0.37, 0.31]); this.pyres.onHiss = (q, k) => this.audio.crackle(q, this.camera.position, k); this.craters.tint([0.35, 0.3, 0.24]); this.craters.open = (x, z, r) => this.town.bare(x, z, r) && Math.hypot(x - this.walker.pos.x, z - this.walker.pos.z) > r + 1.5; this.hail = new Hail(s, (x, z, p) => this.town.floor(x, z, p.y, 0.02, 0.1)); this.debris = new Debris(s, this.lib); this.debris.onSmoke = (p) => this.fx.smoke(p); this.debris.onDrop = (p) => this.audio.tink(p, true); this.marks = new MarkManager(s);
     this.view.onMesh = (m, on) => (on ? this.lighting.addCaster(m) : this.lighting.removeCaster(m)); this.ruin = new Ruin(s, { town: this.town, ways: this.ways, view: this.view, war: this.war, fx: this.fx, marks: this.marks, debris: this.debris, audio: this.audio, troops: () => this.troops });
     this.arsenal = new Arsenal(s, this.lib, { town: this.town, ways: this.ways, view: this.view, war: this.war, fx: this.fx, marks: this.marks, debris: this.debris, beams: this.beams, jet: this.jet, hail: this.hail, craters: this.craters, pyres: this.pyres, cyclone: this.cyclone, audio: this.audio, gear: this.gear, ruin: this.ruin, blaze: this.blaze }); this.arsenal.share = mobile ? 0.75 : 1; this.blaze.onWear = (x, z, h) => this.arsenal.scorch(x, z, h); this.troops = new Troops(s, this.town, this.war); this.carView = new MachineView(s, this.town, this.view.skin('armour')); this.carView.onMesh = this.troops.onSuit = (m) => this.lighting.addCaster(m); await step(0.74, 'equipment');
-    const [people, arms, hero] = await Promise.all(packs); this.troops.load(people, 14, hero); this.lighting.addCaster(...this.troops.casters); this.self = new Self(s, this.camera, arms[0]!, people[2]!); this.self.show(false); this.gear.select(LOADOUT[1]!.index); this.wire();
+    const [army, own, arms] = await Promise.all(packs); this.troops.load([{ picture: 'hero', looks: army }, { picture: 'fighter', looks: own }], 14); this.lighting.addCaster(...this.troops.casters); this.self = new Self(s, this.camera, arms[0]!.near, own[0]!.near); this.self.show(false); this.gear.select(LOADOUT[1]!.index); this.wire();
     this.weather.setTargets({ dust: 0.42, cloud: 0.3, wind: 2.4, gust: 1.6 }, true); this.applySettings(); this.off.push(settings.subscribe(() => this.applySettings()));
     await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.start(); if (this.autoLoop) await this.warm();
     this.toMenu(); game.set({ load: 1 }); log.info(`tunnel front ready on ${this.handle.backend}, preset ${q.name}, ${this.view.corners} corners`);

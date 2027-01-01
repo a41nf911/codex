@@ -1,95 +1,14 @@
 """Stage 2: skin, eyes, boots, gloves, and the fabric and hard gear worn over the clothes, in fine detail. Everything is a picture for the game, nothing here works or can be made.
 Usage: python gear.py body.json clothed.blend textures_dir out.blend"""
-import bpy, bmesh, json, sys, math
-import numpy as np
-from mathutils import Vector, Matrix
-from mathutils.bvhtree import BVHTree
-src, blend, tex, out = sys.argv[-4:]
-bpy.ops.wm.open_mainfile(filepath=blend)
-D = json.load(open(src)); P = np.array(D['P']); J = np.array(D['joint']); NB = 13380
-W = np.zeros((len(P), 17))
-for i, l in enumerate(D['by']):
-    for b, w in l: W[i, b] += w
-W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
-B = lambda p: Vector((p[0], -p[2], p[1]))
-body = [f for g, f in D['faces'] if g == 'body']; C = bpy.context
-eye = [np.mean([P[v] for g, f in D['faces'] if g == n for v, _ in f], 0) for n in ('helper-l-eye', 'helper-r-eye')]
-def active(o): bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); C.view_layer.objects.active = o
-def mod(o, kind, **k):
-    active(o); m = o.modifiers.new('m', kind)
-    for a, v in k.items(): setattr(m, a, v)
-    bpy.ops.object.modifier_apply(modifier='m'); return o
-def smooth(o):
-    for p in o.data.polygons: p.use_smooth = True
-    return o
-def obj(name, me): o = bpy.data.objects.new(name, me); C.collection.objects.link(o); return o
-def cut(name, faces, uv=False):
-    used = sorted({v for f in faces for v, _ in f}); m = {v: i for i, v in enumerate(used)}; me = bpy.data.meshes.new(name); me.from_pydata([B(P[v]) for v in used], [], [[m[v] for v, _ in f] for f in faces]); me.update()
-    if uv:
-        l = me.uv_layers.new(name='src'); k = 0
-        for f in faces:
-            for _, t in f: l.data[k].uv = D['vt'][t]; k += 1
-    return smooth(obj(name, me))
-def puff(o, d):
-    n = [v.normal.copy() for v in o.data.vertices]
-    for v in o.data.vertices: v.co += n[v.index] * d
-    o.data.update(); return o
-def join(name, l):
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in l: o.select_set(True)
-    C.view_layer.objects.active = l[0]; bpy.ops.object.join(); l[0].name = name; return l[0]
-def box(name, c, size, rot=None, bevel=0.006, seg=3, bulge=0.0):
-    """A soft box; bulge swells its faces like stuffed cloth."""
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0)); o = C.object; o.name = name; o.data.transform(Matrix.Diagonal((*size, 1)))
-    if bulge:
-        bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=9, use_grid_fill=True)
-        for v in bm.verts:
-            q = [2 * v.co[i] / size[i] for i in range(3)]; k = [1 - a * a for a in q]
-            for i in range(3):
-                j, l = (i + 1) % 3, (i + 2) % 3
-                if abs(abs(q[i]) - 1) < 1e-3: v.co[i] += math.copysign(bulge * max(0, k[j]) ** 0.5 * max(0, k[l]) ** 0.5, q[i])
-        bm.to_mesh(o.data); bm.free()
-    mod(o, 'BEVEL', width=bevel, segments=seg, limit_method='ANGLE', angle_limit=math.radians(50)); o.data.transform((rot or Matrix.Identity(4))); o.data.transform(Matrix.Translation(c)); return smooth(o)
-def tube(name, pts, r, flat=1.0, cyclic=False, res=4):
-    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r; cu.bevel_resolution = res; s = cu.splines.new('NURBS'); s.points.add(len(pts) - 1)
-    for p, q in zip(s.points, pts): p.co = (*q, 1)
-    s.use_endpoint_u = True; s.order_u = 3; s.use_cyclic_u = cyclic; cu.resolution_u = 6; o = obj(name, cu); active(o); bpy.ops.object.convert(target='MESH'); return smooth(C.object)
-def bvh(o): dg = C.evaluated_depsgraph_get(); return BVHTree.FromObject(o, dg)
-
-belt = J[0][1] + 0.045; eL = eye[0]; head = lambda v: W[v, 4] + W[v, 3] > 0.5
-jk, tr = bpy.data.objects['jacket'], bpy.data.objects['trousers']
-for o in (jk, tr): mod(o, 'SMOOTH', factor=0.5, iterations=3); smooth(o)
-bpy.data.objects.remove(bpy.data.objects['body'])
-skin = cut('skin', [f for f in body if all(head(v) and P[v][1] > J[3][1] - 0.06 for v, _ in f)], True); mod(skin, 'SUBSURF', levels=1)
-# ---- torso shell: the clothed trunk, smoothed, as the base of the vest
-torso = cut('torso', [f for f in body if all(W[v, 5:11].sum() < 0.55 and belt - 0.06 < P[v][1] < J[3][1] + 0.0 for v, _ in f)])
-puff(torso, 0.036); mod(torso, 'SMOOTH', factor=0.5, iterations=25); mod(torso, 'SUBSURF', levels=2)
-def shell(name, outline, thick, off, back=None):
-    """The part of the trunk seen through an outline drawn from the front."""
-    o = torso.copy(); o.data = torso.data.copy(); o.name = name; C.collection.objects.link(o); puff(o, off); mod(o, 'SOLIDIFY', thickness=-thick, offset=-1)
-    me = bpy.data.meshes.new('k'); n = len(outline); vs = [(x, -0.5, y) for x, y in outline] + [(x, 0.5, y) for x, y in outline]; me.from_pydata(vs, [], [list(range(n)), list(range(2 * n - 1, n - 1, -1))] + [[i, i + n, (i + 1) % n + n, (i + 1) % n] for i in range(n)]); k = obj('k', me); active(k); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.normals_make_consistent(inside=False); bpy.ops.object.mode_set(mode='OBJECT')
-    mod(o, 'BOOLEAN', object=k, operation='INTERSECT', solver='EXACT'); bpy.data.objects.remove(k); return o
-mirror = lambda l: l + [(-x, y) for x, y in reversed(l)]
-lo, hi = J[1][1] - 0.05, J[2][1] + 0.215
+import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rig import *
+from lower import *
 vest = shell('vest', mirror([(0.26, lo), (0.26, lo + 0.15), (0.155, lo + 0.165), (0.148, hi - 0.09), (0.125, hi - 0.03), (0.13, hi + 0.25), (0.07, hi + 0.25), (0.062, hi - 0.005)]), 0.014, 0.0)
 mod(vest, 'BEVEL', width=0.0035, segments=2, limit_method='ANGLE', angle_limit=math.radians(55)); smooth(vest)
 strips = []
 for i in range(9):
     y = lo + 0.018 + i * 0.039
     if y + 0.025 < hi - 0.055: strips.append(shell(f'web{i}', mirror([(0.25 if y < lo + 0.13 else 0.14, y), (0.25 if y < lo + 0.13 else 0.14, y + 0.025)]), 0.0026, 0.0142))
-T = bvh(torso)
-def on(x, y, side=1):
-    """A spot on the vest and its frame: out of the chest, and upward."""
-    q = T.ray_cast(Vector((x, -side * 1.0, y)), Vector((0, side, 0)))
-    if not q[0] or abs(x) > 0.15: q = T.find_nearest(Vector((x * 1.25, -side * 0.10, y)))
-    n = q[1].copy(); n.z *= 0.3; n.normalize(); m = q[0] - Vector((0, 0.02, y)); m.z = 0
-    if n.dot(m) < 0: n = -n
-    u = Vector((0, 0, 1)); u = (u - n * u.dot(n)).normalized(); r = u.cross(n); return q[0], Matrix((r, n, u)).transposed().to_4x4()
-def pouch(name, x, y, w, h, d, side=1, lid=0.4, bulge=0.004):
-    p, R = on(x, y, side); c = p + R @ Vector((0, d / 2 + 0.002, 0)); l = [box(name, c, (w, d, h), R, 0.007, 3, bulge)]
-    if lid:
-        l.append(box('l', c + R @ Vector((0, 0.0035, h * (0.5 - lid / 2) + 0.004)), (w + 0.006, d + 0.006, h * lid), R, 0.006, 3, bulge)); l.append(box('t', c + R @ Vector((0, d / 2 + 0.008, h * (0.5 - lid) - 0.004)), (0.018, 0.004, 0.03), R, 0.0015, 2))
-    return l
 fab = []; 
 for x in (-0.098, -0.033, 0.033, 0.098): fab += pouch('p', x, lo + 0.078, 0.06, 0.118, 0.03)
 fab += pouch('p', 0.185, lo + 0.06, 0.07, 0.10, 0.045, 1, 0.35, 0.007) + pouch('p', -0.188, lo + 0.065, 0.07, 0.12, 0.045, 1, 0.3, 0.008)
@@ -101,15 +20,6 @@ p, R = on(0.0, hi - 0.085); patch = box('patch', p + R @ Vector((0, 0.019, 0)), 
 py = J[2][1] + 0.01; z = min(T.ray_cast(Vector((x, 1, y)), Vector((0, -1, 0)))[0].y for x in (-0.08, 0, 0.08) for y in (py - 0.1, py, py + 0.08))
 pk = [box('pack', Vector((0, z + 0.075, py)), (0.27, 0.13, 0.36), None, 0.022, 4, 0.016), box('l', Vector((0, z + 0.078, py + 0.145)), (0.285, 0.14, 0.085), None, 0.02, 4, 0.012), box('f', Vector((0, z + 0.155, py - 0.06)), (0.19, 0.05, 0.17), None, 0.014, 4, 0.012)]
 pk += [box('s', Vector((x, z + 0.16, py + 0.085)), (0.022, 0.006, 0.17), None, 0.001, 2) for x in (-0.07, 0.07)] + [box('b', Vector((x, z + 0.166, py + 0.03)), (0.032, 0.01, 0.022), None, 0.003, 2) for x in (-0.07, 0.07)]
-# ---- belt
-bl = []; ring = [v for v in range(NB) if abs(P[v][1] - belt + 0.02) < 0.03 and W[v, 5:11].sum() < 0.3]; cx, cz = 0, np.mean([P[v][2] for v in ring]); rx, rz = max(abs(P[v][0]) for v in ring) + 0.032, (max(P[v][2] for v in ring) - min(P[v][2] for v in ring)) / 2 + 0.034
-me = bpy.data.meshes.new('belt'); N = 96; vs = []; fs = []
-for i in range(N):
-    a = 2 * math.pi * i / N; n = Vector((math.cos(a) / rx, math.sin(a) / rz, 0)).normalized(); q = Vector((cx + rx * math.cos(a), -cz + rz * math.sin(a), belt - 0.03))
-    vs += [q + n * d + Vector((0, 0, h)) for d, h in ((0, -0.023), (0.005, -0.023), (0.005, 0.023), (0, 0.023))]; fs += [[i * 4 + k, ((i + 1) % N) * 4 + k, ((i + 1) % N) * 4 + (k + 1) % 4, i * 4 + (k + 1) % 4] for k in range(4)]
-me.from_pydata(vs, [], fs); bt = obj('belt', me); mod(bt, 'BEVEL', width=0.0012, segments=2, limit_method='ANGLE'); f = Vector((0, -cz - rz - 0.008, belt - 0.03)); buckle = box('buckle', f, (0.055, 0.009, 0.05), None, 0.004, 3)
-for s, d in ((1, 0.06), (-1, 0.05)):
-    bl.append(box('hp', Vector((s * (rx + d / 2 + 0.004), -cz + 0.01, belt - 0.075)), (d, 0.12, 0.13), None, 0.012, 3, 0.008)); bl.append(box('hl', Vector((s * (rx + d / 2 + 0.006), -cz + 0.01, belt - 0.035)), (d + 0.006, 0.126, 0.05), None, 0.01, 3, 0.005))
 # ---- helmet
 top = D['height']; hc = Vector((0, -(eL[2] - 0.088), eL[1] + 0.042)); R0 = (0.126, 0.15, 0.128)
 bpy.ops.mesh.primitive_uv_sphere_add(segments=96, ring_count=64, radius=1); hm = C.object; hm.name = 'helmet'; hm.data.transform(Matrix.Translation(hc) @ Matrix.Diagonal((*R0, 1)))
@@ -167,38 +77,14 @@ cup = cut('cup', [f for f in body if all(W[v, 4] > 0.5 and math.hypot(P[v][0], P
 neck = cut('neck', [f for f in body if all(W[v, 5:11].sum() < 0.3 and J[3][1] - 0.075 < P[v][1] < J[3][1] + 0.075 - 0.35 * max(0, P[v][2] - J[3][2] - 0.03) for v, _ in f)]); puff(neck, 0.013); mod(neck, 'SMOOTH', factor=0.5, iterations=8); mod(neck, 'SUBSURF', levels=3)
 for v in neck.data.vertices: c = v.co; a = math.atan2(c.x, c.y); k = 1 + (0.006 * math.sin(c.z * 190 + 2.2 * math.sin(a * 2 + c.z * 20))) / 0.07; c.x *= k; c.y = -J[3][2] + (c.y + J[3][2]) * k
 mod(neck, 'SOLIDIFY', thickness=0.006, offset=-1); smooth(neck)
+# ---- a knitted mask for the second look, open at the eyes
+mask = cut('mask', [f for f in body if all(head(v) and J[3][1] - 0.02 < P[v][1] < eL[1] + 0.085 for v, _ in f)]); mod(mask, 'SUBSURF', levels=3); bm = bmesh.new(); bm.from_mesh(mask.data)
+gap = lambda c: (abs(c.x) / 0.061) ** 3 + (abs(c.z - eL[1] - 0.001) / 0.0195) ** 2.6 < 1 and -c.y > eL[2] - 0.045
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if gap(f.calc_center_median())], context='FACES'); bm.to_mesh(mask.data); bm.free(); puff(mask, 0.0045); mod(mask, 'SMOOTH', factor=0.5, iterations=9); puff(mask, 0.0015)
+for v in mask.data.vertices: c = v.co; a = math.atan2(c.x, c.y); low = max(0, min(1, (eL[1] - 0.03 - c.z) / 0.06)); k = 1 + low * 0.0022 * math.sin(c.z * 260 + 2.4 * math.sin(a * 2.0 + c.z * 30)) / 0.08; c.x *= k; c.y = -J[4][2] + (c.y + J[4][2]) * k
+mod(mask, 'SOLIDIFY', thickness=0.0022, offset=1); smooth(mask)
 # ---- gloves
 hands = cut('gloves', [f for f in body if all(W[v, 5:11].sum() > 0.5 and np.dot(P[v] - J[6 if P[v][0] > 0 else 9], J[7 if P[v][0] > 0 else 10] - J[6 if P[v][0] > 0 else 9]) / np.dot(J[7] - J[6], J[7] - J[6]) > 0.84 for v, _ in f)], True); puff(hands, 0.0018); mod(hands, 'SUBSURF', levels=1)
-# ---- boots
-bts = []; laces = []; shaft = 0.298
-for s in (1, -1):
-    f = cut('boot', [f for f in body if all(P[v][1] < shaft + 0.02 and P[v][0] * s > 0 for v, _ in f)]); puff(f, 0.008); mod(f, 'REMESH', mode='VOXEL', voxel_size=0.005) if False else None
-    bm = bmesh.new(); bm.from_mesh(f.data); bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary]); bm.to_mesh(f.data); bm.free(); mod(f, 'REMESH', mode='VOXEL', voxel_size=0.0045); mod(f, 'SMOOTH', factor=0.5, iterations=14); puff(f, 0.005)
-    xs = [v.co for v in f.data.vertices if v.co.z < 0.06]; x0, x1, y0, y1 = min(c.x for c in xs), max(c.x for c in xs), min(c.y for c in xs), max(c.y for c in xs)
-    for v in f.data.vertices:
-        c = v.co
-        if c.z < 0.02: c.z = max(c.z, 0.012)
-    sole = f.copy(); sole.data = f.data.copy(); sole.name = 'sole'; C.collection.objects.link(sole)
-    F0 = [v.co.z for v in sole.data.vertices]
-    for v in sole.data.vertices: c = v.co; c.z = 0.0 if c.z < 0.019 else 0.03 if c.z > 0.03 else c.z
-    bm = bmesh.new(); bm.from_mesh(sole.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if F0[v.index] > 0.036], context='VERTS'); bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary]); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0015); cen = Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0))
-    bm.to_mesh(sole.data); bm.free(); puff(sole, 0.004)
-    for v in sole.data.vertices:
-        c = v.co; c.z = min(0.034, max(0.0, c.z))
-        if c.z < 0.006 and (int((c.y + 5) / 0.011) % 2): c.z = 0.006
-    F = bvh(f); cyx = Vector((J[13 if s > 0 else 16][0], -J[13 if s > 0 else 16][2], 0))
-    for i in range(9):
-        t = i / 8; h = 0.105 + 0.145 * t; yy = (y0 + 0.095) if t < .01 else None; o = Vector((cyx.x + s * 0.004, y0 + 0.11 if h < 0.13 else cyx.y, 0)); dirn = Vector((s * 0.12, -1, 0.75 * max(0, 1 - t * 2.2))).normalized(); src0 = Vector((cyx.x, cyx.y + 0.01, h if t > 0.3 else 0.07 + t * 0.15)); q = F.ray_cast(src0 + dirn * 0.3, -dirn)
-        if not q[0]: continue
-        sd = Vector((1, s * 0.12, 0)).normalized(); l = []
-        for k in np.linspace(-1, 1, 7): g = F.find_nearest(q[0] + sd * 0.021 * k + Vector((0, 0, 0.007 * k * (1 if i % 2 else -1)))); l.append(g[0] + g[1] * 0.002)
-        laces.append(tube('lace', l, 0.0024, res=2))
-    collar = tube('col', [], 0.001) if False else None; bts += [f, sole]
-boots = join('boots', bts[::2]); soles = join('soles', bts[1::2]); laces = join('laces', laces)
-# the trouser legs are tucked into the boots
-for v in tr.data.vertices:
-    c = v.co; t = min(1, max(0, (0.315 - c.z) / 0.065))
-    if t > 0: k = 13 if c.x > 0 else 16; m = k - 1; f = min(1, (c.z - J[k][1]) / (J[m][1] - J[k][1])); ax = Vector((J[k][0] + (J[m][0] - J[k][0]) * f, -(J[k][2] + (J[m][2] - J[k][2]) * f) + 0.012, c.z)); d = c - ax; h = max(1e-5, math.hypot(d.x, d.y)); g = h + (min(h, 0.045) - h) * t * t * (3 - 2 * t); c.x = ax.x + d.x * g / h; c.y = ax.y + d.y * g / h
 # ---- knee pads
 Tr = bvh(tr); pads = []; kstr = []
 for k in (12, 15):
