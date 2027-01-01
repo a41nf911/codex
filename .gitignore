@@ -7,3 +7,4 @@ public/vendor
 *.log
 dist-preview
 tools/creatures/.source
+__pycache__/
