@@ -34,6 +34,7 @@ export { Effect } from '@babylonjs/core/Materials/effect';
 export { Texture } from '@babylonjs/core/Materials/Textures/texture';
 export type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 export { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+export { RawTexture3D } from '@babylonjs/core/Materials/Textures/rawTexture3D';
 export { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 export { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 export { HDRFiltering } from '@babylonjs/core/Materials/Textures/Filtering/hdrFiltering';

@@ -3,6 +3,7 @@
  * body's own space: +z forward, y up, metres. A bone's rotation is measured
  * from the shape's standing rest pose, so an unturned bone changes nothing.
  */
+import { RUN, WALK, type Gait } from './gait';
 export type Q = [number, number, number, number];
 export type P3 = [number, number, number];
 export interface BonePose { p: P3; q: Q }
@@ -67,11 +68,23 @@ export interface ManShape { joints: P3[]; ends: P3[]; height: number }
 export interface ManMove {
   /** Walking speed and step clock. */ speed: number; phase: number; /** 0 upright .. 1 squatting. */ crouch: number; lean: number; look: number; nod: number; t: number;
   /** 0 arms by the side, 1 hands on a ledge in front, 2 shading the eyes, 3 carrying a sack on the back. */ arms: 0 | 1 | 2 | 3; /** 0 .. 1 on a ladder, with its own clock. */ climb: number; /** 0 firm .. 1 fallen loose. */ limp: number; /** A small shift of each body, so that none move alike. */ odd: number;
+  /** Metres covered in one turn of the clock. With it, steps follow recorded people. */ stride?: number;
 }
+/** One moment of a recorded row of numbers, `n` to each, mixed from walking to running. */
+function beat(k: 'root' | 'hips' | 'chest' | 'head' | 'leg', n: number, u: number, run: number): number[] {
+  const at = (g: Gait) => { const l = g[k], c = l.length / n, x = ((u % 1) + 1) % 1 * c, i = Math.floor(x) % c, j = (i + 1) % c, t = x - Math.floor(x); return Array.from({ length: n }, (_, q) => mix(l[i * n + q]!, l[j * n + q]!, t)); };
+  if (run <= 0) return at(WALK); if (run >= 1) return at(RUN); const a = at(WALK), b = at(RUN); return a.map((x, i) => mix(x, b[i]!, run));
+}
+const spin = (v: number[], k = 1): Q => { const a = Math.hypot(v[0]!, v[1]!, v[2]!) * k; if (Math.abs(a) < 1e-5) return [0, 0, 0, 1]; const s = (Math.sin(a / 2) / a) * k; return [v[0]! * s, v[1]! * s, v[2]! * s, Math.cos(a / 2)]; };
+const TOP = { walk: Math.max(...WALK.root.filter((_, i) => i % 3 === 1)), run: Math.max(...RUN.root.filter((_, i) => i % 3 === 1)) };
+/** How far a turn of the clock takes someone at this speed. */
+export const strideOf = (speed: number) => mix(1.5, 2.35, clamp((speed - 2.1) / 0.6));
 export function poseMan(s: ManShape, m: ManMove, out: BonePose[]): BonePose[] {
-  const J = s.joints, H = s.height, w = clamp(m.speed / 0.5), ph = m.phase * Math.PI * 2, limp = smooth(m.limp), c = smooth(m.crouch), hips = J[0]!, breath = Math.sin(m.t * 1.5 + m.odd) * 0.006, idle = Math.sin(m.t * 0.6 + m.odd * 3);
-  const hp: P3 = [hips[0] + 0.012 * idle * (1 - w) + 0.02 * w * Math.sin(ph), hips[1] - 0.3 * H * c - 0.012 * w * (1 + Math.cos(ph * 2)) - 0.006, hips[2] - 0.08 * H * c], pitch = m.lean + 0.5 * c + 0.07 * w + limp * 0.25, qh = qmul(qy(0.13 * w * Math.sin(ph)), qx(pitch * 0.35)), qs = qmul(qy(-0.04 * w * Math.sin(ph)), qx(pitch * 0.75 + breath)), qc = qmul(qy(-0.16 * w * Math.sin(ph) + 0.05 * idle), qx(pitch + breath * 2)), qn = qmul(qy(m.look * 0.45), qx(pitch * 0.5 + m.nod * 0.4)), qd = qmul(qmul(qy(m.look), qx(m.nod + limp * 0.45)), qz(limp * 0.35));
-  const chain = (i: number, q: Q, from: number) => { const b = out[i]!, a = out[from]!; b.q = q; b.p = add(a.p, turn(a.q, sub(J[i]!, J[from]!))); }; out[0]!.p = hp; out[0]!.q = qh; chain(1, qs, 0); chain(2, qc, 1); chain(3, qn, 2); chain(4, qd, 3);
+  const J = s.joints, H = s.height, real = m.stride !== undefined && m.climb <= 0, run = clamp((m.speed - 2.1) / 0.6), w = clamp(m.speed / 0.5), ph = m.phase * Math.PI * 2, limp = smooth(m.limp), c = smooth(m.crouch), hips = J[0]!, breath = Math.sin(m.t * 1.5 + m.odd) * 0.006, idle = Math.sin(m.t * 0.6 + m.odd * 3);
+  let hp: P3 = [hips[0] + 0.012 * idle * (1 - w) + 0.02 * w * Math.sin(ph), hips[1] - 0.3 * H * c - 0.012 * w * (1 + Math.cos(ph * 2)) - 0.006, hips[2] - 0.08 * H * c], pitch = m.lean + 0.5 * c + 0.07 * w + limp * 0.25, qh = qmul(qy(0.13 * w * Math.sin(ph)), qx(pitch * 0.35)), qs = qmul(qy(-0.04 * w * Math.sin(ph)), qx(pitch * 0.75 + breath)), qc = qmul(qy(-0.16 * w * Math.sin(ph) + 0.05 * idle), qx(pitch + breath * 2)), qn = qmul(qy(m.look * 0.45), qx(pitch * 0.5 + m.nod * 0.4)), qd = qmul(qmul(qy(m.look), qx(m.nod + limp * 0.45)), qz(limp * 0.35));
+  const chain = (i: number, q: Q, from: number) => { const b = out[i]!, a = out[from]!; b.q = q; b.p = add(a.p, turn(a.q, sub(J[i]!, J[from]!))); }; 
+  const legs = (len(sub(J[12]!, J[11]!)) + len(sub(J[13]!, J[12]!))) * 1; if (real && w > 0) { const r = beat('root', 3, m.phase, run), hr = spin(beat('hips', 3, m.phase, run), w), cr = spin(beat('chest', 3, m.phase, run), w), top = mix(TOP.walk, TOP.run, run); hp[0] = hips[0] + 0.012 * idle * (1 - w) + r[0]! * legs * w; hp[1] = hips[1] - 0.3 * H * c - 0.006 + (r[1]! - top - mix(0.012, 0.05, run)) * legs * w; hp[2] = hips[2] - 0.08 * H * c + r[2]! * legs * w; const lean = m.lean + 0.5 * c + limp * 0.25; qh = qmul(hr, qx(lean * 0.35)); qc = qmul(cr, qmul(qy(0.05 * idle * (1 - w)), qx(lean + breath * 2))); qs = qmul(spin(beat('chest', 3, m.phase, run).map((x, i) => (x + beat('hips', 3, m.phase, run)[i]!) / 2), w), qx(lean * 0.75 + breath)); }
+  out[0]!.p = hp; out[0]!.q = qh; chain(1, qs, 0); chain(2, qc, 1); chain(3, qn, 2); chain(4, qd, 3);
   for (let k = 0; k < 2; k++) {
     const side = Math.sign(J[5 + k * 3]![0]) || 1, a = 5 + k * 3, S = J[a]!, E = J[a + 1]!, W = J[a + 2]!, F = s.ends[k]!, l1 = len(sub(E, S)), l2 = len(sub(W, E)), sh = add(out[2]!.p, turn(qc, sub(S, J[2]!))), swing = Math.sin(ph + (k ? Math.PI : 0)) * w;
     let hand: P3 = [sh[0] + side * 0.075 * H, sh[1] - (l1 + l2) * (0.93 - 0.05 * w), sh[2] + 0.045 * H + 0.17 * H * swing], bend: P3 = [side * 0.5, 0, -1], aim: P3 = [side * 0.05, -1, 0.25];
@@ -86,6 +99,7 @@ export function poseMan(s: ManShape, m: ManMove, out: BonePose[]): BonePose[] {
     const a = 11 + k * 3, side = Math.sign(J[a]![0]) || 1, T = J[a]!, K = J[a + 1]!, A = J[a + 2]!, l1 = len(sub(K, T)), l2 = len(sub(A, K)), top = add(hp, turn(qh, sub(T, hips))), u = ((m.phase + (k ? 0 : 0.5)) % 1 + 1) % 1, half = 0.6; let z = 0, y = 0, roll = 0; const L = 0.42 * H * clamp(m.speed / 1.4, 0, 1.3);
     if (u < half) { const t = u / half; z = L * (0.5 - t); roll = t > 0.7 ? (t - 0.7) * 2.2 : -0.25 * (1 - t * 3) * (t < 0.33 ? 1 : 0); y = roll > 0 ? roll * 0.12 * H * 0.5 : 0; } else { const t = (u - half) / (1 - half); z = L * (smooth(t) - 0.5); y = 0.075 * H * Math.sin(Math.PI * t) + 0.02 * H * (1 - t); roll = mix(0.66, -0.25, smooth(t)); }
     let an: P3 = [mix(A[0], T[0] + side * 0.02, w * 0.7) + side * 0.05 * c, A[1] + y * w, A[2] + z * w]; roll *= w; let bend: P3 = [side * (0.18 + 0.5 * c), 0, 1];
+    if (real && w > 0) { const g = beat('leg', 4, m.phase + (k ? 0.5 : 0), run), far = m.stride! / (mix(WALK.stride, RUN.stride, run)); an = [mix(A[0] + side * 0.05 * c, T[0] + side * (g[0]! + 0.045) * legs * (1 - 0.6 * c), w), A[1] + g[1]! * legs * w * (1 - 0.35 * c), A[2] + g[2]! * far * w]; roll = g[3]! * w * (1 - 0.3 * c); bend = [side * (0.1 + 0.4 * c), 0, 1]; }
     if (m.climb > 0) { const up = Math.sin(ph + (k ? 0 : Math.PI)); an = [side * 0.13, A[1] + (0.12 + 0.11 * up) * H, A[2] + 0.13 * H]; roll = 0.1; bend = [side * 0.5, 0, 1]; }
     if (limp > 0) { const Lm: P3 = [top[0] + side * (k ? 0.1 : 0.05) * H, top[1] - (l1 + l2) * (k ? 0.82 : 0.97), top[2] + (k ? 0.12 : 0.02) * H]; an = [mix(an[0], Lm[0], limp), mix(an[1], Lm[1], limp), mix(an[2], Lm[2], limp)]; roll = mix(roll, 0.6, limp); }
     const d = sub(an, top), far = len(d), most = (l1 + l2) * 0.995; if (far > most) an = add(top, [(d[0] * most) / far, (d[1] * most) / far, (d[2] * most) / far]); const kn = knee(top, an, l1, l2, bend); out[a]!.p = top; out[a]!.q = arc(sub(K, T), sub(kn, top)); out[a + 1]!.p = kn; out[a + 1]!.q = arc(sub(A, K), sub(an, kn)); out[a + 2]!.p = an; out[a + 2]!.q = qx(roll);

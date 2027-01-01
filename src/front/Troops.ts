@@ -1,7 +1,7 @@
 import { Color3, Mesh, PBRMaterial, Quaternion, Vector3, type Scene } from '../engine/babylon';
 import { clamp, damp, lerp, type Vec3 } from '../core/math';
 import { blank, qmul, qx, qy, turn, type BonePose, type P3, type Q } from '../sim/pose';
-import { bodyMesh, coatMaterial, loosen, Puppet, unpack, type PackedBody } from '../world/Puppet';
+import { bodyMesh, coatMaterial, heroMaterial, loosen, Puppet, unpack, type PackedBody } from '../world/Puppet';
 import { probe } from './bake';
 import { box, Buf, type Bufs } from './build';
 import { poseSoldier, type Fighter, type Held } from './hold';
@@ -14,6 +14,10 @@ export const PIECES: readonly (readonly number[])[] = [[0, 1, 2, 3], [4], [5, 6,
 const BY: Record<Zone, number[]> = { head: [1], body: [0], arm: [2, 3], leg: [4, 5] };
 interface Suit { body: Puppet; torn: Puppet; gun: Mesh; light: { v: number }; for: Soldier | null; pose: BonePose[]; loose: BonePose[]; held: Held; drop: { p: Vec3; v: Vec3; q: Quaternion; w: number; still: boolean } | null; tick: number }
 type Pack = PackedBody & Fighter;
+/** The finely made soldier, and his lighter self for a distance. */
+export interface Hero { near: Pack; far: Pack }
+/** Which of the looks he takes. */
+const HERO = 0;
 
 /** Plain dark shape carried by the soldiers. Only an outline to be read from afar. */
 function toy(role: string): Bufs {
@@ -25,21 +29,23 @@ export class Troops {
   readonly casters: Mesh[] = []; private suits: Suit[] = []; private src: Mesh[] = []; private cut: Mesh[] = []; private shapes: Pack[] = []; private guns = new Map<string, Mesh>(); /** Blood and loose parts may be shown. */ gore = true;
   onBleed: ((at: Vector3, dir: Vector3, size: number) => void) | null = null; onStain: ((x: number, y: number, z: number, r: number) => void) | null = null; onDrop: ((at: Vector3, heavy: boolean) => void) | null = null;
   constructor(private scene: Scene, private town: Town, private war: War) {}
-  load(pack: Pack[], count: number) {
+  private hero: PBRMaterial | null = null; private light: Mesh | null = null;
+  load(pack: Pack[], count: number, hero?: Hero) {
     this.shapes = pack; const mat = coatMaterial('coat:soldier', this.scene, 'weave'); pack.forEach((p, i) => { const raw = unpack(p), m = bodyMesh(`fighter:${i}`, this.scene, raw, mat), t = bodyMesh(`fighterTorn:${i}`, this.scene, loosen(raw, PIECES), mat); m.setEnabled(false); t.setEnabled(false); this.src.push(m); this.cut.push(t); });
+    if (hero) { const near = unpack(hero.near), far = unpack(hero.far), skin = (this.hero = heroMaterial('coat:hero', this.scene)); this.src[HERO]!.dispose(); this.cut[HERO]!.dispose(); const m = (this.src[HERO] = bodyMesh('hero', this.scene, near, skin)), f = (this.light = bodyMesh('hero:far', this.scene, far, skin)), t = (this.cut[HERO] = bodyMesh('hero:torn', this.scene, loosen(far, PIECES, hero.far.white), skin)); for (const x of [m, f, t]) x.setEnabled(false); }
     for (let i = 0; i < count; i++) this.suits.push(this.suit(i % 4, i));
   }
   private suit(look: number, i: number): Suit {
-    const s = this.shapes[look]!, light = { v: 1 }, coat = coatMaterial(`coat:soldier${i}`, this.scene, look > 1 ? 'weave' : 'camo'), body = new Puppet(`soldier${i}`, this.scene, this.src[look]!, s.joints, 2.2), torn = new Puppet(`pieces${i}`, this.scene, this.cut[look]!, s.joints, 9); body.mesh.material = torn.mesh.material = coat; probes.set(coat, light); body.mesh.receiveShadows = torn.mesh.receiveShadows = true; const gun = this.gun('patrol').clone(`held${i}`), gm = this.gunSkin.clone(`gunSkin${i}`) as PBRMaterial; probes.set(gm, light); gun.material = gm; gun.rotationQuaternion = new Quaternion(); gun.setEnabled(false); this.casters.push(body.mesh); return { body, torn, gun, light, for: null, pose: blank(17), loose: blank(17), held: { p: [0, 0, 0], q: [0, 0, 0, 1] }, drop: null, tick: i };
+    const s = this.shapes[look]!, light = { v: 1 }, own = look === HERO && this.hero, coat = own ? (own.clone(`coat:soldier${i}`) as PBRMaterial) : coatMaterial(`coat:soldier${i}`, this.scene, look > 1 ? 'weave' : 'camo'), body = new Puppet(`soldier${i}`, this.scene, this.src[look]!, s.joints, 2.2), torn = new Puppet(`pieces${i}`, this.scene, this.cut[look]!, s.joints, 9); body.mesh.material = torn.mesh.material = coat; if (own && this.light) { body.lighten(this.light); body.far!.material = coat; body.far!.receiveShadows = true; } probes.set(coat, light); body.mesh.receiveShadows = torn.mesh.receiveShadows = true; const gun = this.gun('patrol').clone(`held${i}`), gm = this.gunSkin.clone(`gunSkin${i}`) as PBRMaterial; probes.set(gm, light); gun.material = gm; gun.rotationQuaternion = new Quaternion(); gun.setEnabled(false); this.casters.push(body.mesh); if (body.far) this.casters.push(body.far); return { body, torn, gun, light, for: null, pose: blank(17), loose: blank(17), held: { p: [0, 0, 0], q: [0, 0, 0, 1] }, drop: null, tick: i };
   }
-  private skin: PBRMaterial | null = null; private get gunSkin() { if (!this.skin) { this.skin = new PBRMaterial('gunSkin', this.scene); this.skin.albedoColor = Color3.White(); this.skin.metallic = 0.3; this.skin.roughness = 0.55; } return this.skin; }
+  private skin: PBRMaterial | null = null; private get gunSkin() { if (!this.skin) { this.skin = new PBRMaterial('gunSkin', this.scene); this.skin.albedoColor = Color3.White(); this.skin.metallic = 0.3; this.skin.roughness = 0.68; } return this.skin; }
   private gun(role: string) { let m = this.guns.get(role); if (!m) { const all = new Buf(); for (const b of Object.values(toy(role))) all.add(b); m = new Mesh(`gun:${role}`, this.scene); all.data().applyToMesh(m); m.hasVertexAlpha = false; m.isPickable = false; m.setEnabled(false); this.guns.set(role, m); } return m; }
   clear() { for (const s of this.suits) this.free(s); }
   private free(s: Suit) { s.for = null; s.drop = null; s.body.mesh.setEnabled(false); s.torn.mesh.setEnabled(false); s.gun.setEnabled(false); }
   private lookOf = (s: Suit) => this.src.findIndex((m) => m.geometry === s.body.mesh.geometry);
   /** A suit that fits, taken from the oldest of the fallen if all are worn. */
   private dress(m: Soldier): Suit | null {
-    const fit = this.suits.filter((s) => this.lookOf(s) === m.look); let s = fit.find((q) => !q.for) ?? fit.filter((q) => q.for!.down && q.for!.settled).sort((a, b) => a.for!.downAt - b.for!.downAt)[0]; if (!s) { if (this.suits.length >= 30) return null; s = this.suit(m.look, this.suits.length); this.suits.push(s); this.onSuit?.(s.body.mesh); } this.free(s); s.for = m; s.body.gone.clear(); s.torn.gone.clear(); const g = this.gun(m.role); if (s.gun.geometry !== g.geometry) g.geometry!.applyToMesh(s.gun); s.gun.setEnabled(true); s.body.mesh.setEnabled(true); return s;
+    const fit = this.suits.filter((s) => this.lookOf(s) === m.look); let s = fit.find((q) => !q.for) ?? fit.filter((q) => q.for!.down && q.for!.settled).sort((a, b) => a.for!.downAt - b.for!.downAt)[0]; if (!s) { if (this.suits.length >= 30) return null; s = this.suit(m.look, this.suits.length); this.suits.push(s); this.onSuit?.(s.body.mesh); if (s.body.far) this.onSuit?.(s.body.far); } this.free(s); s.for = m; s.body.gone.clear(); s.torn.gone.clear(); const g = this.gun(m.role); if (s.gun.geometry !== g.geometry) g.geometry!.applyToMesh(s.gun); s.gun.setEnabled(true); s.body.mesh.setEnabled(true); return s;
   }
   /** The ground under someone who has fallen is gone: they go on falling. */
   wake(m: Soldier) { const s = this.suitOf(m); if (!s) return; m.settled = false; m.vel.y = 0; for (const p of m.parts) if (p) p.still = false; if (s.drop) s.drop.still = false; }
@@ -48,11 +54,11 @@ export class Troops {
 
   private frame(m: Soldier): Q { return qmul(qy(m.yaw + m.spin), qx(m.tip * 1.5)); }
   private world(m: Soldier, p: P3): P3 { const lift = 0.13 * Math.abs(m.tip), r = turn(this.frame(m), p); return [m.p.x + r[0], m.p.y + lift + r[1], m.p.z + r[2]]; }
-  update(dt: number, eye: Vec3) {
+  update(dt: number, eye: Vec3, zoom = 1) {
     const war = this.war; for (const s of this.suits) if (s.for && (!war.men.includes(s.for) || s.for.away)) this.free(s);
     for (const m of war.men) {
       if (m.away) continue; const s = this.suits.find((q) => q.for === m) ?? (m.settled ? null : this.dress(m)); if (!s) continue; if (m.down) { if (!m.settled || s.drop && !s.drop.still || m.parts.some((p) => p && !p.still)) this.fall(m, s, dt); else continue; }
-      const far = Math.hypot(m.p.x - eye.x, m.p.z - eye.z); s.tick++; if (!m.down && far > 45 && s.tick % 2) { s.body.mesh.position.set(m.p.x, m.p.y, m.p.z); continue; }
+      const far = Math.hypot(m.p.x - eye.x, m.p.z - eye.z); s.tick++; s.body.near(far < 16 * zoom); if (!m.down && far > 45 && s.tick % 2) { s.body.mesh.position.set(m.p.x, m.p.y, m.p.z); continue; }
       if (s.tick % 9 === 0 || dt === 0) s.light.v = m.p.y < -0.6 ? probe(this.town, m.p.x, m.p.y + 1, m.p.z) : lerp(s.light.v, probe(this.town, m.p.x, m.p.y + 1.1, m.p.z), dt ? 0.5 : 1); this.show(m, s);
     }
   }

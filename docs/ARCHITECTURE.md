@@ -66,3 +66,11 @@
 - **Drawing.** `Troops` and `hold` pose the people, `Self` the player's own arms, `MachineView` the vehicles, `Arsenal` what happens after the trigger, `Fires` smoke and flame.
 - **Light.** `light.ts` replaces the range's shading plugin: light baked per corner, plus a probe that opens and closes the eye between tunnel and daylight.
 - **Words.** `words.ts` holds every line in English and Arabic; a unit test fails if a mission uses one that is missing.
+
+### Detailed soldier and recorded gait
+
+`Troops` swaps the body of look 0 for `hero.json`: about 16,000 triangles near by, 3,800 beyond 16 m (further through a scope), one colour and one relief texture with roughness in alpha. Loose pieces are cut from the far copy. `pose.ts` plays the recorded cycles in `gait.ts` when `ManMove.stride` is set, blending walk and run by speed. The tools are in `tools/hero`.
+
+### Surface of the automatic rifle
+
+`equipment/shade.ts` fills a small 3D grid with the finished model once, when it is first held. `FinishPlugin` reads it to darken creases, rub true corners bright and leave dust where it settles. It changes the surface only, never the shape.

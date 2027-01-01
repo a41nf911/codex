@@ -1,25 +1,28 @@
-import { Bone, BoundingInfo, Color3, Material, MaterialPluginBase, Matrix, Mesh, PBRMaterial, Quaternion, Scene, ShaderLanguage, Skeleton, Vector3, VertexData, type BaseTexture, type MaterialDefines, type UniformBuffer } from '../engine/babylon';
+import { Bone, BoundingInfo, Color3, Material, MaterialPluginBase, Matrix, Mesh, PBRMaterial, Quaternion, Scene, ShaderLanguage, Skeleton, Texture, Vector3, VertexData, type BaseTexture, type MaterialDefines, type UniformBuffer } from '../engine/babylon';
 import type { BonePose, P3 } from '../sim/pose';
+import { mobile, textureUrl } from '../core/device';
 import { noiseTexture } from './noiseTexture';
 import { RELIEF_GLSL, skins } from './plates';
 
 /** A sculpted body as stored in public/assets/models/beasts.json and people.json. */
-export interface PackedBody { n: number; lo: P3; hi: P3; v: string; i: string; joints: P3[] }
+export interface PackedBody { n: number; lo: P3; hi: P3; v: string; i: string; joints: P3[]; /** Steps in a picture coordinate. */ uvs?: number; /** A white spot in the picture. */ white?: [number, number] }
 interface Raw { pos: Float32Array; nor: Float32Array; col: Float32Array; uv: Float32Array; bi: Float32Array; bw: Float32Array; tri: Uint32Array }
 const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export function unpack(b: PackedBody): Raw {
   const d = new DataView(bytes(b.v).buffer), n = b.n, r: Raw = { pos: new Float32Array(n * 3), nor: new Float32Array(n * 3), col: new Float32Array(n * 4), uv: new Float32Array(n * 2), bi: new Float32Array(n * 4), bw: new Float32Array(n * 4), tri: Uint32Array.from(new Uint16Array(bytes(b.i).buffer)) };
-  for (let i = 0, o = 0; i < n; i++, o += 26) { for (let k = 0; k < 3; k++) { r.pos[i * 3 + k] = b.lo[k]! + (d.getUint16(o + k * 2, true) / 65535) * (b.hi[k]! - b.lo[k]!); r.nor[i * 3 + k] = d.getInt8(o + 6 + k) / 127; } for (let k = 0; k < 4; k++) { r.col[i * 4 + k] = d.getUint8(o + 10 + k) / 255; r.bi[i * 4 + k] = d.getUint8(o + 18 + k); r.bw[i * 4 + k] = d.getUint8(o + 22 + k) / 255; } for (let k = 0; k < 2; k++) r.uv[i * 2 + k] = d.getInt16(o + 14 + k * 2, true) / 4096; }
+  for (let i = 0, o = 0; i < n; i++, o += 26) { for (let k = 0; k < 3; k++) { r.pos[i * 3 + k] = b.lo[k]! + (d.getUint16(o + k * 2, true) / 65535) * (b.hi[k]! - b.lo[k]!); r.nor[i * 3 + k] = d.getInt8(o + 6 + k) / 127; } for (let k = 0; k < 4; k++) { r.col[i * 4 + k] = d.getUint8(o + 10 + k) / 255; r.bi[i * 4 + k] = d.getUint8(o + 18 + k); r.bw[i * 4 + k] = d.getUint8(o + 22 + k) / 255; } for (let k = 0; k < 2; k++) r.uv[i * 2 + k] = d.getInt16(o + 14 + k * 2, true) / (b.uvs ?? 4096); }
   return r;
 }
 /** The same skin cut into closed loose parts, each moved only by its own bones. Cut faces are plain dark red. */
-export function loosen(m: Raw, parts: readonly (readonly number[])[]): Raw {
+export function loosen(m: Raw, parts: readonly (readonly number[])[], white?: readonly [number, number]): Raw {
   const n = m.pos.length / 3, own = new Uint8Array(n), pos: number[] = [], nor: number[] = [], col: number[] = [], uv: number[] = [], bi: number[] = [], bw: number[] = [], tri: number[] = [];
   for (let i = 0; i < n; i++) { let best = -1; parts.forEach((l, p) => { let w = 0; for (let k = 0; k < 4; k++) if (l.includes(m.bi[i * 4 + k]!)) w += m.bw[i * 4 + k]!; if (w > best) { best = w; own[i] = p; } }); }
+  // A dressed figure is made of many open pieces, split along the seams of its picture: only edges that the cut itself opens are closed.
+  const one = Int32Array.from({ length: n }, (_, i) => i), open = new Set<string>(); if (white) { const seen = new Map<string, number>(); for (let i = 0; i < n; i++) { const k = `${m.pos[i * 3]!.toFixed(4)},${m.pos[i * 3 + 1]!.toFixed(4)},${m.pos[i * 3 + 2]!.toFixed(4)}`, q = seen.get(k); if (q === undefined) seen.set(k, i); else one[i] = q; } for (let t = 0; t < m.tri.length; t += 3) for (let e = 0; e < 3; e++) { const a = one[m.tri[t + e]!]!, b = one[m.tri[t + ((e + 1) % 3)]!]!; if (!open.delete(`${b}:${a}`)) open.add(`${a}:${b}`); } for (let i = 0; i < n; i++) own[i] = own[one[i]!]!; }
   parts.forEach((bones, part) => {
     const map = new Map<number, number>(), rim = new Map<string, [number, number]>(), centre = [0, 0, 0]; let count = 0;
-    const put = (i: number, at?: number[], face?: number[], dark = 1) => { for (let k = 0; k < 3; k++) { pos.push(at ? at[k]! : m.pos[i * 3 + k]!); nor.push(face ? face[k]! : m.nor[i * 3 + k]!); } if (face) col.push(0.35 * dark, 0.06 * dark, 0.045 * dark, 0); else col.push(...m.col.subarray(i * 4, i * 4 + 4)); uv.push(m.uv[i * 2]!, m.uv[i * 2 + 1]!); let t = 0; const w = [0, 0, 0, 0], b = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) if (bones.includes(m.bi[i * 4 + k]!)) { b[k] = m.bi[i * 4 + k]!; w[k] = m.bw[i * 4 + k]!; t += w[k]!; } if (t < 1e-4) { b[0] = bones[0]!; w[0] = t = 1; } for (let k = 0; k < 4; k++) { bi.push(b[k]!); bw.push(w[k]! / t); } return pos.length / 3 - 1; };
-    for (let t = 0; t < m.tri.length; t += 3) { const T = [m.tri[t]!, m.tri[t + 1]!, m.tri[t + 2]!], c = T.map((i) => own[i]!); if ((c[1] === c[2] ? c[1] : c[0]) !== part) continue; for (const i of T) { if (!map.has(i)) { map.set(i, put(i)); for (let k = 0; k < 3; k++) centre[k]! += m.pos[i * 3 + k]!; count++; } tri.push(map.get(i)!); } for (let e = 0; e < 3; e++) { const a = T[e]!, b = T[(e + 1) % 3]!, back = `${b}:${a}`; if (!rim.delete(back)) rim.set(`${a}:${b}`, [a, b]); } }
+    const put = (i: number, at?: number[], face?: number[], dark = 1) => { for (let k = 0; k < 3; k++) { pos.push(at ? at[k]! : m.pos[i * 3 + k]!); nor.push(face ? face[k]! : m.nor[i * 3 + k]!); } if (face) col.push(0.35 * dark, 0.06 * dark, 0.045 * dark, 0); else col.push(...m.col.subarray(i * 4, i * 4 + 4)); if (face && white) uv.push(white[0], white[1]); else uv.push(m.uv[i * 2]!, m.uv[i * 2 + 1]!); let t = 0; const w = [0, 0, 0, 0], b = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) if (bones.includes(m.bi[i * 4 + k]!)) { b[k] = m.bi[i * 4 + k]!; w[k] = m.bw[i * 4 + k]!; t += w[k]!; } if (t < 1e-4) { b[0] = bones[0]!; w[0] = t = 1; } for (let k = 0; k < 4; k++) { bi.push(b[k]!); bw.push(w[k]! / t); } return pos.length / 3 - 1; };
+    for (let t = 0; t < m.tri.length; t += 3) { const T = [m.tri[t]!, m.tri[t + 1]!, m.tri[t + 2]!], c = T.map((i) => own[i]!); if ((c[1] === c[2] ? c[1] : c[0]) !== part) continue; for (const i of T) { if (!map.has(i)) { map.set(i, put(i)); for (let k = 0; k < 3; k++) centre[k]! += m.pos[i * 3 + k]!; count++; } tri.push(map.get(i)!); } for (let e = 0; e < 3; e++) { const a = one[T[e]!]!, b = one[T[(e + 1) % 3]!]!, back = `${b}:${a}`; if (!rim.delete(back)) rim.set(`${a}:${b}`, [a, b]); } } for (const k of open) rim.delete(k);
     // Each open edge loop is closed with a fan around its middle.
     const next = new Map<number, number[]>(); for (const [a, b] of rim.values()) { for (const [x, y] of [[a, b], [b, a]] as const) { let l = next.get(x); if (!l) next.set(x, (l = [])); l.push(y); } } const left = new Set(next.keys());
     while (left.size) {
@@ -62,6 +65,12 @@ export function coatMaterial(name: string, scene: Scene, kind: CoatKind): PBRMat
   const m = new PBRMaterial(name, scene); m.albedoColor = Color3.White(); m.metallic = 0; const cloth = kind === 'cloth' || kind === 'weave' || kind === 'camo'; m.roughness = cloth ? 0.86 : 0.78; m.specularIntensity = cloth ? 0.35 : 0.5; new Coat(m, kind, noiseTexture(scene), skins(scene)); return m;
 }
 
+/** A figure painted in one picture: colour with the sheen in its alpha, and the fine relief of cloth and skin. */
+export function heroMaterial(name: string, scene: Scene): PBRMaterial {
+  const m = new PBRMaterial(name, scene), c = new Texture(textureUrl('hero_c'), scene), b = new Texture(textureUrl('hero_n'), scene); for (const t of [c, b]) { t.anisotropicFilteringLevel = mobile ? 2 : 8; t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; }
+  m.albedoTexture = c; m.metallicTexture = c; m.metallic = 0; m.roughness = 1; m.useRoughnessFromMetallicTextureAlpha = true; m.useRoughnessFromMetallicTextureGreen = false; m.useMetallnessFromMetallicTextureBlue = false; m.bumpTexture = b; b.level = 1.5; m.specularIntensity = 0.6; return m;
+}
+
 const T = new Matrix(), ZERO = Matrix.Scaling(1e-4, 1e-4, 1e-4), Qt = new Quaternion(), Vt = new Vector3(), ONE = Vector3.One();
 /** One jointed body in the scene. Poses are written straight into its bones. */
 export class Puppet {
@@ -71,6 +80,10 @@ export class Puppet {
     // Movement may take the skin outside its rest shape, so the culling box is generous.
     this.mesh.setBoundingInfo(new BoundingInfo(new Vector3(-reach, -reach * 0.6, -reach), new Vector3(reach, reach, reach)));
   }
+  /** A lighter copy for a distance, moved by the same bones. */
+  far: Mesh | null = null;
+  lighten(src: Mesh) { const f = (this.far = src.clone(`${this.mesh.name}:far`)); f.isVisible = false; f.skeleton = this.sk; f.parent = this.mesh; f.position.setAll(0); f.rotationQuaternion = Quaternion.Identity(); f.setBoundingInfo(new BoundingInfo(this.mesh.getBoundingInfo().minimum, this.mesh.getBoundingInfo().maximum)); f.setEnabled(true); }
+  near(yes: boolean) { if (this.far && this.mesh.isVisible !== yes) { this.mesh.isVisible = yes; this.far.isVisible = !yes; } }
   apply(pose: readonly BonePose[]) {
     for (let i = 0; i < this.bones.length; i++) { const p = pose[i]!; Qt.set(p.q[0], p.q[1], p.q[2], p.q[3]); Vt.set(p.p[0], p.p[1], p.p[2]); Matrix.ComposeToRef(ONE, Qt, Vt, T); if (this.gone.has(i)) ZERO.multiplyToRef(T, T); this.bones[i]!.updateMatrix(T, false, true); }
   }

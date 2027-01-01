@@ -1,3 +1,4 @@
+import { fillOf } from './shade';
 import { FinishPlugin } from './finishPlugin';
 import { noiseTexture } from '../world/noiseTexture';
 import { skins } from '../world/plates';
@@ -29,7 +30,10 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
   };
   // Shared materials are dressed once; the ones owned by this model each time it is built.
   const nz = noiseTexture(scene), dress = (m: PBRMaterial, grain: number, scratch: number, wear: number, mottle: number) => { if (!m.pluginManager?.getPlugin('Finish')) new FinishPlugin(m, nz, skins(scene), { grain, scratch, wear, mottle }); };
-  dress(metal, 0.12, 0.5, 0.75, 0.3); dress(accent, 0.16, 0.4, 0.8, 0.3); dress(poly, 1.4, 0.12, 0.22, 0.3); dress(mats.dark, 0.3, 0.2, 0.35, 0.3); dress(mats.rubber, 0.8, 0, 0, 0.35); dress(mats.steel, 0.05, 0.6, 0.2, 0.2);
+  if (spec.id !== 'barq') { dress(metal, 0.12, 0.5, 0.75, 0.3); dress(accent, 0.16, 0.4, 0.8, 0.3); dress(poly, 1.4, 0.12, 0.22, 0.3); dress(mats.dark, 0.3, 0.2, 0.35, 0.3); dress(mats.rubber, 0.8, 0, 0, 0.35); dress(mats.steel, 0.05, 0.6, 0.2, 0.2); }
+  // The trial piece: the same shape with a richer surface. Its shared materials become its own.
+  const rich = spec.id === 'barq';
+  if (rich) for (const k of ['dark', 'rubber', 'steel', 'brass'] as const) { const q = mats[k], m = (mats[k] = own(k, q.metallic!, q.roughness!)); m.albedoColor.copyFrom(q.albedoColor); }
   const all: Mesh[] = [], stockMeshes: Mesh[] = [];
   const emit = (g: Geo, slot: Slot, parent: TransformNode = body) => {
     const m = g.mesh(`${spec.id}:${slot}`, scene, mats[slot]); m.parent = parent; m.layerMask = VIEW_LAYER; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; all.push(m); if (slot === 'stock') stockMeshes.push(m); return m;
@@ -139,13 +143,19 @@ export function buildEquipment(spec: EquipmentSpec, scene: Scene, lib: MaterialL
   let stand: TransformNode | null = null;
   if (spec.mounted && !spec.launcher) { stand = new TransformNode('stand', scene); const a = new Geo(6, 30), b = new Geo(6, 30); buildStand(a, b); emit(a, 'metal', stand); emit(b, 'dark', stand); }
 
+  if (rich) { // Creases, corners and dust from the finished shape (see shade.ts).
+    const fill = fillOf(all.filter((m) => m !== objective), scene), put = (m: PBRMaterial, grain: number, scratch: number, wear: number, mottle: number) => new FinishPlugin(m, nz, skins(scene), { grain, scratch, wear, mottle }, fill);
+    put(metal, 0.3, 0.6, 1, 0.5); put(accent, 0.3, 0.5, 1, 0.5); put(poly, 1.5, 0.16, 0.4, 0.45); put(mats.dark, 0.5, 0.25, 0.5, 0.45); put(mats.rubber, 0.9, 0, 0, 0.5); put(mats.steel, 0.1, 0.8, 0.3, 0.35); if (barrel) put(barrel, 0.25, 0.6, 1, 0.5);
+    metal.metallic = 0.55; metal.roughness = 0.44; accent.metallic = 0.5; accent.roughness = 0.46; mats.steel.roughness = 0.3; mats.dark.roughness = 0.58; poly.roughness = 0.52;
+  }
+
   return {
     root, body, bolt, trigger, magazine, stand, lens, objective, muzzleZ, all,
     setGlow(c) { if (barrel) barrel.emissiveColor.copyFrom(c); },
     setEnergy(v) { mats.glow.emissiveIntensity = v; },
     setFinish(f) {
       if (barrel) barrel.albedoColor = Color3.FromHexString(f.metal).toLinearSpace();
-      metal.albedoColor = Color3.FromHexString(f.metal).toLinearSpace(); accent.albedoColor = Color3.FromHexString(f.accent).toLinearSpace(); poly.albedoColor = Color3.FromHexString(f.stockColor).toLinearSpace();
+      metal.albedoColor = Color3.FromHexString(f.metal).toLinearSpace(); if (rich) metal.albedoColor.scaleInPlace(2.5); accent.albedoColor = Color3.FromHexString(f.accent).toLinearSpace(); poly.albedoColor = Color3.FromHexString(f.stockColor).toLinearSpace();
       for (const m of stockMeshes) m.material = f.stock === 'walnut' ? lib.stockWood() : poly;
     },
   };

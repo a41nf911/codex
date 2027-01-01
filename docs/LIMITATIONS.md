@@ -31,3 +31,4 @@
 - Teammates travel underground out of sight: they leave by one exit and appear at another.
 - No replay or photo mode in this mode, and health, ammunition and mission state are not saved when leaving.
 - Far buildings are a plain backdrop, and small gaps can be seen along broken roof edges.
+- Only one of the enemy looks (look 0) has the detailed body, and only the automatic rifle has the richer surface. The other looks, the fighters, the player's own hands and the range's bandits are unchanged. The detailed soldier adds about 11 MB of graphics memory on phones; on a software graphics processor a frame with five to eight of them close by took 4 to 11% longer. Not measured on a real phone.
