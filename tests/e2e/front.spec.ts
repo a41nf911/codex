@@ -84,3 +84,14 @@ test('the hurricane launcher throws down the enemy along its path and round its 
   });
   expect(r.wind).toBe(1); expect(r.spun).toBe(1); expect(r.first).toBe(true); expect(r.near).toBe(true); expect(r.wide).toBe(true); expect(r.pal).toBe(false); expect(r.apart).toBe(false); expect(r.hp).toBe(100); expect(r.pits).toBeGreaterThan(0); expect(r.big).toBeGreaterThan(3); expect(r.calm).toBe(0); expect(bad).toEqual([]);
 });
+test('the rocket plays the Effekseer explosion, keeps the picture whole and works again after leaving and coming back', async ({ page }) => {
+  test.setTimeout(240_000); const bad = errors(page); await page.goto('/?test&gl'); await page.waitForFunction(() => (window as any).ok, null, { timeout: 80_000 });
+  for (let n = 0; n < 2; n++) {
+    await page.locator('.fresh-mode').click(); await expect(page.locator('.fnotice, .fmenu')).toBeVisible({ timeout: 80_000 }); if (await page.locator('.fnotice').count()) await page.locator('.fnotice .btn.primary').click(); await expect(page.locator('.fmenu')).toBeVisible(); await page.waitForFunction(() => (window as any).g.fx.boom, null, { timeout: 30_000 });
+    const r = await page.evaluate(() => { const g = (window as any).g, step = (k: number) => { for (let i = 0; i < k; i++) g.update(1 / 60); }, dots = () => { const gl = g.scene.getEngine()._gl, p = new Uint8Array(4 * 64), out: number[] = []; g.scene.render(); for (let y = 1; y < 8; y++) { gl.readPixels((gl.drawingBufferWidth >> 1) - 32, (gl.drawingBufferHeight * y) >> 3, 64, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); out.push(p.reduce((a, b) => a + b, 0) / 64); } return out; };
+      g.play('train'); step(20); g.arm(3); step(90); g.walker.place(-6, 3, 0, 2.4); g.yaw = 2.4; g.pitch = 0.05; step(2); const before = dots(), b = g.fx.boom; g.shoot(); let most = 0, shown = 0; for (let i = 0; i < 90; i++) { step(1); if (b.live.length > most) { most = b.live.length; step(12); const now = dots(); shown = Math.max(...now.map((v, k) => Math.abs(v - before[k]!))); } } step(700); const left = b.live.length; g.fx.blast(g.camera.position.add(g.camera.getForwardRay(1).direction.scale(12)), 3.4, null, { x: 0, z: 0 }, false, null, 1, true); const again = b.live.length; g.play('train'); return { most, shown, left, again, cleared: b.live.length }; });
+    expect(r.most).toBe(2); expect(r.shown).toBeGreaterThan(8); expect(r.left).toBe(0); expect(r.again).toBe(2); expect(r.cleared).toBe(0);
+    await page.evaluate(() => (window as any).g.quit()); await page.locator('.fmenu nav button').last().click(); await expect(page.locator('.fresh-mode')).toBeVisible({ timeout: 80_000 });
+  }
+  expect(bad).toEqual([]);
+});

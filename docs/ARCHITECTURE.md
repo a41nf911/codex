@@ -30,6 +30,8 @@
 
 **Hurricane launcher.** `isar` fires a fast rocket. `world/Cyclone` draws the turning wind behind it and the whirlwind where it lands, both worked out from the time alone. The wind throws down what stands within a few metres of the path (`Game.brush`, `War.gust`), and the whirlwind asks for three sweeps (`onPull`). In Tunnel Front walls protect from the wind and the player's own side is spared by it, though not by the blast itself.
 
+**One explosion by Effekseer.** In Tunnel Front on WebGL 2 the rocket launcher's explosion is played by `world/Boom`, which draws the Effekseer runtime into the scene after the solid and see-through meshes, then tells the engine to forget its cached state. Everything else uses the engine's own particles. See `tools/effekseer`.
+
 **Pictures traced ahead of time.** `world/plates` loads small film strips of fire, a blast, smoke and thrown-up earth, a sheet of clouds, and a repeating close-up of fur, weave and cast grain, all made with `tools/bloodshot`. Particles play the strips, `skyModel` sets the clouds round the horizon, and `Puppet`, `finishPlugin` and `FrontLight` bend light with the relief or weather the walls. Nothing is simulated or traced while playing.
 
 **Flame stream.** `tinnin` sends ordinary projectiles, many a second; `world/FlameJet` draws ribbons through them, and `Wildfire` or `Blaze` keep the ground burning where they land.

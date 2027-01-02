@@ -31,6 +31,7 @@ import { MarkManager } from '../world/MarkManager';
 import type { PackedBody } from '../world/Puppet';
 import { Arsenal, LOADOUT, LONG } from './Arsenal';
 import { probe } from './bake';
+import { Boom } from '../world/Boom';
 import { Blaze } from './Blaze';
 import { Campaign } from './Campaign';
 import { BELOW, Guide, type Place } from './Guide';
@@ -77,6 +78,7 @@ export class FrontGame {
     const [army, own, arms] = await Promise.all(packs); this.troops.load([{ picture: 'hero', looks: army }, { picture: 'fighter', looks: own }], 14); this.lighting.addCaster(...this.troops.casters); this.self = new Self(s, this.camera, arms[0]!.near, own[0]!.near); this.self.show(false); this.gear.select(LOADOUT[1]!.index); this.wire();
     this.weather.setTargets({ dust: 0.42, cloud: 0.3, wind: 2.4, gust: 1.6 }, true); this.applySettings(); this.off.push(settings.subscribe(() => this.applySettings()));
     await step(0.82, 'light'); this.lighting.update(this.weather.state, 0); this.start(); if (this.autoLoop) await this.warm();
+    if (this.handle.backend === 'WebGL 2') void Boom.make(s, [this.camera, this.scope.camera]).then((b) => { this.fx.boom = b; }); // arrives while the menu is open; until then the older explosion plays
     this.toMenu(); game.set({ load: 1 }); log.info(`tunnel front ready on ${this.handle.backend}, preset ${q.name}, ${this.view.corners} corners`);
   }
   settled() { return this.lighting.ambientReady && this.scene.meshes.every((m) => !m.isEnabled() || !m.isVisible || !m.subMeshes?.length || m.isReady(true)); }
@@ -108,7 +110,7 @@ export class FrontGame {
   accept() { front.set({ stage: 'menu' }); keep(); }
   setScreen(s: Screen) { if (s !== 'play') this.input.release(); this.paused = s !== 'play'; game.set({ screen: s, panel: null }); this.audio.setMusic(s === 'menu'); }
   quit() { this.toMenu('menu'); }
-  private clear() {
+  private clear() { this.fx?.boom?.clear();
     this.guide.stop();
     this.arsenal.clear(); this.ruin.clear(); this.blaze.clear(); this.flames.clear(); this.charging = 0; this.gear.charge = 0; this.debris.clear(); this.marks.clear(); this.craters.clear(); this.pyres.clear(); this.beams.clear(); this.fires.clear(); this.fx.clear(); this.troops.clear(); this.carView.clear(); for (const i of this.town.reset()) this.view.sheet(i); this.town.plan.props.forEach((p, i) => { if (p.y > -1) this.view.prop(i, true); }); this.cars.clear(); this.ways.refresh(-61, -46, 61, 46); this.view.flush(); this.said = []; this.saidT = 0; this.shake = 0; this.burning = [];
   }

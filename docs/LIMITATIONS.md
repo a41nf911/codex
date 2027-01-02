@@ -32,3 +32,4 @@
 - No replay or photo mode in this mode, and health, ammunition and mission state are not saved when leaving.
 - Far buildings are a plain backdrop, and small gaps can be seen along broken roof edges.
 - People in this mode come in four looks, two a side; the range's bandits keep the older bodies. Only the automatic rifle has the richer surface. On phones this mode holds about 120 MB of pictures in graphics memory; on a software graphics processor a frame with eight people close by took about as long as with the single detailed soldier before. Not measured on a real phone.
+- The Effekseer explosion is used by one weapon only. With two of them in view a frame took about 36% longer than with the older ones on a software graphics processor (408 against 300 ms), its download is about 0.5 MB compressed, and its memory starts at 34 MB. It has no soft edge where smoke meets the ground. Not measured on a real phone.

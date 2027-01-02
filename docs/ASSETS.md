@@ -6,6 +6,8 @@ Everything not listed here is made by code in this repository: terrain shape, sk
 
 Creatures: `models/beasts.json` is sculpted by code in `tools/creatures`. `models/people.json` starts from the MakeHuman base mesh and targets, which the MakeHuman project releases under CC0 1.0 (https://github.com/makehumancommunity/makehuman), and is posed, dressed and painted by the same tools.
 
+Explosion runtime: `assets/effekseer/` holds Effekseer for WebGL 1.80.8 (https://github.com/effekseer/EffekseerForWebGL, MIT, licence beside it), unchanged. The effect itself, `blast.json`, and `textures/fx_spark.webp` are ours.
+
 Effects and close-up relief: `textures/fx_*.webp` and `textures/skins.webp` are our own scenes, simulated and path traced with Bloodshot (https://github.com/anomalyco/bloodshot, MIT, Copyright (c) 2026 Anomaly). The scenes and the packing script are in `tools/bloodshot`; none of the tool itself ships with the game.
 
 | File | Used for | Source | License | Size |
